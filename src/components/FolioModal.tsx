@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { X, Printer, Bed, Utensils, FileText } from 'lucide-react';
+import { computeNights } from '@/lib/folio';
 
 interface Props {
   siteId: string;
@@ -26,15 +27,15 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
     if (isOpen && stay) loadFolioData();
   }, [isOpen, stay]);
 
-  const loadFolioData = async () => {
+    const loadFolioData = async () => {
     setLoading(true);
     try {
-      const checkIn = new Date(stay.check_in_at);
-      const checkOut = stay.check_out_at ? new Date(stay.check_out_at) : new Date();
-      const calculatedNights = Math.ceil(Math.abs(checkOut.getTime() - checkIn.getTime()) / 86400000) || 1;
+      // ✅ Calcul unique (identique au plan de chambres)
+      const calculatedNights = computeNights(stay);
+      const rate = Number(stay.nightly_rate) || 0;
       setNights(calculatedNights);
-      setNightlyRate(Number(stay.nightly_rate) || 0);
-      setTotalNights(calculatedNights * (Number(stay.nightly_rate) || 0));
+      setNightlyRate(rate);
+      setTotalNights(calculatedNights * rate);
 
       const { data: charges, error } = await supabase
         .from('room_charges')
@@ -43,10 +44,11 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
         .eq('is_voided', false)
         .order('charge_date', { ascending: false });
       if (error) throw error;
+
       setRoomCharges(charges || []);
       const totalChargesAmount = (charges || []).reduce((sum, c) => sum + Number(c.amount), 0);
       setTotalCharges(totalChargesAmount);
-      setGrandTotal((calculatedNights * (Number(stay.nightly_rate) || 0)) + totalChargesAmount);
+      setGrandTotal(calculatedNights * rate + totalChargesAmount);
     } catch (err: any) {
       console.error('Erreur chargement folio:', err);
     } finally {
