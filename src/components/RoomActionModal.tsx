@@ -128,12 +128,9 @@ const handleCheckIn = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     const todayStr = new Date().toISOString().split('T')[0];
 
-    // =====================================================
-    // 1. Récupérer la réservation COMPLÈTE (tous les champs)
-    // =====================================================
+    // 1. Récupérer la réservation COMPLÈTE
     let currentRes: any = reservation || null;
 
-    // Si la prop ne contient pas les champs financiers, on refait un lookup complet
     if (currentRes?.id && (currentRes.total_amount === undefined || currentRes.nightly_rate === undefined)) {
       const { data: fullRes } = await supabase
         .from('reservations')
@@ -143,7 +140,6 @@ const handleCheckIn = async () => {
       if (fullRes) currentRes = fullRes;
     }
 
-    // Sinon, lookup par chambre + dates du jour
     if (!currentRes) {
       const { data } = await supabase
         .from('reservations')
@@ -158,14 +154,10 @@ const handleCheckIn = async () => {
       currentRes = data;
     }
 
-        // =====================================================
-    // 2. Tarif de la nuit (les nuitées sont calculées en temps réel)
-    // =====================================================
+    // 2. Tarif de la nuit (nuits calculées en temps réel)
     const nightlyRate = Number(currentRes?.nightly_rate || 0);
-    
-    // =====================================================
+
     // 3. Vérifier qu'un séjour IN_HOUSE n'existe pas déjà
-    // =====================================================
     const { data: existingStay } = await supabase
       .from('stays')
       .select('id, folio_balance')
@@ -173,22 +165,19 @@ const handleCheckIn = async () => {
       .eq('status', 'IN_HOUSE')
       .maybeSingle();
 
-    // =====================================================
-    // 4. MODE HORS-LIGNE : file d'attente (outbox)
-    // =====================================================
+    // 4. MODE HORS-LIGNE (outbox) — ✅ SANS site_id
     if (!isOnline) {
       if (!existingStay) {
         await addToOutbox({
           type: 'INSERT',
           table: 'stays',
           data: {
-            site_id: room.site_id || currentRes?.site_id || siteId,
             reservation_id: currentRes?.id || null,
             room_id: room.id,
             customer_id: currentRes?.customer_id || null,
             check_in_at: new Date().toISOString(),
             status: 'IN_HOUSE',
-            folio_balance: 0,            // ✅ charges seules ; nuits = temps réel
+            folio_balance: 0,
             nightly_rate: nightlyRate,
           }
         });
@@ -203,35 +192,28 @@ const handleCheckIn = async () => {
       return;
     }
 
-    // =====================================================
-    // 5. MODE EN LIGNE : créer le séjour si absent
-    // =====================================================
+    // 5. MODE EN LIGNE — ✅ SANS site_id
     if (!existingStay) {
-  const { error: stayErr } = await supabase.from('stays').insert({
-    site_id: room.site_id || currentRes?.site_id || siteId,
-    reservation_id: currentRes?.id || null,
-    room_id: room.id,
-    customer_id: currentRes?.customer_id || null,
-    check_in_at: new Date().toISOString(),
-    status: 'IN_HOUSE',
-    folio_balance: 0,            // ✅ charges seules ; nuits = temps réel
-    nightly_rate: nightlyRate,
-  });
-  if (stayErr) throw stayErr;
-} 
+      const { error: stayErr } = await supabase.from('stays').insert({
+        reservation_id: currentRes?.id || null,
+        room_id: room.id,
+        customer_id: currentRes?.customer_id || null,
+        check_in_at: new Date().toISOString(),
+        status: 'IN_HOUSE',
+        folio_balance: 0,
+        nightly_rate: nightlyRate,
+      });
+      if (stayErr) throw stayErr;
+    }
 
-    // =====================================================
     // 6. Chambre → OCCUPIED
-    // =====================================================
     const { error: roomErr } = await supabase
       .from('rooms')
       .update({ status: 'OCCUPIED' })
       .eq('id', room.id);
     if (roomErr) throw roomErr;
 
-    // =====================================================
     // 7. Réservation → CHECKED_IN
-    // =====================================================
     if (currentRes?.id) {
       const { error: resErr } = await supabase
         .from('reservations')
@@ -241,10 +223,10 @@ const handleCheckIn = async () => {
     }
 
     alert(
-  `✅ Check-in effectué pour la chambre ${room.number}.\n` +
-  `💰 Folio (charges) initial : 0 fcfa.\n` +
-  `🛏️ Les nuitées (${nightlyRate.toLocaleString('fr-FR')} fcfa/nuit) s'accumulent automatiquement chaque jour jusqu'au check-out.`
-);
+      `✅ Check-in effectué pour la chambre ${room.number}.\n` +
+      `💰 Folio (charges) initial : 0 fcfa.\n` +
+      `🛏️ Les nuitées (${nightlyRate.toLocaleString('fr-FR')} fcfa/nuit) s'accumulent automatiquement chaque jour jusqu'au check-out.`
+    );
     onSuccess?.();
     onClose?.();
   } catch (err: any) {
