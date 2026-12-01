@@ -15,6 +15,23 @@ const statusConfig: Record<string, { label: string; color: string; icon: string 
   CANCELLED: { label: 'Annulée', color: 'bg-red-100 text-red-900 border-red-200', icon: '❌' },
   NO_SHOW: { label: 'Non présenté(e)', color: 'bg-slate-200 text-slate-700 border-slate-300', icon: '🚫' },
 };
+// ✅ Formatage des dates en français (ex: 22 nov. 2026)
+const formatDateFr = (dateString?: string) => {
+  if (!dateString) return '—';
+  return new Date(dateString).toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+// ✅ Nombre de nuits entre deux dates
+const computeNights = (checkIn?: string, checkOut?: string) => {
+  if (!checkIn || !checkOut) return 0;
+  return Math.max(1, Math.round(
+    (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000
+  ));
+};
 
 export default function ReservationsPage() {
   const { siteId, loading: profileLoading } = useProfile();
@@ -178,12 +195,15 @@ export default function ReservationsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 text-slate-700">
-                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{r.check_in_date}</span>
-                      </div>
-                      <div className="text-xs text-slate-500 ml-5">au {r.check_out_date}</div>
-                    </td>
+  <div className="flex items-center gap-1.5 text-slate-700">
+    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+    <span>{formatDateFr(r.check_in_date)}</span>
+  </div>
+  <div className="text-xs text-slate-500 ml-5">au {formatDateFr(r.check_out_date)}</div>
+  <div className="text-[10px] text-indigo-600 font-medium ml-5 mt-0.5">
+    🌙 {computeNights(r.check_in_date, r.check_out_date)} nuit(s)
+  </div>
+</td>
                     <td className="px-4 py-3 text-right font-bold text-slate-900">{Number(r.total_amount || 0).toLocaleString('fr-FR')} fcfa</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border font-medium ${status.color}`}>
