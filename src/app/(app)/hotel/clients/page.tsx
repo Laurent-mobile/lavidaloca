@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import CustomerHistoryModal from '@/components/CustomerHistoryModal';
 import CustomerEditModal from '@/components/CustomerEditModal';
 import { Users, Search, Loader2, Award, Edit, Plus } from 'lucide-react';
+import RequirePermission from '@/components/RequirePermission';
 
 export default function ClientsPage() {
   const { siteId, loading } = useProfile();
@@ -38,6 +39,7 @@ export default function ClientsPage() {
   );
 
   return (
+    <RequirePermission perm="customers">
     <div className="p-6 space-y-4">
       {/* En-tête */}
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -146,5 +148,6 @@ export default function ClientsPage() {
         />
       )}
     </div>
+    </RequirePermission>
   );
 }

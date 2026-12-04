@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useProfile } from '@/hooks/useHotel';
 import RoomServiceOrderDetailModal from '@/components/RoomServiceOrderDetailModal';
@@ -8,22 +8,23 @@ import {
   Clock, DollarSign, AlertCircle, X, ChefHat, FileText, TrendingUp,
   Bed, User, Loader2, Calendar
 } from 'lucide-react';
+import RequirePermission from '@/components/RequirePermission';
 
 interface MenuItem {
   id: string;
   name: string;
   category_id: string;
-  category?: string;       // ✅ AJOUTÉ
+  category?: string;
   price: number;
   destination?: string;
-  stock?: number;          // ✅ AJOUTÉ
-  stockManaged?: boolean;  // ✅ AJOUTÉ
+  stock?: number;
+  stockManaged?: boolean;
 }
 
 interface CartItem extends MenuItem {
   quantity: number;
   total_price: number;
-  menuItemId?: string;     // ✅ AJOUTÉ
+  menuItemId?: string;
 }
 
 interface RoomServiceOrder {
@@ -86,62 +87,58 @@ export default function RoomServicePage() {
   const [startDate, setStartDate] = useState(weekRange.start);
   const [endDate, setEndDate] = useState(weekRange.end);
 
+  // ✅ CACHE pour éviter de recharger le menu à chaque changement de tab
+  const menuCacheRef = useRef<{ data: MenuItem[]; categories: any[]; timestamp: number } | null>(null);
+
+  // ✅ Helper pour gérer les relations Supabase (objet OU tableau)
+const pick = <T,>(rel: T | T[] | null | undefined): T | null => {
+  if (!rel) return null;
+  return Array.isArray(rel) ? rel[0] : rel;
+};
+
   useEffect(() => {
     if (siteId) {
-      loadMenuData();
-      loadOccupiedRooms();
-      loadPendingOrders();
-      loadPaidOrders();
-      loadHotelInfo();
+      // ✅ CHARGEMENT PARALLÈLE (5 requêtes en même temps au lieu de séquentiel)
+      Promise.all([
+        loadMenuData(),
+        loadOccupiedRooms(),
+        loadPendingOrders(),
+        loadPaidOrders(),
+        loadHotelInfo()
+      ]).catch(err => console.error('Erreur chargement initial:', err));
     }
   }, [siteId, startDate, endDate]);
 
   const loadMenuData = async () => {
     try {
-      const { data: cat } = await supabase
-        .from('restaurant_categories')
-        .select('id, name, display_order')
-        .eq('site_id', siteId)
-        .eq('is_active', true)
-        .order('display_order');
-      if (cat) setCategories(cat);
-      if (cat?.length && !activeCategory) setActiveCategory(cat[0].id);
+      // ✅ 2 requêtes parallèles au lieu de 5 séquentielles
+      const [catRes, menuRes, recipesRes, stockRes, empRes] = await Promise.all([
+        supabase.from('restaurant_categories').select('id, name, display_order').eq('site_id', siteId).eq('is_active', true).order('display_order'),
+        supabase.from('restaurant_items').select(`id, name, category_id, restaurant_categories(name), price, destination, is_available`).eq('site_id', siteId).eq('is_available', true).order('name'),
+        supabase.from('item_recipes').select('menu_item_id, stock_item_id, quantity').eq('site_id', siteId),
+        supabase.from('stock_items').select('id, name, current_stock, unit').eq('site_id', siteId),
+        supabase.from('restaurant_employees').select('id, first_name, last_name, role').eq('site_id', siteId).eq('is_active', true).in('role', ['SERVER', 'CASHIER', 'MANAGER', 'CHEF', 'BARTENDER'])
+      ]);
 
-      const { data: menuData, error: menuError } = await supabase
-        .from('restaurant_items')
-        .select(`id, name, category_id, restaurant_categories(name), price, destination, is_available`)
-        .eq('site_id', siteId)
-        .eq('is_available', true)
-        .order('name');
+      if (catRes.data) {
+        setCategories(catRes.data);
+        if (catRes.data.length && !activeCategory) setActiveCategory(catRes.data[0].id);
+      }
 
-      if (menuError) throw menuError;
-      if (!menuData || menuData.length === 0) {
+      const menuData = menuRes.data || [];
+      if (menuData.length === 0) {
         setMenuItems([]);
         return;
       }
 
-      // 1. Charger les fiches techniques
-      const { data: allRecipes } = await supabase
-        .from('item_recipes')
-        .select('menu_item_id, stock_item_id, quantity')
-        .eq('site_id', siteId);
-
-      // 2. Charger les stocks actuels
-      const { data: allStockItems } = await supabase
-        .from('stock_items')
-        .select('id, name, current_stock, unit')
-        .eq('site_id', siteId);
-
       const stockMap = new Map();
-      allStockItems?.forEach(stock => {
+      stockRes.data?.forEach(stock => {
         stockMap.set(stock.id, { current_stock: Number(stock.current_stock) || 0, unit: stock.unit });
       });
 
-      // 3. Calculer le stock disponible pour chaque article du menu
       const menuItemsWithStock = menuData.map(menuItem => {
-        const itemRecipes = allRecipes?.filter(r => r.menu_item_id === menuItem.id) || [];
+        const itemRecipes = recipesRes.data?.filter(r => r.menu_item_id === menuItem.id) || [];
         
-        // ✅ RÈGLE STRICTE : Pas de fiche technique = Stock à 0 (Indisponible)
         if (itemRecipes.length === 0) {
           return {
             id: menuItem.id,
@@ -155,7 +152,6 @@ export default function RoomServicePage() {
           };
         }
 
-        // ✅ CAS 2 : Fiche technique présente → calcul du stock réel (limitant)
         let maxPossibleStock = Infinity;
         let hasValidStock = true;
         for (const recipe of itemRecipes) {
@@ -179,257 +175,220 @@ export default function RoomServicePage() {
       });
 
       setMenuItems(menuItemsWithStock);
+      if (empRes.data) setServers(empRes.data);
 
-      const { data: emp } = await supabase
-        .from('restaurant_employees')
-        .select('id, first_name, last_name, role')
-        .eq('site_id', siteId)
-        .eq('is_active', true)
-        .in('role', ['SERVER', 'CASHIER', 'MANAGER', 'CHEF', 'BARTENDER']);
-      if (emp) setServers(emp);
+      // ✅ Sauvegarder dans le cache
+      menuCacheRef.current = {
+        data: menuItemsWithStock,
+        categories: catRes.data || [],
+        timestamp: Date.now()
+      };
     } catch (err) {
       console.error('Erreur chargement menu:', err);
     }
   };
 
-  const loadOccupiedRooms = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('rooms')
-        .select(`
-          id, number, 
-          stays!inner(id, folio_balance, customers(first_name, last_name))
-        `)
-        .eq('site_id', siteId)
-        .eq('status', 'OCCUPIED')
-        .eq('stays.status', 'IN_HOUSE')
-        .order('number', { ascending: true });
+const loadOccupiedRooms = async () => {
+  try {
+    const { data, error } = await supabase
+      .from('rooms')
+      .select(`
+        id, number, 
+        stays!inner(id, folio_balance, customers(first_name, last_name))
+      `)
+      .eq('site_id', siteId)
+      .eq('status', 'OCCUPIED')
+      .eq('stays.status', 'IN_HOUSE')
+      .order('number', { ascending: true });
 
-      if (error) {
-        console.error('❌ Erreur chargement chambres:', error);
-        setOccupiedRooms([]);
-        return;
-      }
+    if (error) {
+      console.error('❌ Erreur chargement chambres:', error);
+      setOccupiedRooms([]);
+      return;
+    }
 
-      // ✅ CORRECTION : stays est un OBJET, pas un tableau, grâce à !inner
-      const formatted = (data || []).map((room: any) => {
-        const stay = room.stays; // C'est un objet direct
-        const customer = stay?.customers;
+    const formatted = (data || []).map((room: any) => {
+      // ✅ stays est un tableau à cause de !inner
+      const stay = Array.isArray(room.stays) ? room.stays[0] : room.stays;
+      const customer = stay?.customers 
+        ? (Array.isArray(stay.customers) ? stay.customers[0] : stay.customers)
+        : null;
+      
+      return {
+        id: stay?.id || room.id,
+        room_id: room.id,
+        room_number: room.number,
+        folio_balance: stay?.folio_balance || 0,
+        has_stay: !!stay,
+        rooms: { id: room.id, number: room.number },
+        customers: customer 
+          ? { first_name: customer.first_name || '', last_name: customer.last_name || '' }
+          : { first_name: 'Client', last_name: 'Inconnu' }
+      };
+    });
+
+    setOccupiedRooms(formatted);
+  } catch (error: any) {
+    console.error('❌ Erreur chargement chambres:', error?.message || error);
+    setOccupiedRooms([]);
+  }
+};
+
+const loadPendingOrders = async () => {
+  try {
+    const { data } = await supabase
+      .from('restaurant_orders')
+      .select(`
+        id, order_number, order_type, stay_id, room_id, total_amount, status, created_at, server_id,
+        restaurant_order_items(id, item_name, quantity, unit_price, total_price),
+        rooms!room_id(number),
+        stays!stay_id(customer_id, customers!customer_id(first_name, last_name)),
+        restaurant_employees!server_id(first_name, last_name)
+      `)
+      .eq('site_id', siteId)
+      .in('status', ['ROOM_CHARGE', 'SENT', 'READY', 'SERVED'])
+      .order('created_at', { ascending: false });
+
+    // ✅ Filtrage et formatage avec gestion correcte des tableaux
+    const formatted: RoomServiceOrder[] = (data || [])
+      .filter(o => o.stay_id || o.room_id)
+      .map(order => {
+        // ✅ rooms est un tableau
+        const room = Array.isArray(order.rooms) ? order.rooms[0] : order.rooms;
         
+        // ✅ stays est un tableau, et customers à l'intérieur aussi
+        const stay = Array.isArray(order.stays) ? order.stays[0] : order.stays;
+        const customer = stay?.customers 
+          ? (Array.isArray(stay.customers) ? stay.customers[0] : stay.customers)
+          : null;
+        
+        // ✅ restaurant_employees est un tableau
+        const employee = Array.isArray(order.restaurant_employees) 
+          ? order.restaurant_employees[0] 
+          : order.restaurant_employees;
+
         return {
-          id: stay?.id || room.id,
-          room_id: room.id,
-          room_number: room.number,
-          folio_balance: stay?.folio_balance || 0,
-          has_stay: !!stay,
-          rooms: { id: room.id, number: room.number },
-          customers: customer 
-            ? { first_name: customer.first_name || '', last_name: customer.last_name || '' }
-            : { first_name: 'Client', last_name: 'Inconnu' }
+          ...order,
+          room_number: room?.number || '—',
+          customer_name: customer 
+            ? `${customer.last_name || ''} ${customer.first_name || ''}`.trim() || 'Client'
+            : 'Client',
+          server_name: employee 
+            ? `${employee.first_name} ${employee.last_name}`
+            : '—',
+          items: order.restaurant_order_items || []
         };
       });
 
-      setOccupiedRooms(formatted);
-    } catch (error: any) {
-      console.error('❌ Erreur chargement chambres:', error?.message || error);
-      setOccupiedRooms([]);
-    }
-  };
-
-  // ✅ CORRECTION : Inclure TOUTES les commandes liées à une chambre
-  // (ROOM_SERVICE + TABLE avec stay_id ou room_id)
-  const loadPendingOrders = async () => {
-    try {
-      const { data } = await supabase
-        .from('restaurant_orders')
-        .select(`
-          id, order_number, order_type, stay_id, room_id, total_amount, status, created_at, server_id,
-          restaurant_order_items(id, item_name, quantity, unit_price, total_price)
-        `)
-        .eq('site_id', siteId)
-        // ✅ Toutes les commandes en cours, peu importe order_type
-        .in('status', ['ROOM_CHARGE', 'SENT', 'READY', 'SERVED'])
-        .order('created_at', { ascending: false });
-
-      // Filtrer côté client : ne garder que celles liées à une chambre
-      const roomLinked = (data || []).filter(o => o.stay_id || o.room_id);
-
-      const formatted: RoomServiceOrder[] = [];
-      for (const order of roomLinked) {
-        let roomNumber = '—';
-        let customerName = 'Client';
-        
-        if (order.room_id) {
-          const { data: room } = await supabase
-            .from('rooms')
-            .select('number')
-            .eq('id', order.room_id)
-            .maybeSingle();
-          if (room) roomNumber = room.number;
-        }
-        
-        if (order.stay_id) {
-          const { data: stay } = await supabase
-            .from('stays')
-            .select('customer_id')
-            .eq('id', order.stay_id)
-            .maybeSingle();
-          if (stay?.customer_id) {
-            const { data: cust } = await supabase
-              .from('customers')
-              .select('first_name, last_name')
-              .eq('id', stay.customer_id)
-              .maybeSingle();
-            if (cust) customerName = `${cust.last_name} ${cust.first_name}`;
-          }
-        }
-        
-        let serverName = '—';
-        if (order.server_id) {
-          const { data: srv } = await supabase
-            .from('restaurant_employees')
-            .select('first_name, last_name')
-            .eq('id', order.server_id)
-            .maybeSingle();
-          if (srv) serverName = `${srv.first_name} ${srv.last_name}`;
-        }
-        
-        formatted.push({
-          ...order,
-          room_number: roomNumber,
-          customer_name: customerName,
-          server_name: serverName,
-          items: order.restaurant_order_items || []
-        });
-      }
-      setPendingOrders(formatted);
-    } catch (err) {
-      console.error('Erreur chargement commandes:', err);
-    }
-  };
-
-  const loadPaidOrders = async () => {
-    try {
-      const startOfDay = new Date(startDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(endDate);
-      endOfDay.setHours(23, 59, 59, 999);
-
-      const { data } = await supabase
-        .from('restaurant_orders')
-        .select(`
-          id, order_number, order_type, stay_id, room_id, total_amount, status, created_at, paid_at, server_id,
-          restaurant_order_items(id, item_name, quantity, unit_price, total_price)
-        `)
-        .eq('site_id', siteId)
-        .eq('status', 'PAID')
-        .gte('paid_at', startOfDay.toISOString())
-        .lte('paid_at', endOfDay.toISOString())
-        .order('paid_at', { ascending: false });
-
-      // Filtrer : commandes liées à une chambre
-      const roomLinked = (data || []).filter(o => o.stay_id || o.room_id);
-
-      const formatted: RoomServiceOrder[] = [];
-      for (const order of roomLinked) {
-        let roomNumber = '—';
-        let customerName = 'Client';
-        
-        if (order.room_id) {
-          const { data: room } = await supabase
-            .from('rooms')
-            .select('number')
-            .eq('id', order.room_id)
-            .maybeSingle();
-          if (room) roomNumber = room.number;
-        }
-        
-        if (order.stay_id) {
-          const { data: stay } = await supabase
-            .from('stays')
-            .select('customer_id')
-            .eq('id', order.stay_id)
-            .maybeSingle();
-          if (stay?.customer_id) {
-            const { data: cust } = await supabase
-              .from('customers')
-              .select('first_name, last_name')
-              .eq('id', stay.customer_id)
-              .maybeSingle();
-            if (cust) customerName = `${cust.last_name} ${cust.first_name}`;
-          }
-        }
-        
-        formatted.push({
-          ...order,
-          room_number: roomNumber,
-          customer_name: customerName,
-          items: order.restaurant_order_items || []
-        });
-      }
-      setPaidOrders(formatted);
-    } catch (err) {
-      console.error('Erreur chargement historique:', err);
-    }
-  };
-const loadHotelInfo = async () => {
-  try {
-    const { data } = await supabase
-      .from('sites')
-      .select('name, phone, email, address')
-      .eq('id', siteId)
-      .maybeSingle();
-    if (data) setHotelInfo(data);
+    setPendingOrders(formatted);
   } catch (err) {
-    console.error('Erreur chargement hôtel:', err);
+    console.error('Erreur chargement commandes:', err);
   }
 };
-const addToCart = (item: MenuItem) => {
-  // Vérifier le stock FRAIS depuis menuItems
-  const fresh = menuItems.find(m =>
-    m.id === (item as any).menuItemId ||
-    m.id === item.id ||
-    m.name.toLowerCase() === item.name.toLowerCase()
-  ) || item;
 
-  // ✅ BLOQUER SI STOCK À 0 (Rupture OU Fiche technique manquante)
-  if (fresh.stock !== undefined && fresh.stock <= 0) {
-    alert(`⚠️ Indisponible : ${fresh.name}\n(Veuillez définir sa fiche technique dans la Gestion du Menu)`);
-    return;
+const loadPaidOrders = async () => {
+  try {
+    const startOfDay = new Date(startDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(endDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const { data } = await supabase
+      .from('restaurant_orders')
+      .select(`
+        id, order_number, order_type, stay_id, room_id, total_amount, status, created_at, paid_at, server_id,
+        restaurant_order_items(id, item_name, quantity, unit_price, total_price),
+        rooms!room_id(number),
+        stays!stay_id(customer_id, customers!customer_id(first_name, last_name))
+      `)
+      .eq('site_id', siteId)
+      .eq('status', 'PAID')
+      .gte('paid_at', startOfDay.toISOString())
+      .lte('paid_at', endOfDay.toISOString())
+      .order('paid_at', { ascending: false });
+
+    const formatted: RoomServiceOrder[] = (data || [])
+      .filter(o => o.stay_id || o.room_id)
+      .map(order => {
+        // ✅ Gestion correcte des tableaux
+        const room = Array.isArray(order.rooms) ? order.rooms[0] : order.rooms;
+        const stay = Array.isArray(order.stays) ? order.stays[0] : order.stays;
+        const customer = stay?.customers 
+          ? (Array.isArray(stay.customers) ? stay.customers[0] : stay.customers)
+          : null;
+
+        return {
+          ...order,
+          room_number: room?.number || '—',
+          customer_name: customer 
+            ? `${customer.last_name || ''} ${customer.first_name || ''}`.trim() || 'Client'
+            : 'Client',
+          items: order.restaurant_order_items || []
+        };
+      });
+
+    setPaidOrders(formatted);
+  } catch (err) {
+    console.error('Erreur chargement historique:', err);
   }
+};
 
-  setCart(prev => {
-    const existingIndex = prev.findIndex(i => {
-      if (item.id && i.menuItemId && i.menuItemId === item.id) return true;
-      if (item.id && i.id === item.id) return true;
-      return i.name.toLowerCase() === item.name.toLowerCase();
+  const loadHotelInfo = async () => {
+    try {
+      const { data } = await supabase
+        .from('sites')
+        .select('name, phone, email, address')
+        .eq('id', siteId)
+        .maybeSingle();
+      if (data) setHotelInfo(data);
+    } catch (err) {
+      console.error('Erreur chargement hôtel:', err);
+    }
+  };
+
+  const addToCart = (item: MenuItem) => {
+    const fresh = menuItems.find(m =>
+      m.id === (item as any).menuItemId ||
+      m.id === item.id ||
+      m.name.toLowerCase() === item.name.toLowerCase()
+    ) || item;
+
+    if (fresh.stock !== undefined && fresh.stock <= 0) {
+      alert(`⚠️ Indisponible : ${fresh.name}\n(Veuillez définir sa fiche technique dans la Gestion du Menu)`);
+      return;
+    }
+
+    setCart(prev => {
+      const existingIndex = prev.findIndex(i => {
+        if (item.id && i.menuItemId && i.menuItemId === item.id) return true;
+        if (item.id && i.id === item.id) return true;
+        return i.name.toLowerCase() === item.name.toLowerCase();
+      });
+      const currentQty = existingIndex >= 0 ? prev[existingIndex].quantity : 0;
+
+      if (fresh.stock !== undefined && currentQty + 1 > fresh.stock) {
+        alert(`⚠️ Stock insuffisant pour : ${fresh.name}\nDisponible : ${fresh.stock}`);
+        return prev;
+      }
+
+      if (existingIndex >= 0) {
+        const newCart = [...prev];
+        newCart[existingIndex] = { 
+          ...newCart[existingIndex], 
+          quantity: newCart[existingIndex].quantity + 1,
+          total_price: (newCart[existingIndex].quantity + 1) * newCart[existingIndex].price
+        };
+        return newCart;
+      }
+      
+      return [...prev, { 
+        ...item, 
+        quantity: 1, 
+        total_price: item.price, 
+        menuItemId: item.id 
+      }];
     });
-    const currentQty = existingIndex >= 0 ? prev[existingIndex].quantity : 0;
-
-    if (fresh.stock !== undefined && currentQty + 1 > fresh.stock) {
-      alert(`⚠️ Stock insuffisant pour : ${fresh.name}\nDisponible : ${fresh.stock}`);
-      return prev;
-    }
-
-    if (existingIndex >= 0) {
-      const newCart = [...prev];
-      newCart[existingIndex] = { 
-        ...newCart[existingIndex], 
-        quantity: newCart[existingIndex].quantity + 1,
-        total_price: (newCart[existingIndex].quantity + 1) * newCart[existingIndex].price // ✅ AJOUTÉ
-      };
-      return newCart;
-    }
-    
-    // ✅ AJOUT DE total_price LORS DE LA CRÉATION
-    return [...prev, { 
-      ...item, 
-      quantity: 1, 
-      total_price: item.price, 
-      menuItemId: item.id 
-    }];
-  });
-};
+  };
 
   const updateQuantity = (itemId: string, delta: number) => {
     setCart(prev => {
@@ -440,18 +399,15 @@ const addToCart = (item: MenuItem) => {
       const currentQty = itemInCart.quantity;
       const newQty = currentQty + delta;
 
-      // ✅ Vérifier le stock si on augmente la quantité
       if (delta > 0 && fresh?.stock !== undefined && newQty > fresh.stock) {
         alert(`⚠️ Stock insuffisant pour : ${fresh.name}\nDisponible : ${fresh.stock}`);
         return prev;
       }
 
-      // ✅ Supprimer l'article si la quantité tombe à 0 ou moins
       if (newQty <= 0) {
         return prev.filter(c => c.id !== itemId);
       }
 
-      // ✅ Mettre à jour la quantité et le prix total
       return prev.map(c => 
         c.id === itemId 
           ? { ...c, quantity: newQty, total_price: newQty * c.price } 
@@ -584,28 +540,29 @@ const addToCart = (item: MenuItem) => {
     }
     setLoading(false);
   };
-const handleSendToCashier = async (order: RoomServiceOrder) => {
-  if (!confirm(`Envoyer la commande ${order.order_number} à la caisse du restaurant pour encaissement ?\n\nLe client paiera directement en caisse.`)) return;
-  setLoading(true);
-  try {
-    // ✅ Changement de statut : la commande devient "SERVED" (prête à encaisser)
-    const { error } = await supabase
-      .from('restaurant_orders')
-      .update({ 
-        status: 'SERVED',
-        order_type: 'ROOM_SERVICE'
-      })
-      .eq('id', order.id);
-    
-    if (error) throw error;
-    
-    alert(`✅ Commande ${order.order_number} envoyée à la caisse du restaurant !\n\nLe client peut maintenant payer directement en caisse.`);
-    loadPendingOrders();
-  } catch (err: any) {
-    alert(`Erreur: ${err.message}`);
-  }
-  setLoading(false);
-};
+
+  const handleSendToCashier = async (order: RoomServiceOrder) => {
+    if (!confirm(`Envoyer la commande ${order.order_number} à la caisse du restaurant pour encaissement ?\n\nLe client paiera directement en caisse.`)) return;
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from('restaurant_orders')
+        .update({ 
+          status: 'SERVED',
+          order_type: 'ROOM_SERVICE'
+        })
+        .eq('id', order.id);
+      
+      if (error) throw error;
+      
+      alert(`✅ Commande ${order.order_number} envoyée à la caisse du restaurant !\n\nLe client peut maintenant payer directement en caisse.`);
+      loadPendingOrders();
+    } catch (err: any) {
+      alert(`Erreur: ${err.message}`);
+    }
+    setLoading(false);
+  };
+
   const currentCategoryItems = menuItems.filter(i =>
     (activeCategory === 'ALL' || i.category_id === activeCategory) &&
     (!menuSearchTerm || i.name.toLowerCase().includes(menuSearchTerm.toLowerCase()))
@@ -624,6 +581,7 @@ const handleSendToCashier = async (order: RoomServiceOrder) => {
   if (!siteId) return null;
 
   return (
+    <RequirePermission perm="room-service">
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between">
         <div>
@@ -841,37 +799,37 @@ const handleSendToCashier = async (order: RoomServiceOrder) => {
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 max-h-96 overflow-y-auto">
-              {currentCategoryItems.map((item: any) => {
-  const isOutOfStock = item.stock !== undefined && item.stock <= 0;
-  return (
-    <button
-      key={item.id}
-      onClick={() => !isOutOfStock && addToCart(item)}
-      disabled={isOutOfStock}
-      className={`w-full bg-white border-2 rounded-lg p-3 text-left transition relative ${
-        isOutOfStock 
-          ? 'border-red-200 bg-red-50 opacity-70 cursor-not-allowed' 
-          : 'border-slate-200 hover:border-indigo-400'
-      }`}
-    >
-      {isOutOfStock && (
-        <div className="absolute top-2 right-2 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded-full">
-          RUPTURE
-        </div>
-      )}
-      <div className="font-semibold text-sm text-slate-900">{item.name}</div>
-      <div className="text-indigo-700 font-bold text-sm mt-2">
-        {Number(item.price).toLocaleString('fr-FR')} fcfa
-      </div>
-      <div className="text-[10px] text-slate-400 mt-1">
-        {item.destination === 'KITCHEN' ? '👨‍🍳 Cuisine' : item.destination === 'BAR' ? '🍹 Bar' : '👨‍🍳 Les deux'}
-      </div>
-      <div className={`text-[10px] mt-1 font-medium flex items-center gap-1 ${isOutOfStock ? 'text-red-600' : 'text-emerald-600'}`}>
-        {isOutOfStock ? <>❌ Indisponible</> : <>✅ Stock: {item.stock}</>}
-      </div>
-    </button>
-  );
-})}
+                {currentCategoryItems.map((item: any) => {
+                  const isOutOfStock = item.stock !== undefined && item.stock <= 0;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => !isOutOfStock && addToCart(item)}
+                      disabled={isOutOfStock}
+                      className={`w-full bg-white border-2 rounded-lg p-3 text-left transition relative ${
+                        isOutOfStock 
+                          ? 'border-red-200 bg-red-50 opacity-70 cursor-not-allowed' 
+                          : 'border-slate-200 hover:border-indigo-400'
+                      }`}
+                    >
+                      {isOutOfStock && (
+                        <div className="absolute top-2 right-2 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded-full">
+                          RUPTURE
+                        </div>
+                      )}
+                      <div className="font-semibold text-sm text-slate-900">{item.name}</div>
+                      <div className="text-indigo-700 font-bold text-sm mt-2">
+                        {Number(item.price).toLocaleString('fr-FR')} fcfa
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-1">
+                        {item.destination === 'KITCHEN' ? '👨‍🍳 Cuisine' : item.destination === 'BAR' ? '🍹 Bar' : '👨‍🍳 Les deux'}
+                      </div>
+                      <div className={`text-[10px] mt-1 font-medium flex items-center gap-1 ${isOutOfStock ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {isOutOfStock ? <>❌ Indisponible</> : <>✅ Stock: {item.stock}</>}
+                      </div>
+                    </button>
+                  );
+                })}
                 {currentCategoryItems.length === 0 && (
                   <div className="col-span-full text-center py-8 text-slate-500 text-sm">Aucun article trouvé</div>
                 )}
@@ -1002,46 +960,46 @@ const handleSendToCashier = async (order: RoomServiceOrder) => {
                   <div className="text-xs text-slate-400 mt-2">
                     🕐 {new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                   </div>
-                <div className="flex gap-2 mt-3">
-  {order.status !== 'ROOM_CHARGE' && order.status !== 'SERVED' && (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        handlePayOrder(order);
-      }}
-      disabled={loading}
-      className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-    >
-      <DollarSign className="w-4 h-4" />
-      {loading ? 'Traitement...' : 'Imputer au folio'}
-    </button>
-  )}
-  {order.status !== 'ROOM_CHARGE' && order.status !== 'SERVED' && (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        handleSendToCashier(order);
-      }}
-      disabled={loading}
-      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-    >
-      <ShoppingCart className="w-4 h-4" />
-      Envoyer à la caisse
-    </button>
-  )}
-  {order.status === 'SERVED' && (
-    <div className="flex-1 bg-blue-100 border-2 border-blue-300 text-blue-900 text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2">
-      <ShoppingCart className="w-4 h-4" />
-      En attente de paiement en caisse
-    </div>
-  )}
-  {order.status === 'ROOM_CHARGE' && (
-    <div className="flex-1 bg-purple-100 border-2 border-purple-300 text-purple-900 text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2">
-      <DollarSign className="w-4 h-4" />
-      Imputé au folio
-    </div>
-  )}
-</div>
+                  <div className="flex gap-2 mt-3">
+                    {order.status !== 'ROOM_CHARGE' && order.status !== 'SERVED' && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePayOrder(order);
+                        }}
+                        disabled={loading}
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <DollarSign className="w-4 h-4" />
+                        {loading ? 'Traitement...' : 'Imputer au folio'}
+                      </button>
+                    )}
+                    {order.status !== 'ROOM_CHARGE' && order.status !== 'SERVED' && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSendToCashier(order);
+                        }}
+                        disabled={loading}
+                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <ShoppingCart className="w-4 h-4" />
+                        Envoyer à la caisse
+                      </button>
+                    )}
+                    {order.status === 'SERVED' && (
+                      <div className="flex-1 bg-blue-100 border-2 border-blue-300 text-blue-900 text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2">
+                        <ShoppingCart className="w-4 h-4" />
+                        En attente de paiement en caisse
+                      </div>
+                    )}
+                    {order.status === 'ROOM_CHARGE' && (
+                      <div className="flex-1 bg-purple-100 border-2 border-purple-300 text-purple-900 text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-2">
+                        <DollarSign className="w-4 h-4" />
+                        Imputé au folio
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1050,120 +1008,109 @@ const handleSendToCashier = async (order: RoomServiceOrder) => {
       )}
 
       {activeTab === 'history' && (
-  <div>
-    {paidOrders.length === 0 ? (
-      <div className="text-center py-12 bg-slate-50 rounded-lg">
-        <FileText className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-        <p className="text-sm text-slate-500">Aucune commande payée pour cette période</p>
-      </div>
-    ) : (
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-100 text-xs uppercase text-slate-600 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-3 py-3 text-left">N° Commande</th>
-                <th className="px-3 py-3 text-left">Chambre / Client</th>
-                <th className="px-3 py-3 text-left">Date & Heure</th>
-                <th className="px-3 py-3 text-left">Articles</th>
-                <th className="px-3 py-3 text-right">Montant</th>
-                <th className="px-3 py-3 text-center">Statut</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {paidOrders.map(order => (
-                <tr key={order.id} className="hover:bg-slate-50 transition-colors">
-                  {/* Colonne 1 : N° Commande + Type */}
-                  <td className="px-3 py-3">
-                    <div className="font-mono font-bold text-slate-900 text-xs">#{order.order_number}</div>
-                    <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded mt-1 ${
-                      order.order_type === 'ROOM_SERVICE' 
-                        ? 'bg-purple-100 text-purple-700' 
-                        : 'bg-blue-100 text-blue-700'
-                    }`}>
-                      {order.order_type === 'ROOM_SERVICE' ? '🏨 Room Service' : '🍽️ Restaurant'}
-                    </span>
-                  </td>
-
-                  {/* Colonne 2 : Chambre + Client */}
-                  <td className="px-3 py-3">
-                    <div className="font-semibold text-slate-900 text-xs flex items-center gap-1">
-                      🛏️ Ch. {order.room_number}
-                    </div>
-                    <div className="text-xs text-slate-600 mt-0.5">👤 {order.customer_name}</div>
-                  </td>
-
-                  {/* Colonne 3 : Date & Heure */}
-                  <td className="px-3 py-3">
-                    <div className="text-xs text-slate-700 flex items-center gap-1">
-                      <Calendar className="w-3 h-3 text-slate-400" />
-                      {new Date(order.paid_at || order.created_at).toLocaleDateString('fr-FR')}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5 ml-4">
-                      🕐 {new Date(order.paid_at || order.created_at).toLocaleTimeString('fr-FR', { 
-                        hour: '2-digit', 
-                        minute: '2-digit' 
-                      })}
-                    </div>
-                  </td>
-
-                  {/* Colonne 4 : Articles (liste compacte) */}
-                  <td className="px-3 py-3">
-                    <div className="text-xs text-slate-700 space-y-0.5">
-                      {order.items.slice(0, 3).map((item: any, idx: number) => (
-                        <div key={idx} className="flex justify-between gap-2">
-                          <span className="truncate">
-                            <span className="font-bold text-slate-900">{item.quantity}x</span> {item.item_name}
+        <div>
+          {paidOrders.length === 0 ? (
+            <div className="text-center py-12 bg-slate-50 rounded-lg">
+              <FileText className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+              <p className="text-sm text-slate-500">Aucune commande payée pour cette période</p>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-100 text-xs uppercase text-slate-600 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-3 text-left">N° Commande</th>
+                      <th className="px-3 py-3 text-left">Chambre / Client</th>
+                      <th className="px-3 py-3 text-left">Date & Heure</th>
+                      <th className="px-3 py-3 text-left">Articles</th>
+                      <th className="px-3 py-3 text-right">Montant</th>
+                      <th className="px-3 py-3 text-center">Statut</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paidOrders.map(order => (
+                      <tr key={order.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-3 py-3">
+                          <div className="font-mono font-bold text-slate-900 text-xs">#{order.order_number}</div>
+                          <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded mt-1 ${
+                            order.order_type === 'ROOM_SERVICE' 
+                              ? 'bg-purple-100 text-purple-700' 
+                              : 'bg-blue-100 text-blue-700'
+                          }`}>
+                            {order.order_type === 'ROOM_SERVICE' ? '🏨 Room Service' : '🍽️ Restaurant'}
                           </span>
-                          <span className="text-slate-500 whitespace-nowrap">
-                            {Number(item.total_price).toLocaleString('fr-FR')} fcfa
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-semibold text-slate-900 text-xs flex items-center gap-1">
+                            🛏️ Ch. {order.room_number}
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5">👤 {order.customer_name}</div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="text-xs text-slate-700 flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-slate-400" />
+                            {new Date(order.paid_at || order.created_at).toLocaleDateString('fr-FR')}
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5 ml-4">
+                            🕐 {new Date(order.paid_at || order.created_at).toLocaleTimeString('fr-FR', { 
+                              hour: '2-digit', 
+                              minute: '2-digit' 
+                            })}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="text-xs text-slate-700 space-y-0.5">
+                            {order.items.slice(0, 3).map((item: any, idx: number) => (
+                              <div key={idx} className="flex justify-between gap-2">
+                                <span className="truncate">
+                                  <span className="font-bold text-slate-900">{item.quantity}x</span> {item.item_name}
+                                </span>
+                                <span className="text-slate-500 whitespace-nowrap">
+                                  {Number(item.total_price).toLocaleString('fr-FR')} fcfa
+                                </span>
+                              </div>
+                            ))}
+                            {order.items.length > 3 && (
+                              <div className="text-[10px] text-slate-400 italic">
+                                + {order.items.length - 3} autre(s)
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <div className="font-bold text-emerald-900 text-sm">
+                            {Number(order.total_amount).toLocaleString('fr-FR')} fcfa
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            {order.items.length} article(s)
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
+                            <CheckCircle className="w-3 h-3" /> Payé
                           </span>
-                        </div>
-                      ))}
-                      {order.items.length > 3 && (
-                        <div className="text-[10px] text-slate-400 italic">
-                          + {order.items.length - 3} autre(s)
-                        </div>
-                      )}
-                    </div>
-                  </td>
-
-                  {/* Colonne 5 : Montant */}
-                  <td className="px-3 py-3 text-right">
-                    <div className="font-bold text-emerald-900 text-sm">
-                      {Number(order.total_amount).toLocaleString('fr-FR')} fcfa
-                    </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      {order.items.length} article(s)
-                    </div>
-                  </td>
-
-                  {/* Colonne 6 : Statut */}
-                  <td className="px-3 py-3 text-center">
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
-                      <CheckCircle className="w-3 h-3" /> Payé
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="bg-emerald-50 border-t-2 border-emerald-200">
-              <tr>
-                <td colSpan={4} className="px-3 py-3 text-right font-bold text-slate-700">
-                  TOTAL ({paidOrders.length} commande(s))
-                </td>
-                <td className="px-3 py-3 text-right font-bold text-emerald-900 text-base">
-                  {Number(totalPaid).toLocaleString('fr-FR')} fcfa
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-emerald-50 border-t-2 border-emerald-200">
+                    <tr>
+                      <td colSpan={4} className="px-3 py-3 text-right font-bold text-slate-700">
+                        TOTAL ({paidOrders.length} commande(s))
+                      </td>
+                      <td className="px-3 py-3 text-right font-bold text-emerald-900 text-base">
+                        {Number(totalPaid).toLocaleString('fr-FR')} fcfa
+                      </td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
-    )}
-  </div>
-)}
+      )}
 
       <RoomServiceOrderDetailModal
         siteId={siteId}
@@ -1177,5 +1124,6 @@ const handleSendToCashier = async (order: RoomServiceOrder) => {
         }}
       />
     </div>
+    </RequirePermission>
   );
 }

@@ -6,6 +6,7 @@ import {
   Wallet, Plus, Trash2, FileText, CheckCircle, XCircle, Clock,
   Search, Filter, Edit, Loader2, X, Save, TrendingDown, Receipt
 } from 'lucide-react';
+import RequirePermission from '@/components/RequirePermission';
 
 const categories = [
   { id: 'UTILITIES', label: 'Factures (Eau/Élec)', icon: '⚡' },
@@ -194,6 +195,7 @@ export default function HotelExpensesPage() {
   if (!siteId) return null;
 
   return (
+    <RequirePermission perm="expenses">
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between">
         <div>
@@ -508,5 +510,6 @@ export default function HotelExpensesPage() {
         </div>
       )}
     </div>
+    </RequirePermission>
   );
 }

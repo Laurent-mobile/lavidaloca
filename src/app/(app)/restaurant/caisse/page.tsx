@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import NewCashExpenseModal from './components/NewCashExpenseModal';
 import { useReconciliationAlert } from '@/hooks/useReconciliationAlert';
+import RequirePermission from '@/components/RequirePermission';
 
 interface OrderItem {
   item_name: string;
@@ -624,6 +625,7 @@ const loadAll = async () => {
   };
 
   return (
+    <RequirePermission perm="resto-cashier">
     <div className="p-4 lg:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1407,5 +1409,6 @@ const loadAll = async () => {
 
       <NewCashExpenseModal isOpen={showNewExpenseModal} onClose={() => setShowNewExpenseModal(false)} siteId={siteId} onSuccess={() => { loadAll(); }} />
     </div>
+    </RequirePermission>
   );
 }

@@ -8,6 +8,7 @@ import {
   Settings, Calendar, Clock, TrendingUp, Loader2, Filter, Search, Edit,
   Shield, AlertCircle, Truck, Receipt, ArrowUpCircle
 } from 'lucide-react';
+import RequirePermission from '@/components/RequirePermission';
 
 // ✅ Catégories d'équipements
 const equipmentCategories = [
@@ -497,6 +498,7 @@ export default function MaintenancePage() {
   };
 
   return (
+    <RequirePermission perm="orders">
     <div className="p-6 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -899,5 +901,6 @@ export default function MaintenancePage() {
         </div>
       )}
     </div>
+    </RequirePermission>
   );
 }

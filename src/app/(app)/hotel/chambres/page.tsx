@@ -14,6 +14,7 @@ import WaitlistAlert from '@/components/WaitlistAlert';
 import MaintenanceModal from '@/components/MaintenanceModal';
 import AdminModal from '@/components/AdminModal';
 import CashierModal from '@/components/CashierModal';
+import RequirePermission from '@/components/RequirePermission';
 
 const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
   VACANT: { label: 'Libre', color: 'bg-emerald-100 border-emerald-400 text-emerald-900', icon: Bed },
@@ -285,6 +286,7 @@ const cancelReservation = async (res: any) => {
   };
 
   return (
+    <RequirePermission perm="rooms">
     <div className="p-6 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -621,5 +623,6 @@ const cancelReservation = async (res: any) => {
         onSuccess={() => setRefreshKey(k => k + 1)} 
       />
     </div>
+    </RequirePermission>
   );
 }

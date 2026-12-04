@@ -1,145 +1,143 @@
+// src/components/UnifiedSidebar.tsx
 'use client';
-
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getModulesBySection, type UserRole, type Module } from '@/lib/permissions';
 import {
-    LayoutDashboard, Bed, Calendar, Users, Utensils, DollarSign,
-    BarChart3, Moon, Grid3X3, ClipboardList, ChefHat, BookOpen,
-    Package, Truck, ShoppingCart, TrendingDown, History, Settings,
-    UserCog, Building, ChevronDown, ChevronRight, LogOut,
-    Wrench, Landmark
+  ChevronDown, Home, Bed, Utensils, Wrench, Landmark, Settings, LogOut, X,
+  LayoutDashboard, Calendar, Users, DollarSign, BarChart3, Moon, Grid3X3,
+  ClipboardList, ChefHat, BookOpen, Package, History, Truck, ShoppingCart,
+  TrendingDown, UserCog, type LucideIcon,
 } from 'lucide-react';
+import { getSectionsForPermissions, type SectionId } from '@/lib/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 
-// Mapping des icônes
-const iconMap: Record<string, any> = {
-    LayoutDashboard, Bed, Calendar, Users, Utensils, DollarSign,
-    BarChart3, Moon, Grid3X3, ClipboardList, ChefHat, BookOpen,
-    Package, Truck, ShoppingCart, TrendingDown, History, Settings,
-    UserCog, Building, Wrench, Landmark
+const ICONS: Record<string, LucideIcon> = {
+  LayoutDashboard, Bed, Calendar, Users, Utensils, DollarSign, BarChart3, Moon,
+  Grid3X3, ClipboardList, ChefHat, BookOpen, Package, History, Wrench, Truck,
+  ShoppingCart, TrendingDown, Landmark, Settings, UserCog,
 };
 
-interface Props {
-    role: UserRole;
-    siteName: string;
-    userEmail: string;
-    onLogout: () => void;
+const SECTION_ICONS: Record<SectionId, LucideIcon> = {
+  PRINCIPAL: Home, HOTEL: Bed, RESTAURANT: Utensils, ACHATS: Wrench, BANQUE: Landmark, ADMIN: Settings,
+};
+
+interface UnifiedSidebarProps {
+  role?: string;              // conservé pour compatibilité layout (non utilisé pour filtrer)
+  siteName?: string;
+  userEmail?: string;
+  onLogout?: () => void;
+  pendingOrdersCount?: number;
+  kitchenOrdersCount?: number;
 }
 
-export default function UnifiedSidebar({ role, siteName, userEmail, onLogout }: Props) {
-    const pathname = usePathname();
-    const modulesBySection = getModulesBySection(role);
-    const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
-        PRINCIPAL: true,
-        HOTEL: true,
-        RESTAURANT: true,
-        ACHATS: true, // ✅ Nouvelle section ouverte par défaut
-        BANQUE: true,
-        ADMIN: role === 'DIRECTOR',
-    });
+export default function UnifiedSidebar({
+  role, siteName, userEmail, onLogout,
+  pendingOrdersCount = 0, kitchenOrdersCount = 0,
+}: UnifiedSidebarProps) {
+  const pathname = usePathname();
+  const { perms, roleName, loading } = usePermissions();
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
 
-    const toggleSection = (section: string) => {
-        setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
-    };
+  const groups = getSectionsForPermissions(perms);
 
-    const isActive = (module: Module) => {
-        return pathname === module.path || pathname.startsWith(module.path + '/');
-    };
+  const isActive = (path: string) =>
+    path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(path + '/');
 
-    const renderModule = (module: Module) => {
-        const Icon = iconMap[module.icon] || LayoutDashboard;
-        const active = isActive(module);
+  const badgeFor = (id: string) =>
+    id === 'resto-cashier' ? pendingOrdersCount : id === 'kitchen' ? kitchenOrdersCount : 0;
 
-        return (
-            <Link
-                key={module.id}
-                href={module.path}
-                className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${active
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
-            >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                <span className="truncate">{module.name}</span>
-            </Link>
-        );
-    };
+  const toggle = (s: string) => setClosed(prev => ({ ...prev, [s]: !prev[s] }));
 
-    const renderSection = (title: string, emoji: string, modules: Module[], sectionKey: string) => {
-        if (!modules || modules.length === 0) return null;
-        const isExpanded = expandedSections[sectionKey];
+  return (
+    <aside className="fixed top-0 left-0 h-full w-64 bg-slate-900 text-white z-40 flex flex-col lg:static">
+      <div className="flex items-center gap-3 p-4 border-b border-slate-800 flex-shrink-0">
+        <div className="w-11 h-11 flex items-center justify-center bg-white rounded-lg p-1 shadow-sm flex-shrink-0">
+          <img src="/logo.png" alt="La Vida Loca" className="w-full h-full object-contain" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="font-bold text-base leading-tight truncate">LA VIDA-LOCA</h2>
+          <p className="text-slate-400 text-[11px] truncate">{siteName || 'Hôtel • Resto • Lounge'}</p>
+        </div>
+      </div>
 
-        return (
-            <div className="mb-4">
+      <div className="px-4 py-2 border-b border-slate-800 flex-shrink-0">
+        <span className="text-[10px] uppercase tracking-wider text-slate-500">Rôle : </span>
+        <span className="text-[11px] font-semibold text-indigo-300">{roleName || role || '—'}</span>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto py-3 px-3">
+        {loading ? (
+          <p className="text-slate-500 text-sm px-3">Chargement du menu…</p>
+        ) : (
+          groups.map(group => {
+            const SectionIcon = SECTION_ICONS[group.section];
+            const isClosed = !!closed[group.section];
+            return (
+              <div key={group.section} className="mb-1">
                 <button
-                    onClick={() => toggleSection(sectionKey)}
-                    className="flex items-center justify-between w-full px-3 py-2 text-xs font-bold text-slate-400 uppercase tracking-wider hover:text-slate-200 transition-colors"
+                  onClick={() => toggle(group.section)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
                 >
-                    <span>{emoji} {title}</span>
-                    {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  <span className="flex items-center gap-2"><SectionIcon className="w-4 h-4" /> {group.label}</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${isClosed ? '-rotate-90' : ''}`} />
                 </button>
-                {isExpanded && (
-                    <div className="space-y-1 mt-1">
-                        {modules.map(renderModule)}
-                    </div>
+
+                {!isClosed && (
+                  <div className="mt-1 space-y-0.5">
+                    {group.modules.map(m => {
+                      const Icon = ICONS[m.icon] || LayoutDashboard;
+                      const active = isActive(m.path);
+                      const badge = badgeFor(m.id);
+                      return (
+                        <Link
+                          key={m.id}
+                          href={m.path}
+                          className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon className="w-[18px] h-[18px] flex-shrink-0" />
+                            <span className="truncate">{m.name}</span>
+                          </span>
+                          {badge > 0 && (
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${m.id === 'kitchen' ? 'bg-red-500 text-white animate-pulse' : 'bg-amber-500 text-white'}`}>
+                              {badge}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 )}
-            </div>
-        );
-    };
-
-    return (
-        <aside className="w-64 bg-slate-900 text-white flex flex-col h-screen sticky top-0">
-            {/* Header */}
-            <div className="p-4 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center p-1 shadow-sm">
-                  <img
-                    src="/logo.png"
-                    alt="LA VIDA-LOCA"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h1 className="font-bold text-sm truncate">LA VIDA-LOCA</h1>
-                  <p className="text-xs text-slate-400 truncate">{siteName}</p>
-                </div>
               </div>
-              <div className="mt-3 px-2 py-1 bg-slate-800 rounded text-xs">
-                <span className="text-slate-400">Rôle : </span>
-                <span className="font-semibold text-indigo-400">{role.replace('_', ' ')}</span>
-              </div>
-            </div>
+            );
+          })
+        )}
 
-            {/* Navigation */}
-            <nav className="flex-1 overflow-y-auto p-3">
-                {renderSection('PRINCIPAL', '🏠', modulesBySection.PRINCIPAL || [], 'PRINCIPAL')}
-                {renderSection('HÔTEL', '🏨', modulesBySection.HOTEL || [], 'HOTEL')}
-                {renderSection('RESTAURANT', '🍽️', modulesBySection.RESTAURANT || [], 'RESTAURANT')}
-                {/* ✅ NOUVELLE SECTION UNIFIÉE */}
-                {renderSection('ACHATS & MAINT.', '📦', modulesBySection.ACHATS || [], 'ACHATS')}
-                {renderSection('BANQUE', '🏦', modulesBySection.BANQUE || [], 'BANQUE')}
-                {renderSection('ADMINISTRATION', '⚙️', modulesBySection.ADMIN || [], 'ADMIN')}
-            </nav>
+        {!loading && groups.length <= 1 && (
+          <p className="text-amber-400 text-xs px-3 py-2 leading-relaxed">
+            Aucune permission en base pour ce rôle. Ouvrez Paramètres → Rôles & Profils,
+            sélectionnez le rôle puis « Profil par défaut » ou cochez les modules souhaités.
+          </p>
+        )}
+      </nav>
 
-            {/* Footer utilisateur */}
-            <div className="p-3 border-t border-slate-800">
-                <div className="flex items-center gap-2 px-2 py-2 mb-2">
-                    <div className="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center text-xs font-bold">
-                        {userEmail.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <div className="text-xs font-medium truncate">{userEmail}</div>
-                    </div>
-                </div>
-                <button
-                    onClick={onLogout}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
-                >
-                    <LogOut className="w-4 h-4" />
-                    Déconnexion
-                </button>
-            </div>
-        </aside>
-    );
+      <div className="p-4 border-t border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-bold shadow flex-shrink-0">
+            {userEmail?.charAt(0).toUpperCase() || 'U'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium truncate">{userEmail || 'Utilisateur'}</div>
+            <div className="text-xs text-slate-400 truncate">{roleName || role}</div>
+          </div>
+        </div>
+        {onLogout && (
+          <button onClick={onLogout} className="mt-3 w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-2 rounded-lg transition-colors">
+            <LogOut className="w-4 h-4" /> Déconnexion
+          </button>
+        )}
+      </div>
+    </aside>
+  );
 }

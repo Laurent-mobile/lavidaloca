@@ -1,194 +1,150 @@
+// src/components/Sidebar.tsx
 'use client';
-
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  LayoutDashboard,
-  Utensils,
-  DollarSign,
-  ClipboardList,
-  ChefHat,
-  Package,
-  BarChart3,
-  Settings,
-  Users,
-  Truck,
-  Receipt,
-  TrendingDown,
-  X,
-  BookOpen,
-  Landmark, // ✅ Ajout de l'icône Banque
+  ChevronDown, Home, Bed, Utensils, Wrench, Landmark, Settings,
+  LayoutDashboard, Calendar, Users, DollarSign, BarChart3, Moon,
+  Grid3X3, ClipboardList, ChefHat, BookOpen, Package, History,
+  Truck, ShoppingCart, TrendingDown, UserCog, X, LogOut, type LucideIcon,
 } from 'lucide-react';
+import { getSectionsForPermissions, type SectionId } from '@/lib/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
+
+const ICONS: Record<string, LucideIcon> = {
+  LayoutDashboard, Bed, Calendar, Users, Utensils, DollarSign, BarChart3, Moon,
+  Grid3X3, ClipboardList, ChefHat, BookOpen, Package, History, Wrench, Truck,
+  ShoppingCart, TrendingDown, Landmark, Settings, UserCog,
+};
+
+const SECTION_ICONS: Record<SectionId, LucideIcon> = {
+  PRINCIPAL: Home, HOTEL: Bed, RESTAURANT: Utensils, ACHATS: Wrench, BANQUE: Landmark, ADMIN: Settings,
+};
 
 interface SidebarProps {
-  userRole: string;
-  userName: string;
+  userRole?: string;
+  userName?: string;
   isOpen: boolean;
   onClose: () => void;
   pendingOrdersCount?: number;
   kitchenOrdersCount?: number;
+  onSignOut?: () => void;
 }
 
-// ✅ Configuration des menus par rôle
-const MENU_ITEMS = [
-  {
-    section: 'Principal',
-    items: [
-      { label: 'Tableau de bord', href: '/restaurant/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER', 'CASHIER', 'SERVER', 'CHEF', 'STOCK_MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER', 'RESTAURANT_CASHIER'] },
-    ],
-  },
-  {
-    section: 'Opérations',
-    items: [
-      { label: 'Plan de salle', href: '/restaurant/salle', icon: Utensils, roles: ['ADMIN', 'MANAGER', 'SERVER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Caisse', href: '/restaurant/caisse', icon: DollarSign, badgeKey: 'pending', roles: ['ADMIN', 'MANAGER', 'CASHIER', 'DIRECTOR', 'RESTAURANT_MANAGER', 'RESTAURANT_CASHIER'] },
-      { label: 'Commandes', href: '/restaurant/commandes', icon: ClipboardList, roles: ['ADMIN', 'MANAGER', 'SERVER', 'CHEF', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Cuisine / Bar', href: '/restaurant/cuisine', icon: ChefHat, badgeKey: 'kitchen', roles: ['ADMIN', 'MANAGER', 'CHEF', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Gestion du Menu', href: '/restaurant/menu', icon: BookOpen, roles: ['ADMIN', 'MANAGER', 'CHEF', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-    ],
-  },
-  {
-    section: 'Gestion',
-    items: [
-      { label: 'Stock / Inventaire', href: '/restaurant/stock', icon: Package, roles: ['ADMIN', 'MANAGER', 'STOCK_MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Fournisseurs', href: '/restaurant/fournisseurs', icon: Truck, roles: ['ADMIN', 'MANAGER', 'STOCK_MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Commandes Fourn.', href: '/restaurant/commandes-frs', icon: Receipt, roles: ['ADMIN', 'MANAGER', 'STOCK_MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Dépenses', href: '/restaurant/depenses', icon: TrendingDown, roles: ['ADMIN', 'MANAGER', 'CASHIER', 'DIRECTOR', 'RESTAURANT_MANAGER', 'RESTAURANT_CASHIER'] },
-      { label: 'Historique Caisses', href: '/restaurant/historique-caisse', icon: Receipt, roles: ['ADMIN', 'MANAGER', 'CASHIER', 'DIRECTOR', 'RESTAURANT_MANAGER', 'RESTAURANT_CASHIER'] },
-    ],
-  },
-  // ✅ NOUVELLE SECTION SÉPARÉE : BANQUE
-  {
-    section: 'Banque',
-    items: [
-      { 
-        label: 'Comptes & Rapprochement', 
-        href: '/banque', 
-        icon: Landmark, 
-        roles: ['ADMIN', 'MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER', 'RESTAURANT_CASHIER', 'CASHIER'] 
-      },
-    ],
-  },
-  {
-    section: 'Administration',
-    items: [
-      { label: 'Rapports', href: '/restaurant/rapports', icon: BarChart3, roles: ['ADMIN', 'MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Employés', href: '/restaurant/employes', icon: Users, roles: ['ADMIN', 'MANAGER', 'DIRECTOR', 'RESTAURANT_MANAGER'] },
-      { label: 'Administration', href: '/restaurant/admin', icon: Settings, roles: ['ADMIN', 'DIRECTOR'] },
-    ],
-  },
-];
-
-export default function Sidebar({ userRole, userName, isOpen, onClose, pendingOrdersCount = 0, kitchenOrdersCount = 0 }: SidebarProps) {
+export default function Sidebar({
+  userRole, userName, isOpen, onClose,
+  pendingOrdersCount = 0, kitchenOrdersCount = 0, onSignOut,
+}: SidebarProps) {
   const pathname = usePathname();
+  const { perms, roleName, loading } = usePermissions();
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
 
-  const isActive = (href: string) => {
-    if (href === '/restaurant') return pathname === '/restaurant';
-    return pathname.startsWith(href);
-  };
+  // ✅ Source unique : les permissions effectives (base), jamais les tableaux `roles` codés en dur
+  const groups = getSectionsForPermissions(perms);
 
-  const getBadge = (badgeKey?: string) => {
-    if (badgeKey === 'pending' && pendingOrdersCount > 0) return pendingOrdersCount;
-    if (badgeKey === 'kitchen' && kitchenOrdersCount > 0) return kitchenOrdersCount;
-    return 0;
-  };
+  const isActive = (path: string) =>
+    path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(path + '/');
+
+  const badgeFor = (id: string) =>
+    id === 'resto-cashier' ? pendingOrdersCount : id === 'kitchen' ? kitchenOrdersCount : 0;
+
+  const toggle = (s: string) => setClosed(prev => ({ ...prev, [s]: !prev[s] }));
 
   return (
     <>
-      {/* Overlay mobile */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={onClose}
-        />
-      )}
+      {isOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={onClose} />}
 
-      {/* Sidebar */}
-      <aside
-        className={`fixed top-0 left-0 h-full w-64 bg-slate-900 text-white z-50 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto flex flex-col ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        {/* Header */}
+      <aside className={`fixed top-0 left-0 h-full w-64 bg-slate-900 text-white z-50 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center justify-between p-4 border-b border-slate-800 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 flex items-center justify-center bg-white rounded-lg p-1 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 flex items-center justify-center bg-white rounded-lg p-1 shadow-sm flex-shrink-0">
               <img src="/logo.png" alt="La Vida Loca" className="w-full h-full object-contain" />
             </div>
-            <div>
-              <h2 className="text-white font-bold text-lg leading-tight">LA VIDA LOCA</h2>
-              <p className="text-slate-400 text-xs">Hotel • Resto • Lounge</p>
+            <div className="min-w-0">
+              <h2 className="font-bold text-base leading-tight truncate">LA VIDA-LOCA</h2>
+              <p className="text-slate-400 text-[11px] truncate">LA VIDA LOCA Ouagadougou</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="lg:hidden text-slate-400 hover:text-white"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="lg:hidden text-slate-400 hover:text-white" aria-label="Fermer"><X className="w-5 h-5" /></button>
         </div>
 
-        {/* Menus */}
-        <div className="flex-1 overflow-y-auto py-4 px-3">
-          {MENU_ITEMS.map((section) => {
-            const visibleItems = section.items.filter(item => item.roles.includes(userRole));
-            if (visibleItems.length === 0) return null;
+        <div className="px-4 py-2 border-b border-slate-800 flex-shrink-0">
+          <span className="text-[10px] uppercase tracking-wider text-slate-500">Rôle : </span>
+          <span className="text-[11px] font-semibold text-indigo-300">{roleName || userRole || '—'}</span>
+        </div>
 
-            return (
-              <div key={section.section} className="mb-4">
-                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 mb-2">
-                  {section.section}
+        <nav className="flex-1 overflow-y-auto py-3 px-3">
+          {loading ? (
+            <p className="text-slate-500 text-sm px-3">Chargement du menu…</p>
+          ) : (
+            groups.map(group => {
+              const SectionIcon = SECTION_ICONS[group.section];
+              const isClosed = !!closed[group.section];
+              return (
+                <div key={group.section} className="mb-1">
+                  <button
+                    onClick={() => toggle(group.section)}
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                  >
+                    <span className="flex items-center gap-2"><SectionIcon className="w-4 h-4" /> {group.label}</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform ${isClosed ? '-rotate-90' : ''}`} />
+                  </button>
+
+                  {!isClosed && (
+                    <div className="mt-1 space-y-0.5">
+                      {group.modules.map(m => {
+                        const Icon = ICONS[m.icon] || LayoutDashboard;
+                        const active = isActive(m.path);
+                        const badge = badgeFor(m.id);
+                        return (
+                          <Link
+                            key={m.id}
+                            href={m.path}
+                            onClick={onClose}
+                            className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon className="w-[18px] h-[18px] flex-shrink-0" />
+                              <span className="truncate">{m.name}</span>
+                            </span>
+                            {badge > 0 && (
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${m.id === 'kitchen' ? 'bg-red-500 text-white animate-pulse' : 'bg-amber-500 text-white'}`}>
+                                {badge}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <nav className="space-y-1">
-                  {visibleItems.map((item) => {
-                    const Icon = item.icon;
-                    const active = isActive(item.href);
-                    const badge = getBadge(item.badgeKey);
+              );
+            })
+          )}
 
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={onClose}
-                        className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                          active
-                            ? 'bg-emerald-600 text-white shadow-md'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Icon className="w-5 h-5" />
-                          <span>{item.label}</span>
-                        </div>
-                        {badge > 0 && (
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                            item.badgeKey === 'kitchen' 
-                              ? 'bg-red-500 text-white animate-pulse' 
-                              : 'bg-amber-500 text-white'
-                          }`}>
-                            {badge}
-                          </span>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </nav>
-              </div>
-            );
-          })}
-        </div>
+          {!loading && groups.length <= 1 && (
+            <p className="text-amber-400 text-xs px-3 py-2 leading-relaxed">
+              Aucune permission métier attribuée. Contactez un administrateur (Paramètres → Rôles & Profils).
+            </p>
+          )}
+        </nav>
 
-        {/* Footer utilisateur */}
-        <div className="p-4 border-t border-slate-800 bg-slate-900 flex-shrink-0">
+        <div className="p-4 border-t border-slate-800 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-full flex items-center justify-center text-sm font-bold shadow">
+            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-bold shadow flex-shrink-0">
               {userName?.charAt(0).toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium truncate">{userName || 'Utilisateur'}</div>
-              <div className="text-xs text-slate-400 truncate">{userRole}</div>
+              <div className="text-xs text-slate-400 truncate">{roleName || userRole}</div>
             </div>
           </div>
+          {onSignOut && (
+            <button onClick={onSignOut} className="mt-3 w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-2 rounded-lg transition-colors">
+              <LogOut className="w-4 h-4" /> Déconnexion
+            </button>
+          )}
         </div>
       </aside>
     </>

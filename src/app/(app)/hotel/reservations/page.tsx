@@ -1,4 +1,5 @@
-﻿'use client';
+﻿//src/app/(app)/hotel/reservations/page.tsx
+'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useProfile } from '@/hooks/useHotel';
@@ -7,6 +8,7 @@ import WaitlistModal from '@/components/WaitlistModal';
 import WaitlistAlert from '@/components/WaitlistAlert';
 import { Plus, Clock, Zap, Loader2, Calendar, Search, Filter } from 'lucide-react';
 import ReservationDetailModal from '@/components/ReservationDetailModal';
+import RequirePermission from '@/components/RequirePermission';
 
 const statusConfig: Record<string, { label: string; color: string; icon: string }> = {
   CONFIRMED: { label: 'Confirmée', color: 'bg-amber-100 text-amber-900 border-amber-200', icon: '📅' },
@@ -120,12 +122,13 @@ export default function ReservationsPage() {
   );
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">📅 Réservations</h1>
-          <p className="text-sm text-slate-500 mt-1">{rows.length} réservation(s) au total</p>
-        </div>
+    <RequirePermission perm="reservations">
+      <div className="p-6 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">📅 Réservations</h1>
+            <p className="text-sm text-slate-500 mt-1">{rows.length} réservation(s) au total</p>
+          </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setIsAlertOpen(true)} className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
             <Zap className="w-4 h-4" /> Correspondances
@@ -231,5 +234,6 @@ export default function ReservationsPage() {
       <WaitlistAlert siteId={siteId} isOpen={isAlertOpen} onClose={() => setIsAlertOpen(false)} onSuccess={load} />
       <ReservationDetailModal siteId={siteId} reservationId={detailId} isOpen={!!detailId} onClose={() => setDetailId(null)} onSuccess={load} />
     </div>
+    </RequirePermission>
   );
 }
