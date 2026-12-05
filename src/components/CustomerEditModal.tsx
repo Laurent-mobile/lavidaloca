@@ -57,11 +57,19 @@ export default function CustomerEditModal({ siteId, customer, isOpen, onClose, o
   }, [isOpen, customer]);
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.first_name.trim() || !form.last_name.trim()) {
-      setError('Le nom et le prénom sont obligatoires.');
-      return;
-    }
+  e.preventDefault();
+  if (!form.first_name.trim() || !form.last_name.trim()) {
+    setError('Le nom et le prénom sont obligatoires.');
+    return;
+  }
+  if (!form.phone.trim()) {
+    setError('Le téléphone est obligatoire.');
+    return;
+  }
+  if (!form.id_number.trim()) {
+    setError('Le numéro de pièce d\'identité est obligatoire.');
+    return;
+  }
     setLoading(true);
     setError('');
     try {
@@ -146,7 +154,7 @@ export default function CustomerEditModal({ siteId, customer, isOpen, onClose, o
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                <User className="w-3 h-3 inline mr-1" /> Prénom *
+                <User className="w-3 h-3 inline mr-1" /> Prénom (s)*
               </label>
               <input
                 type="text"
@@ -171,17 +179,18 @@ export default function CustomerEditModal({ siteId, customer, isOpen, onClose, o
           {/* Téléphone et Email */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                <Phone className="w-3 h-3 inline mr-1" /> Téléphone
-              </label>
-              <input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                placeholder="+226 ..."
-              />
-            </div>
+  <label className="block text-xs font-medium text-slate-700 mb-1">
+    <Phone className="w-3 h-3 inline mr-1" /> Téléphone *
+  </label>
+  <input
+    type="tel"
+    value={form.phone}
+    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+    placeholder="+226 ..."
+    required
+  />
+</div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 <Mail className="w-3 h-3 inline mr-1" /> Email
@@ -199,17 +208,18 @@ export default function CustomerEditModal({ siteId, customer, isOpen, onClose, o
           {/* Numéro d'identité et Nationalité */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                <CreditCard className="w-3 h-3 inline mr-1" /> N° Pièce d'identité
-              </label>
-              <input
-                type="text"
-                value={form.id_number}
-                onChange={(e) => setForm({ ...form, id_number: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                placeholder="CNI, Passeport..."
-              />
-            </div>
+  <label className="block text-xs font-medium text-slate-700 mb-1">
+    <CreditCard className="w-3 h-3 inline mr-1" /> N° Pièce d'identité *
+  </label>
+  <input
+    type="text"
+    value={form.id_number}
+    onChange={(e) => setForm({ ...form, id_number: e.target.value })}
+    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+    placeholder="CNI, Passeport..."
+    required
+  />
+</div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 <Globe className="w-3 h-3 inline mr-1" /> Nationalité

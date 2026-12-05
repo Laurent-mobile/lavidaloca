@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation'; 
 import { createClient } from '@/lib/supabase/client';
 import { useProfile } from '@/hooks/useHotel';
 import {
@@ -13,7 +14,7 @@ import WaitlistModal from '@/components/WaitlistModal';
 import WaitlistAlert from '@/components/WaitlistAlert';
 import MaintenanceModal from '@/components/MaintenanceModal';
 import AdminModal from '@/components/AdminModal';
-import CashierModal from '@/components/CashierModal';
+//import CashierModal from '@/components/CashierModal';
 import RequirePermission from '@/components/RequirePermission';
 
 const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
@@ -26,6 +27,7 @@ const statusConfig: Record<string, { label: string; color: string; icon: any }> 
 
 export default function ChambresPage() {
   const supabase = createClient();
+  const router = useRouter();
   const { siteId: profileSiteId, loading: profileLoading } = useProfile();
   
   // ==========================================
@@ -51,8 +53,7 @@ export default function ChambresPage() {
   const [maintenanceRoomId, setMaintenanceRoomId] = useState<string | undefined>();
   const [reservationRoomId, setReservationRoomId] = useState<string | undefined>();
   
-  const [isCashOpen, setIsCashOpen] = useState(false);
-  const [isRoomServiceOpen, setIsRoomServiceOpen] = useState(false);
+  
   const [todayResMap, setTodayResMap] = useState<Map<string, any>>(new Map());
   const [futureResMap, setFutureResMap] = useState<Map<string, any>>(new Map());
   const [selectedReservation, setSelectedReservation] = useState<any>(null);
@@ -295,21 +296,26 @@ const cancelReservation = async (res: any) => {
           <p className="text-sm text-slate-500 mt-1">Plan de l'hôtel — {total} chambre(s) • Clic gauche : Réserver/Actions • Clic droit : Maintenance</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <button onClick={() => setIsWaitlistOpen(true)} className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-3 py-2 rounded-lg text-sm font-medium relative">
-            <Clock className="w-4 h-4" />
-            <span className="hidden sm:inline">Liste d'attente</span>
-            {waitlistCount > 0 && <span className="absolute -top-1 -right-1 bg-red-600 text-white text-xs font-bold rounded-full w-4 h-4 flex items-center justify-center">{waitlistCount}</span>}
-          </button>
-          <button onClick={() => setIsRoomServiceOpen(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-sm font-medium">
-            <Building2 className="w-4 h-4" /> Room Service
-          </button>
-          <button onClick={() => setIsCashOpen(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm font-medium">
-            <Bed className="w-4 h-4" /> Caisse
-          </button>
-          <button onClick={() => { setSelectedRoom(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-yellow-500 hover:bg-yellow-600 text-indigo-900 px-3 py-2 rounded-lg text-sm font-bold">
-            <Plus className="w-4 h-4" /> Nouvelle Réservation
-          </button>
-        </div>
+  <button onClick={() => setIsWaitlistOpen(true)} className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-3 py-2 rounded-lg text-sm font-medium relative">
+    <Clock className="w-4 h-4" />
+    <span className="hidden sm:inline">Liste d'attente</span>
+    {waitlistCount > 0 && <span className="absolute -top-1 -right-1 bg-red-600 text-white text-xs font-bold rounded-full w-4 h-4 flex items-center justify-center">{waitlistCount}</span>}
+  </button>
+  
+  {/* ✅ Room Service : redirection vers la page dédiée */}
+  <button onClick={() => router.push('/hotel/room-service')} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-sm font-medium">
+    <Building2 className="w-4 h-4" /> Room Service
+  </button>
+  
+  {/* ✅ Caisse : redirection vers la page dédiée */}
+  <button onClick={() => router.push('/hotel/caisse')} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm font-medium">
+    <Bed className="w-4 h-4" /> Caisse
+  </button>
+  
+  <button onClick={() => { setSelectedRoom(null); setIsModalOpen(true); }} className="flex items-center gap-2 bg-yellow-500 hover:bg-yellow-600 text-indigo-900 px-3 py-2 rounded-lg text-sm font-bold">
+    <Plus className="w-4 h-4" /> Nouvelle Réservation
+  </button>
+</div>
       </div>
 
       {/* Alerte de désynchronisation */}
@@ -616,12 +622,7 @@ const cancelReservation = async (res: any) => {
         onClose={() => setIsAdminOpen(false)} 
         onSuccess={() => setRefreshKey(k => k + 1)} 
       />
-      <CashierModal 
-        siteId={profileSiteId} 
-        isOpen={isCashOpen} 
-        onClose={() => setIsCashOpen(false)} 
-        onSuccess={() => setRefreshKey(k => k + 1)} 
-      />
+      
     </div>
     </RequirePermission>
   );
