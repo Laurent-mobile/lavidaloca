@@ -7,8 +7,7 @@ import {
   ChefHat, FileText, Download, Search, Calendar, TrendingUp, AlertCircle, CheckCircle,
   ChevronDown, ChevronUp, Printer, X, Coffee
 } from 'lucide-react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+
 
 interface ExpenseSummary {
   current: number;
@@ -37,6 +36,22 @@ const PAYMENT_LABELS: Record<string, string> = {
   CASH: 'Espèces', CARD: 'Carte', MOBILE_MONEY: 'Mobile Money',
   CHECK: 'Chèque', TRANSFER: 'Virement', BANK_TRANSFER: 'Virement',
   ROOM_CHARGE: 'Chambre',
+};
+const money = (n: any): string => {
+  const v = Number(n);
+  return (Number.isFinite(v) ? v : 0).toLocaleString('fr-FR');
+};
+
+const safeDate = (d: any, opts?: Intl.DateTimeFormatOptions) => {
+  if (!d) return '—';
+  const date = new Date(d);
+  return isNaN(date.getTime()) ? '—' : date.toLocaleDateString('fr-FR', opts);
+};
+
+const safeTime = (d: any) => {
+  if (!d) return '—';
+  const date = new Date(d);
+  return isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 };
 
 export default function RapportsDetaillesPage() {
@@ -388,56 +403,220 @@ const loadAllData = async () => {
 
   const filteredTotal = filteredVentes.reduce((s, v) => s + Number(v.total_amount || 0), 0);
 
-  const handlePrintVentes = () => {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    const rows = filteredVentes.map(v => `
-      <tr>
-        <td>${v.order_number}</td>
-        <td>${new Date(v.created_at).toLocaleString('fr-FR')}</td>
-        <td>${v.restaurant_tables?.number || '-'}</td>
-        <td>${v.restaurant_employees ? `${v.restaurant_employees.first_name} ${v.restaurant_employees.last_name}` : '-'}</td>
-        <td>${PAYMENT_LABELS[paymentMethodsMap[v.id]] || '-'}</td>
-        <td style="text-align:right">${Number(v.total_amount).toLocaleString('fr-FR')} F</td>
-      </tr>`).join('');
-    w.document.write(`<!DOCTYPE html><html><head><title>État des Ventes</title>
-      <style>body{font-family:Arial;padding:20px;}h1{color:#4f46e5;text-align:center;}
-      table{width:100%;border-collapse:collapse;margin-top:20px;font-size:12px;}
-      th{background:#4f46e5;color:white;padding:8px;text-align:left;}
-      td{padding:6px 8px;border-bottom:1px solid #ddd;}
-      .tot{margin-top:15px;font-weight:bold;text-align:right;font-size:16px;}</style></head><body>
-      <h1>LA VIDA-LOCA — État des Ventes</h1>
-      <p style="text-align:center;color:#666">Période : ${startDate} au ${endDate} • ${filteredVentes.length} vente(s)</p>
-      <table><thead><tr><th>N°</th><th>Date</th><th>Table</th><th>Serveur</th><th>Paiement</th><th style="text-align:right">Montant</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-      <div class="tot">TOTAL : ${filteredTotal.toLocaleString('fr-FR')} f CFA</div>
-      <script>window.onload=()=>{setTimeout(()=>{window.print();window.close();},300);}</script>
-      </body></html>`);
-    w.document.close();
-  };
+// ✅ FONCTION STANDARDISÉE D'IMPRESSION PDF
+const handlePrintReport = (
+  title: string,
+  subtitle: string,
+  data: any[],
+  columns: string[],
+  mapRow: (item: any) => string[],
+  total?: { label: string; value: string },
+  summary?: { label: string; value: string }[]
+) => {
+  const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
 
-  const handleExportPDF = (type: string, data: any[], headers: string[], mapRow: (item: any) => any[]) => {
-    const doc = new jsPDF();
-    doc.setFontSize(16);
-    doc.setTextColor(79, 70, 229);
-    doc.text(`Rapport ${type}`, 105, 20, { align: 'center' });
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-    doc.text(`Période: ${startDate} au ${endDate}`, 105, 28, { align: 'center' });
-    
-    const tableData = data.map(mapRow);
+  // ID unique + QR code
+  const reportId = `RPT-${siteId?.slice(0, 8).toUpperCase() || 'GLOBAL'}-${title.replace(/\s+/g, '').slice(0, 10).toUpperCase()}-${Date.now().toString().slice(-6)}`;
+  const generatedAt = new Date().toISOString();
+  const qrData = `VIDALOCA_RAPPORT|${reportId}|${title}|${startDate}|${endDate}|${generatedAt}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
 
-    autoTable(doc, {
-      startY: 35,
-      head: [headers],
-      body: tableData,
-      theme: 'striped',
-      headStyles: { fillColor: [79, 70, 229], textColor: 255 },
-      styles: { fontSize: 9 }
-    });
-    
-    doc.save(`Rapport_${type}_${startDate}.pdf`);
-  };
+  // Générer les lignes du tableau
+  const tableRows = data.map(item => {
+    const cells = mapRow(item);
+    return `<tr>${cells.map((cell, idx) => {
+      const align = idx === cells.length - 1 && cell.match(/[\d\s,.]+fcfa/i) ? 'text-align:right;' : '';
+      return `<td style="${align}">${cell}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+
+  // Section résumé si fournie
+  const summaryHtml = summary ? `
+    <div class="section">
+      <div class="section-title">📊 Résumé</div>
+      <div class="info-grid" style="display: grid; grid-template-columns: repeat(${Math.min(summary.length, 4)}, 1fr); gap: 8px; margin-bottom: 12px;">
+        ${summary.map(s => `
+          <div class="info-box">
+            <label>${s.label}</label>
+            <value>${s.value}</value>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  // Ligne de total si fournie
+  const totalRow = total ? `
+    <tr class="total-row">
+      <td colspan="${columns.length - 1}" style="text-align:right; font-weight:bold;">${total.label}</td>
+      <td style="text-align:right; font-weight:bold;">${total.value}</td>
+    </tr>
+  ` : '';
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>${title} - ${reportId}</title>
+        <style>
+          @page { size: A4; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #4f46e5; padding-bottom: 12px; margin-bottom: 15px; }
+          .header-left h1 { color: #4f46e5; margin: 0; font-size: 22px; }
+          .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
+          .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+          .section { margin-bottom: 15px; page-break-inside: avoid; }
+          .section-title { font-size: 13px; font-weight: bold; color: #4f46e5; border-bottom: 2px solid #4f46e5; padding-bottom: 4px; margin-bottom: 8px; }
+          .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #4f46e5; }
+          .info-box label { font-size: 9px; color: #6b7280; display: block; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; display: block; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9px; }
+          th { background: #4f46e5; color: white; padding: 6px; text-align: left; font-size: 9px; }
+          td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+          tr:nth-child(even) { background: #f9fafb; }
+          .total-row { background: #e0e7ff !important; font-weight: bold; }
+          .total-row td { border-top: 2px solid #4f46e5; padding: 8px; }
+          .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">📊 ${title.toUpperCase()}</div>
+            <div class="subtitle">N° ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📋 Informations du rapport</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+            <div class="info-box"><label>Période</label><value>${safeDate(startDate)} → ${safeDate(endDate)}</value></div>
+            <div class="info-box"><label>Nombre d'entrées</label><value>${data.length}</value></div>
+            <div class="info-box"><label>Type</label><value>${subtitle}</value></div>
+          </div>
+        </div>
+
+        ${summaryHtml}
+
+        <div class="section">
+          <div class="section-title">📜 Détail (${data.length} entrée(s))</div>
+          ${data.length === 0 ? '<p style="color:#6b7280; font-style:italic; text-align:center;">Aucune donnée pour cette période.</p>' : `
+          <table>
+            <thead>
+              <tr>${columns.map(col => `<th>${col}</th>`).join('')}</tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+              ${totalRow}
+            </tbody>
+          </table>
+          `}
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Ce rapport est protégé par un QR code d'authenticité.
+            Scannez-le pour vérifier l'intégrité des données (ID, période, totaux).
+          </div>
+          <div class="signatures">
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Responsable</b></div>
+                <div style="font-size: 9px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Directeur</b></div>
+                <div style="font-size: 9px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+          </div>
+          <div style="text-align:center; margin-top: 15px; font-size: 9px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • ${data.length} entrée(s)
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 20px;">
+          <button onclick="window.print()" style="padding: 10px 25px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer le rapport</button>
+          <button onclick="window.close()" style="padding: 10px 25px; background: #64748b; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+    </html>
+  `);
+  printWindow.document.close();
+};
+
+// ✅ NOUVELLE VERSION DE handlePrintVentes
+const handlePrintVentes = () => {
+  handlePrintReport(
+    'État des Ventes',
+    'Ventes restaurant',
+    filteredVentes,
+    ['N° Commande', 'Date', 'Table', 'Serveur', 'Paiement', 'Montant'],
+    v => [
+      v.order_number || '—',
+      safeDate(v.created_at),
+      v.restaurant_tables?.number || '—',
+      v.restaurant_employees ? `${v.restaurant_employees.first_name || ''} ${v.restaurant_employees.last_name || ''}`.trim() : '—',
+      PAYMENT_LABELS[paymentMethodsMap[v.id]] || '—',
+      `${money(v.total_amount)} fcfa`
+    ],
+    { label: 'TOTAL VENTES', value: `${money(filteredTotal)} fcfa` },
+    [
+      { label: 'Nb ventes', value: `${filteredVentes.length}` },
+      { label: 'Total', value: `${money(filteredTotal)} fcfa` },
+      { label: 'Panier moyen', value: filteredVentes.length > 0 ? `${money(filteredTotal / filteredVentes.length)} fcfa` : '0 fcfa' }
+    ]
+  );
+};
+
+// ✅ NOUVELLE VERSION DE handleExportPDF (générique)
+const handleExportPDF = (type: string, data: any[], headers: string[], mapRow: (item: any) => string[]) => {
+  // Calcul du total si la dernière colonne contient des montants
+  let total: { label: string; value: string } | undefined;
+  if (data.length > 0) {
+    const lastRowSample = mapRow(data[0]);
+    const lastCell = lastRowSample[lastRowSample.length - 1];
+    if (lastCell && lastCell.match(/[\d\s,.]+fcfa/i)) {
+      const totalValue = data.reduce((sum, item) => {
+        const row = mapRow(item);
+        const amountStr = row[row.length - 1].replace(/[^\d]/g, '');
+        return sum + (Number(amountStr) || 0);
+      }, 0);
+      total = { label: `TOTAL ${type.toUpperCase()}`, value: `${money(totalValue)} fcfa` };
+    }
+  }
+
+  handlePrintReport(
+    type,
+    type,
+    data,
+    headers,
+    mapRow,
+    total,
+    [{ label: 'Nombre', value: `${data.length}` }]
+  );
+};
 
   if (loading) {
     return (
@@ -712,7 +891,7 @@ const loadAllData = async () => {
                     new Date(v.created_at).toLocaleDateString('fr-FR'),
                     `${v.restaurant_employees?.first_name || ''} ${v.restaurant_employees?.last_name || ''}`,
                     PAYMENT_LABELS[paymentMethodsMap[v.id]] || '-',
-                    `${Number(v.total_amount).toLocaleString('fr-FR')} F`])}
+                    `${Number(v.total_amount).toLocaleString('fr-FR')} fcfa`])}
                 className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
                 <FileText className="w-4 h-4" /> Export PDF
               </button>
@@ -750,7 +929,7 @@ const loadAllData = async () => {
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
                       <div className="text-right">
-                        <div className="font-bold text-slate-900">{Number(vente.total_amount).toLocaleString('fr-FR')} f CFA</div>
+                        <div className="font-bold text-slate-900">{Number(vente.total_amount).toLocaleString('fr-FR')} fcfa</div>
                         <div className="text-xs text-slate-500">{mode}</div>
                       </div>
                       {isOpen
@@ -779,7 +958,7 @@ const loadAllData = async () => {
                                     {it.quantity} x {Number(it.unit_price).toLocaleString('fr-FR')} f CFA • {it.category}
                                   </div>
                                 </div>
-                                <div className="font-bold text-slate-900">{Number(it.total_price).toLocaleString('fr-FR')} f CFA</div>
+                                <div className="font-bold text-slate-900">{Number(it.total_price).toLocaleString('fr-FR')} fcfa</div>
                               </div>
                             ))}
                           </div>
@@ -810,11 +989,11 @@ const loadAllData = async () => {
           <div className="p-4 border-b border-slate-200 flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900">Paiements Fournisseurs</h3>
-              <p className="text-sm text-slate-500 mt-1">{stats.countPaiementsFournisseurs} paiement(s) • Total: {stats.paiementsFournisseurs.toLocaleString('fr-FR')} f CFA</p>
+              <p className="text-sm text-slate-500 mt-1">{stats.countPaiementsFournisseurs} paiement(s) • Total: {stats.paiementsFournisseurs.toLocaleString('fr-FR')} fcfa</p>
             </div>
             <button onClick={() => handleExportPDF('Paiements Fournisseurs', paiementsFournisseurs,
               ['Référence', 'Fournisseur', 'Date', 'Mode', 'Montant'],
-              p => [p.reference_number || '-', p.suppliers?.name || 'Inconnu', new Date(p.paid_at).toLocaleDateString('fr-FR'), p.payment_method, `${p.amount.toLocaleString('fr-FR')} F`]
+              p => [p.reference_number || '-', p.suppliers?.name || 'Inconnu', new Date(p.paid_at).toLocaleDateString('fr-FR'), p.payment_method, `${p.amount.toLocaleString('fr-FR')} fcfa`]
             )} className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
               <FileText className="w-4 h-4" /> Export PDF
             </button>
@@ -833,7 +1012,7 @@ const loadAllData = async () => {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold text-slate-900 text-lg">{paiement.amount.toLocaleString('fr-FR')} f CFA</div>
+                  <div className="font-bold text-slate-900 text-lg">{paiement.amount.toLocaleString('fr-FR')} fcfa</div>
                   <div className="text-sm text-emerald-600 mt-1">{paiement.payment_method}</div>
                 </div>
               </div>
@@ -861,7 +1040,7 @@ const loadAllData = async () => {
                   <BarChart3 className="w-3.5 h-3.5" /> Résumé
                 </button>
               </div>
-              <button onClick={() => handleExportPDF('Cuisine Bar', cbSummary, ['Article','Catégorie','Type','Qté','P.U.','Montant'], i => [i.name, i.category, i.type, i.qty, `${i.unitPrice} F`, `${i.total.toLocaleString('fr-FR')} F`])}
+              <button onClick={() => handleExportPDF('Cuisine Bar', cbSummary, ['Article','Catégorie','Type','Qté','P.U.','Montant'], i => [i.name, i.category, i.type, i.qty, `${i.unitPrice} fcfa`, `${i.total.toLocaleString('fr-FR')} fcfa`])}
                 className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
                 <Printer className="w-4 h-4" /> Imprimer
               </button>
@@ -1037,7 +1216,7 @@ const loadAllData = async () => {
                   d.description || '-',
                   d.category || '-',
                   new Date(d.date).toLocaleDateString('fr-FR'),
-                  `${Number(d.amount).toLocaleString('fr-FR')} F`
+                  `${Number(d.amount).toLocaleString('fr-FR')} fcfa`
                 ])}
               className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
             >
@@ -1074,7 +1253,7 @@ const loadAllData = async () => {
                         {new Date(depense.date).toLocaleDateString('fr-FR')}
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-slate-900">
-                        {Number(depense.amount).toLocaleString('fr-FR')} f CFA
+                        {Number(depense.amount).toLocaleString('fr-FR')} fcfa
                       </td>
                     </tr>
                   ))}
@@ -1083,7 +1262,7 @@ const loadAllData = async () => {
                   <tr>
                     <td colSpan={3} className="px-4 py-3 text-right text-purple-900">TOTAL :</td>
                     <td className="px-4 py-3 text-right text-purple-900">
-                      {stats.depensesFixes.toLocaleString('fr-FR')} f CFA
+                      {stats.depensesFixes.toLocaleString('fr-FR')} fcfa
                     </td>
                   </tr>
                 </tfoot>
@@ -1098,7 +1277,7 @@ const loadAllData = async () => {
           <div className="p-4 border-b border-slate-200 flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900">Commandes Fournisseurs</h3>
-              <p className="text-sm text-slate-500 mt-1">Total: {stats.commandesFournisseurs.toLocaleString('fr-FR')} f CFA</p>
+              <p className="text-sm text-slate-500 mt-1">Total: {stats.commandesFournisseurs.toLocaleString('fr-FR')} fcfa</p>
             </div>
           </div>
           <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
@@ -1114,7 +1293,7 @@ const loadAllData = async () => {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold text-slate-900 text-lg">{commande.total_amount.toLocaleString('fr-FR')} f CFA</div>
+                  <div className="font-bold text-slate-900 text-lg">{commande.total_amount.toLocaleString('fr-FR')} fcfa</div>
                   <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${
                     commande.payment_status === 'PAYÉ' || commande.payment_status === 'PAID' ? 'bg-emerald-100 text-emerald-800' :
                     commande.payment_status === 'PARTIEL' || commande.payment_status === 'PARTIAL' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'

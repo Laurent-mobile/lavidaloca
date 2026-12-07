@@ -179,9 +179,9 @@ export default function ReservationDetailModal({ siteId, reservationId, isOpen, 
               <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
                 <h3 className="text-xs font-bold text-emerald-700 uppercase mb-2 flex items-center gap-1"><DollarSign className="w-3 h-3" /> Financier</h3>
                 <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div>Tarif/nuit : <b>{Number(res.nightly_rate).toLocaleString('fr-FR')} F</b></div>
-                  <div>Acompte : <b>{Number(res.deposit || 0).toLocaleString('fr-FR')} F</b></div>
-                  <div className="col-span-2 text-lg font-bold text-emerald-900">Total : {Number(res.total_amount).toLocaleString('fr-FR')} F</div>
+                  <div>Tarif/nuit : <b>{Number(res.nightly_rate).toLocaleString('fr-FR')} fcfa</b></div>
+                  <div>Acompte : <b>{Number(res.deposit || 0).toLocaleString('fr-FR')} fcfa</b></div>
+                  <div className="col-span-2 text-lg font-bold text-emerald-900">Total : {Number(res.total_amount).toLocaleString('fr-FR')} fcfa</div>
                 </div>
               </div>
 
@@ -196,7 +196,7 @@ export default function ReservationDetailModal({ siteId, reservationId, isOpen, 
               {stay && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm">
                   <div className="font-semibold text-blue-900 flex items-center gap-1"><LogIn className="w-4 h-4" /> Séjour actif</div>
-                  <div className="text-blue-800 mt-1">Arrivé(e) le {new Date(stay.check_in_at).toLocaleDateString('fr-FR')} • Solde folio : <b>{Number(stay.folio_balance || 0).toLocaleString('fr-FR')} F</b></div>
+                  <div className="text-blue-800 mt-1">Arrivé(e) le {new Date(stay.check_in_at).toLocaleDateString('fr-FR')} • Solde folio : <b>{Number(stay.folio_balance || 0).toLocaleString('fr-FR')} fcfa</b></div>
                 </div>
               )}
 

@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { 
   Package, Search, Plus, AlertTriangle, CheckCircle, XCircle, 
   Edit2, Trash2, X, TrendingUp, TrendingDown, History, List,
   User, Clock, DollarSign, AlertCircle, Save, Box, ClipboardCheck, RotateCcw,
-  Printer, FileText  // ✅ AJOUTER CES DEUX ICÔNES
+  Printer, FileText, Upload, Download   // ✅ AJOUTER Upload, Download
 } from 'lucide-react';
 
 interface StockItem {
@@ -40,6 +40,7 @@ export default function StockPage() {
   const [items, setItems] = useState<StockItem[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userNames, setUserNames] = useState<Record<string, string>>({});
   
   // ✅ NOUVEAU : Onglet inventaire ajouté
   const [activeTab, setActiveTab] = useState<'items' | 'history' | 'inventory'>('items');
@@ -85,6 +86,208 @@ export default function StockPage() {
   const [newCategoryColor, setNewCategoryColor] = useState('#6366F1');
   const [isAddingCategory, setIsAddingCategory] = useState(false);
 
+  // ✅ ÉTATS IMPORT CSV
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<'articles' | 'inventory'>('articles');
+  const [importText, setImportText] = useState('');
+  const [importRows, setImportRows] = useState<any[]>([]);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [importMapping, setImportMapping] = useState<string[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importSummary, setImportSummary] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Lecture du fichier
+  const handleImportFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      setImportText(text);
+      analyzeImport(text);
+    } catch (e: any) {
+      setImportErrors([`Lecture du fichier impossible : ${e.message}`]);
+    }
+  };
+
+  // Analyse + mapping + validation
+  const analyzeImport = (text: string) => {
+    setImportErrors([]); setImportRows([]); setImportMapping([]); setImportSummary(null);
+    const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) { setImportErrors(['Le fichier doit contenir un en-tête et au moins une ligne de données.']); return; }
+
+    const delim = detectDelimiter(lines[0]);
+    const headers = parseCSVLine(lines[0], delim).map(normalizeHeader);
+
+    // Mapping des colonnes
+    const colIndex: Record<string, number> = {};
+    const found: string[] = [];
+    for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
+      const idx = headers.findIndex(h => aliases.includes(h));
+      if (idx >= 0) { colIndex[field] = idx; found.push(field); }
+    }
+    if (colIndex.name === undefined) {
+      setImportErrors(['Colonne « Nom » introuvable. En-têtes attendus : Nom, Catégorie, Quantité, Unité, Seuil min, Coût unitaire…']);
+      return;
+    }
+    setImportMapping(found);
+
+    // Nom → article existant
+    const existing = new Map<string, StockItem>();
+    items.forEach(i => existing.set(normalizeName(i.name), i));
+
+    const rows: any[] = [];
+    const errs: string[] = [];
+    lines.slice(1).forEach((line, n) => {
+      const cols = parseCSVLine(line, delim);
+      const get = (f: string) => (colIndex[f] !== undefined ? cols[colIndex[f]] || '' : '');
+      const name = get('name');
+      if (!name) { errs.push(`Ligne ${n + 2} : nom manquant → ignorée.`); return; }
+
+      const match = existing.get(normalizeName(name));
+      const quantity = get('quantity') !== '' ? parseNumber(get('quantity')) : null;
+
+      rows.push({
+        line: n + 2,
+        name,
+        category: get('category') || match?.category || 'Divers',
+        quantity,
+        unit: get('unit') || match?.unit || 'unité',
+        purchase_unit: get('purchase_unit') || match?.purchase_unit || 'unité',
+        conversion_factor: parseNumber(get('conversion_factor')) || match?.conversion_factor || 1,
+        min_threshold: get('min_threshold') !== '' ? parseNumber(get('min_threshold')) : (match?.min_threshold ?? 0),
+        unit_cost: get('unit_cost') !== '' ? parseNumber(get('unit_cost')) : (match?.unit_cost ?? 0),
+        existing: match || null,
+        status: match ? 'update' : 'new',
+        diff: match && quantity !== null ? quantity - match.quantity : null,
+      });
+    });
+
+    setImportRows(rows);
+    setImportErrors(errs);
+  };
+
+  // Exécution de l'import
+  const executeImport = async () => {
+    if (importRows.length === 0) return;
+    setIsImporting(true); setImportSummary(null);
+    let created = 0, updated = 0, adjusted = 0;
+    const failed: string[] = [];
+
+    try {
+      if (importMode === 'articles') {
+        // --- Création en masse des nouveaux articles
+        const newRows = importRows.filter(r => r.status === 'new');
+        if (newRows.length > 0) {
+          const payload = newRows.map(r => ({
+            site_id: siteId,
+            name: r.name,
+            category: r.category,
+            current_stock: r.quantity ?? 0,
+            unit: r.unit,
+            purchase_unit: r.purchase_unit,
+            conversion_factor: r.conversion_factor,
+            min_stock: r.min_threshold,
+            last_purchase_price: r.unit_cost,
+            is_active: true,
+          }));
+          const { data: inserted, error } = await supabase.from('stock_items').insert(payload).select('id, name, current_stock');
+          if (error) throw error;
+          created = (inserted || []).length;
+
+          // Mouvements de stock initial (traçabilité)
+          const initMovements = (inserted || [])
+            .filter((i: any) => Number(i.current_stock) > 0)
+            .map((i: any) => ({
+              site_id: siteId,
+              stock_item_id: i.id,
+              movement_type: 'IN',
+              quantity: Number(i.current_stock),
+              reason: 'Stock initial (import CSV)',
+              performed_by: userId,
+            }));
+          if (initMovements.length > 0) await supabase.from('stock_movements').insert(initMovements);
+        }
+
+        // --- Mise à jour des articles existants (infos + coût, PAS le stock)
+        for (const r of importRows.filter(r => r.status === 'update')) {
+          const { error } = await supabase.from('stock_items').update({
+            category: r.category,
+            unit: r.unit,
+            purchase_unit: r.purchase_unit,
+            conversion_factor: r.conversion_factor,
+            min_stock: r.min_threshold,
+            last_purchase_price: r.unit_cost,
+          }).eq('id', r.existing.id);
+          if (error) failed.push(`${r.name} : ${error.message}`);
+          else updated++;
+        }
+      } else {
+        // --- MODE INVENTAIRE : ajuste les quantités comptées + mouvements d'écart
+        const movements: any[] = [];
+        for (const r of importRows) {
+          if (!r.existing) { failed.push(`${r.name} : article introuvable (mode inventaire).`); continue; }
+          if (r.quantity === null) { failed.push(`${r.name} : quantité manquante.`); continue; }
+          const diff = r.quantity - r.existing.quantity;
+          if (diff === 0) continue;
+
+          const { error } = await supabase.from('stock_items').update({ current_stock: r.quantity }).eq('id', r.existing.id);
+          if (error) { failed.push(`${r.name} : ${error.message}`); continue; }
+
+          movements.push({
+            site_id: siteId,
+            stock_item_id: r.existing.id,
+            movement_type: diff > 0 ? 'IN' : 'OUT',
+            quantity: Math.abs(diff),
+            reason: `Import inventaire CSV (écart: ${diff > 0 ? '+' : ''}${diff})`,
+            performed_by: userId,
+          });
+          adjusted++;
+        }
+        if (movements.length > 0) await supabase.from('stock_movements').insert(movements);
+      }
+
+      const summary =
+        `✅ Import terminé : ${created} créé(s), ${updated} mis à jour, ${adjusted} quantité(s) ajustée(s).` +
+        (failed.length ? ` ⚠️ ${failed.length} erreur(s).` : '');
+      setImportSummary(summary);
+      await loadStockItems();
+      await loadMovements();
+    } catch (e: any) {
+      setImportSummary(`❌ Erreur : ${e.message}`);
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  // Modèle CSV vierge
+  const downloadTemplate = () => {
+    const content = [
+      'Nom;Catégorie;Quantité;Unité;Unité d achat;Conversion;Seuil min;Coût unitaire',
+      'Coca-Cola 33cl;Boissons;24;bouteille;carton;12;6;250',
+      'Eau minérale 1,5L;Boissons;30;bouteille;pack;6;10;500',
+      'Riz parfumé 5kg;Alimentation;8;sac;sac;1;4;4500',
+    ].join('\n');
+    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'modele_import_stock.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  // Export de l'inventaire actuel (pour comptage aller-retour)
+  const exportCurrentInventory = () => {
+    const header = 'Nom;Catégorie;Quantité;Unité;Unité d achat;Conversion;Seuil min;Coût unitaire';
+    const rows = items.map(i =>
+      [i.name, i.category, i.quantity, i.unit, i.purchase_unit, i.conversion_factor, i.min_threshold, i.unit_cost].join(';')
+    );
+    const blob = new Blob(['\uFEFF' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `inventaire_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   useEffect(() => {
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -96,6 +299,7 @@ export default function StockPage() {
       loadStockItems();
       loadMovements();
       loadCategories();
+      loadUserNames(); // ✅ NOUVEAU : Charger les noms des utilisateurs
     };
     init();
   }, []);
@@ -202,6 +406,25 @@ export default function StockPage() {
       console.error('Erreur chargement mouvements:', error);
     }
   };
+  // ✅ Charge la correspondance ID utilisateur → nom complet
+const loadUserNames = async () => {
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, full_name, first_name, last_name');
+
+    const map: Record<string, string> = {};
+    (data || []).forEach(p => {
+      map[p.id] =
+        p.full_name ||
+        `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+        'Utilisateur';
+    });
+    setUserNames(map);
+  } catch (error) {
+    console.error('Erreur chargement noms utilisateurs:', error);
+  }
+};
 
   // ✅ NOUVEAU : Sauvegarde de l'inventaire physique
   const saveInventory = async () => {
@@ -425,6 +648,60 @@ export default function StockPage() {
   };
 // ✅ Helper pour formater les montants
 const formatMoney = (n: number) => Number(n || 0).toLocaleString('fr-FR');
+// ================= OUTILS D'IMPORT CSV =================
+const normalizeName = (s: any) =>
+  String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+const normalizeHeader = (h: string) =>
+  h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+const parseNumber = (v: any): number => {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+};
+
+const parseCSVLine = (line: string, delim: string): string[] => {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = false;
+      } else cur += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === delim) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+};
+
+const detectDelimiter = (firstLine: string): string => {
+  const counts: [string, number][] = [
+    [';', (firstLine.match(/;/g) || []).length],
+    [',', (firstLine.match(/,/g) || []).length],
+    ['\t', (firstLine.match(/\t/g) || []).length],
+  ];
+  counts.sort((a, b) => b[1] - a[1]);
+  return counts[0][1] > 0 ? counts[0][0] : ';';
+};
+
+const HEADER_ALIASES: Record<string, string[]> = {
+  name:            ['nom', 'name', 'article', 'designation', 'libelle', 'produit'],
+  category:        ['categorie', 'category', 'famille'],
+  quantity:        ['quantite', 'quantity', 'stock', 'stockactuel', 'currentstock', 'qte', 'qt', 'compte'],
+  unit:            ['unite', 'unit', 'uvc', 'unitevente'],
+  purchase_unit:   ['unitedachat', 'purchaseunit', 'unitachat'],
+  conversion_factor: ['conversion', 'facteur', 'conversionfactor', 'facteurdeconversion'],
+  min_threshold:   ['seuil', 'seuilmin', 'min', 'minstock', 'minthreshold', 'stockmin', 'alerte'],
+  unit_cost:       ['cout', 'coutunitaire', 'prix', 'prixunitaire', 'unitcost', 'pu', 'cost'],
+};
 
 // ✅ NOUVEAU : Imprimer l'état global du stock avec QR Code
 const handlePrintStockReport = () => {
@@ -452,7 +729,7 @@ const handlePrintStockReport = () => {
         <td style="text-align:center; color: ${data.out > 0 ? '#dc2626' : data.low > 0 ? '#d97706' : '#059669'};">
           ${data.out > 0 ? `⚠️ ${data.out}` : data.low > 0 ? `⚡ ${data.low}` : '✅ 0'}
         </td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(data.value)} F</td>
+        <td style="text-align:right; font-weight: bold;">${formatMoney(data.value)} fcfa</td>
         <td style="text-align:right;">${stats.totalValue > 0 ? ((data.value / stats.totalValue) * 100).toFixed(1) : 0}%</td>
       </tr>
     `).join('');
@@ -467,7 +744,7 @@ const handlePrintStockReport = () => {
         ${item.quantity} ${item.unit}
       </td>
       <td style="text-align:center;">${item.min_threshold} ${item.unit}</td>
-      <td style="text-align:right;">${formatMoney(item.unit_cost)} F</td>
+      <td style="text-align:right;">${formatMoney(item.unit_cost)} fcfa</td>
       <td style="text-align:center;">
         ${item.quantity === 0 ? '<span style="color:#dc2626;">❌ RUPTURE</span>' : '<span style="color:#d97706;">⚠️ STOCK BAS</span>'}
       </td>
@@ -486,8 +763,8 @@ const handlePrintStockReport = () => {
           <td style="text-align:center;">${item.quantity} ${item.unit}</td>
           <td style="text-align:center;">${item.min_threshold}</td>
           <td style="text-align:center;">${status}</td>
-          <td style="text-align:right;">${formatMoney(item.unit_cost)} F</td>
-          <td style="text-align:right; font-weight: bold;">${formatMoney(item.quantity * item.unit_cost)} F</td>
+          <td style="text-align:right;">${formatMoney(item.unit_cost)} fcfa</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(item.quantity * item.unit_cost)} fcfa</td>
         </tr>
       `;
     }).join('');
@@ -587,7 +864,7 @@ const handlePrintStockReport = () => {
         <div class="section-title">💰 Synthèse financière</div>
         <div class="stats-grid">
           <div class="stat-card green">
-            <div class="stat-value">${formatMoney(stats.totalValue)} F</div>
+            <div class="stat-value">${formatMoney(stats.totalValue)} fcfa</div>
             <div class="stat-label">Valeur totale du stock</div>
           </div>
           <div class="stat-card">
@@ -623,7 +900,7 @@ const handlePrintStockReport = () => {
               <td>TOTAL</td>
               <td style="text-align:center;">${items.length}</td>
               <td style="text-align:center;">${stats.lowStock + stats.outOfStock}</td>
-              <td style="text-align:right;">${formatMoney(stats.totalValue)} F</td>
+              <td style="text-align:right;">${formatMoney(stats.totalValue)} fcfa</td>
               <td style="text-align:right;">100%</td>
             </tr>
           </tfoot>
@@ -667,7 +944,7 @@ const handlePrintStockReport = () => {
           <tfoot>
             <tr style="background:#eef2ff; font-weight:bold;">
               <td colspan="6" style="text-align:right;">VALEUR TOTALE :</td>
-              <td style="text-align:right;">${formatMoney(stats.totalValue)} F</td>
+              <td style="text-align:right;">${formatMoney(stats.totalValue)} fcfa</td>
             </tr>
           </tfoot>
         </table>
@@ -700,7 +977,7 @@ const handlePrintStockReport = () => {
           <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
         </div>
         <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
-          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • ${items.length} article(s) • Valeur: ${formatMoney(stats.totalValue)} F
+          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • ${items.length} article(s) • Valeur: ${formatMoney(stats.totalValue)} fcfa
         </div>
       </div>
 
@@ -722,20 +999,26 @@ const handlePrintStockReport = () => {
     <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><Package className="w-7 h-7 text-indigo-600" /> Gestion des Stocks</h1>
     <p className="text-sm text-slate-500 mt-1">Gérez vos articles, quantités, historique et inventaires.</p>
   </div>
-  <div className="flex flex-wrap gap-2">
-    {/* ✅ NOUVEAU : Bouton État PDF */}
-    <button 
-      onClick={handlePrintStockReport}
-      disabled={items.length === 0}
-      className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
-      title="Générer l'état global du stock PDF avec QR Code"
-    >
-      <FileText className="w-5 h-5" /> État PDF
-    </button>
-    <button onClick={() => setIsAddModalOpen(true)} className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm">
-      <Plus className="w-5 h-5" /> Nouvel Article
-    </button>
-  </div>
+<div className="flex flex-wrap gap-2">
+  {/* ✅ NOUVEAU : Import CSV */}
+  <button 
+    onClick={() => { setIsImportOpen(true); setImportSummary(null); }}
+    className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
+    title="Importer un inventaire depuis un fichier CSV"
+  >
+    <Upload className="w-5 h-5" /> Importer
+  </button>
+  <button 
+    onClick={handlePrintStockReport}
+    disabled={items.length === 0}
+    className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
+  >
+    <FileText className="w-5 h-5" /> État PDF
+  </button>
+  <button onClick={() => setIsAddModalOpen(true)} className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm">
+    <Plus className="w-5 h-5" /> Nouvel Article
+  </button>
+</div>
 </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -906,10 +1189,11 @@ const handlePrintStockReport = () => {
                           <div className="flex flex-col">
                             <span className="font-medium">{m.reason}</span>
                             {m.performed_by && (
-                              <span className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
-                                <User className="w-3 h-3" /> Par: {m.performed_by}
-                              </span>
-                            )}
+  <span className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
+    <User className="w-3 h-3 text-slate-400" />
+    Par : <strong className="text-slate-700">{userNames[m.performed_by] || 'Utilisateur inconnu'}</strong>
+  </span>
+)}
                           </div>
                         </td>
                       </tr>
@@ -1280,6 +1564,148 @@ const handlePrintStockReport = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+            {/* ✅ MODALE IMPORT CSV */}
+      {isImportOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between flex-shrink-0">
+              <h3 className="text-lg font-bold flex items-center gap-2"><Upload className="w-5 h-5" /> Importer un inventaire (CSV)</h3>
+              <button onClick={() => setIsImportOpen(false)} className="hover:bg-purple-700 p-1 rounded"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              {importSummary && (
+                <div className={`p-3 rounded-lg text-sm border ${importSummary.startsWith('✅') ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'}`}>
+                  {importSummary}
+                </div>
+              )}
+
+              {/* Mode d'import */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  onClick={() => setImportMode('articles')}
+                  className={`p-3 rounded-xl border-2 text-left transition-colors ${importMode === 'articles' ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}
+                >
+                  <div className="font-bold text-slate-900 flex items-center gap-2"><Package className="w-4 h-4 text-indigo-600" /> Mode Articles</div>
+                  <p className="text-xs text-slate-600 mt-1">Crée les articles manquants et met à jour les fiches existantes (catégorie, unités, seuils, coûts). Le stock n'est écrasé que pour les créations.</p>
+                </button>
+                <button
+                  onClick={() => setImportMode('inventory')}
+                  className={`p-3 rounded-xl border-2 text-left transition-colors ${importMode === 'inventory' ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 hover:border-slate-300'}`}
+                >
+                  <div className="font-bold text-slate-900 flex items-center gap-2"><ClipboardCheck className="w-4 h-4 text-emerald-600" /> Mode Inventaire</div>
+                  <p className="text-xs text-slate-600 mt-1">Met à jour les quantités comptées des articles existants et enregistre les écarts comme mouvements d'inventaire.</p>
+                </button>
+              </div>
+
+              {/* Source du fichier */}
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.txt,text/csv"
+                  className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); e.target.value = ''; }}
+                />
+                <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                  <Upload className="w-4 h-4" /> Choisir un fichier CSV
+                </button>
+                <button onClick={downloadTemplate} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium">
+                  <Download className="w-4 h-4" /> Modèle CSV
+                </button>
+                <button onClick={exportCurrentInventory} className="flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2 rounded-lg text-sm font-medium">
+                  <FileText className="w-4 h-4" /> Exporter l'inventaire actuel
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">…ou collez directement vos données (Excel → copier → coller)</label>
+                <textarea
+                  value={importText}
+                  onChange={(e) => { setImportText(e.target.value); }}
+                  onBlur={() => importText.trim() && analyzeImport(importText)}
+                  rows={4}
+                  placeholder={"Nom;Catégorie;Quantité;Unité;Seuil min;Coût unitaire\nCoca-Cola 33cl;Boissons;24;bouteille;6;250"}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-purple-500 outline-none"
+                />
+                {importText.trim() && (
+                  <button onClick={() => analyzeImport(importText)} className="mt-1 text-xs text-purple-700 hover:underline font-medium">🔄 Analyser le contenu collé</button>
+                )}
+              </div>
+
+              {/* Résultat de l'analyse */}
+              {importMapping.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
+                  <strong>Colonnes reconnues :</strong>{' '}
+                  {importMapping.map(m => (
+                    <span key={m} className="inline-block bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full mr-1 mb-1">{m}</span>
+                  ))}
+                </div>
+              )}
+
+              {importErrors.length > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 max-h-24 overflow-y-auto">
+                  {importErrors.map((e, i) => <div key={i}>⚠️ {e}</div>)}
+                </div>
+              )}
+
+              {importRows.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold text-slate-800 text-sm">
+                      Aperçu ({importRows.length} ligne(s)) —{' '}
+                      <span className="text-emerald-700">{importRows.filter(r => r.status === 'new').length} à créer</span> ·{' '}
+                      <span className="text-indigo-700">{importRows.filter(r => r.status === 'update').length} à mettre à jour</span>
+                    </h4>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 sticky top-0">
+                        <tr className="text-left text-slate-500 uppercase">
+                          <th className="px-3 py-2">Article</th>
+                          <th className="px-3 py-2">Catégorie</th>
+                          <th className="px-3 py-2 text-center">Qté import</th>
+                          <th className="px-3 py-2 text-center">Stock actuel</th>
+                          <th className="px-3 py-2 text-center">Écart</th>
+                          <th className="px-3 py-2 text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {importRows.slice(0, 100).map((r, i) => (
+                          <tr key={i} className={r.status === 'new' ? 'bg-emerald-50/40' : ''}>
+                            <td className="px-3 py-2 font-medium text-slate-900">{r.name}</td>
+                            <td className="px-3 py-2 text-slate-600">{r.category}</td>
+                            <td className="px-3 py-2 text-center font-mono">{r.quantity ?? '—'}</td>
+                            <td className="px-3 py-2 text-center font-mono text-slate-500">{r.existing ? r.existing.quantity : '—'}</td>
+                            <td className={`px-3 py-2 text-center font-mono font-bold ${r.diff > 0 ? 'text-emerald-600' : r.diff < 0 ? 'text-red-600' : 'text-slate-300'}`}>
+                              {r.diff !== null && r.diff !== 0 ? `${r.diff > 0 ? '+' : ''}${r.diff}` : '-'}
+                            </td>
+                            <td className="px-3 py-2 text-center">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'new' ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}`}>
+                                {r.status === 'new' ? 'CRÉATION' : 'MÀJ'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <button
+                    onClick={executeImport}
+                    disabled={isImporting}
+                    className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
+                  >
+                    {isImporting ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Upload className="w-4 h-4" />}
+                    {isImporting ? 'Import en cours...' : `Importer ${importRows.length} ligne(s)`}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}

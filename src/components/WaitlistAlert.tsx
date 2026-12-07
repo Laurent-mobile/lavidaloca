@@ -12,6 +12,8 @@ interface Props {
 
 interface WaitlistMatch {
   waitlistId: string;
+  customerId: string | null;
+  roomCategoryId: string | null;
   customerName: string;
   customerPhone: string;
   categoryCode: string;
@@ -25,8 +27,17 @@ interface WaitlistMatch {
   roomId?: string;
   roomNumber?: string;
   basePrice?: number;
+  nights: number;
+  totalAmount: number;
   urgency: 'HIGH' | 'MEDIUM' | 'LOW';
 }
+
+// ✅ Gère les jointures Supabase : objet (many-to-one) OU tableau (one-to-many)
+const pick = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
+const money = (n: any): string => {
+  const v = Number(n);
+  return (Number.isFinite(v) ? v : 0).toLocaleString('fr-FR');
+};
 
 export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Props) {
   const supabase = createClient();
@@ -35,15 +46,13 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
   const [processing, setProcessing] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      findMatches();
-    }
+    if (isOpen) findMatches();
   }, [isOpen]);
 
   const findMatches = async () => {
     setLoading(true);
     try {
-      // 1. Récupérer les chambres VACANT (libres)
+      // 1. Chambres VACANT avec le tarif de leur catégorie
       const { data: vacantRooms } = await supabase
         .from('rooms')
         .select('id, number, category_id, room_categories (code, name, base_price)')
@@ -56,14 +65,14 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
         return;
       }
 
-      // 2. Récupérer les clients en attente
+      // 2. Clients en attente
       const { data: waitlist } = await supabase
         .from('waitlist')
         .select(`
           id, check_in_date, check_out_date, adults, children, priority, notes,
-          room_category_id,
+          customer_id, room_category_id,
           customers (first_name, last_name, phone),
-          room_categories (code, name)
+          room_categories (code, name, base_price)
         `)
         .eq('site_id', siteId)
         .eq('status', 'WAITING')
@@ -76,48 +85,52 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
         return;
       }
 
-      const today = new Date().toISOString().split('T')[0];
       const matched: WaitlistMatch[] = [];
 
-            // 3. Pour chaque client en attente, trouver une chambre compatible
+      // 3. Pour chaque client en attente, trouver une chambre compatible
       for (const item of waitlist) {
-        // Chercher une chambre libre de la bonne catégorie
-        const matchingRoom = vacantRooms.find(r => 
-          r.category_id === item.room_category_id
-        );
+        const matchingRoom = vacantRooms.find(r => r.category_id === item.room_category_id);
+        if (!matchingRoom) continue;
 
-        if (matchingRoom) {
-          // Calculer l'urgence
-          const checkIn = new Date(item.check_in_date);
-          const daysUntilCheckIn = Math.ceil((checkIn.getTime() - Date.now()) / 86400000);
-          
-          let urgency: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
-          if (daysUntilCheckIn <= 1) urgency = 'HIGH';
-          else if (daysUntilCheckIn <= 3) urgency = 'MEDIUM';
+        // ✅ Jointures many-to-one = OBJETS (pick gère les deux formes)
+        const customer = pick(item.customers);
+        const waitCat = pick(item.room_categories);
+        const roomCat = pick(matchingRoom.room_categories);
 
-          // ✅ CORRECTION : Supabase retourne les jointures sous forme de tableaux
-          const customer = item.customers?.[0] || {};
-          const roomCat = item.room_categories?.[0] || {};
-          const matchRoomCat = matchingRoom.room_categories?.[0] || {};
+        // ✅ Tarif : catégorie de la chambre libre, sinon catégorie demandée
+        const basePrice = Number(roomCat?.base_price ?? waitCat?.base_price ?? 0);
 
-          matched.push({
-            waitlistId: item.id,
-            customerName: `${customer.last_name || ''} ${customer.first_name || ''}`.trim(),
-            customerPhone: customer.phone || '',
-            categoryCode: roomCat.code || '',
-            categoryName: roomCat.name || '',
-            checkInDate: item.check_in_date,
-            checkOutDate: item.check_out_date,
-            adults: item.adults,
-            children: item.children,
-            priority: item.priority,
-            notes: item.notes || '',
-            roomId: matchingRoom.id,
-            roomNumber: matchingRoom.number,
-            basePrice: matchRoomCat.base_price || 0,
-            urgency,
-          });
-        }
+        const checkIn = new Date(item.check_in_date);
+        const daysUntilCheckIn = Math.ceil((checkIn.getTime() - Date.now()) / 86400000);
+        let urgency: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
+        if (daysUntilCheckIn <= 1) urgency = 'HIGH';
+        else if (daysUntilCheckIn <= 3) urgency = 'MEDIUM';
+
+        const nights = Math.max(1, Math.ceil(
+          (new Date(item.check_out_date).getTime() - new Date(item.check_in_date).getTime()) / 86400000
+        ));
+
+        matched.push({
+          waitlistId: item.id,
+          customerId: item.customer_id || null,
+          roomCategoryId: item.room_category_id || null,
+          customerName: `${customer?.last_name || ''} ${customer?.first_name || ''}`.trim() || 'Client',
+          customerPhone: customer?.phone || '',
+          categoryCode: roomCat?.code || waitCat?.code || '',
+          categoryName: roomCat?.name || waitCat?.name || '',
+          checkInDate: item.check_in_date,
+          checkOutDate: item.check_out_date,
+          adults: item.adults,
+          children: item.children,
+          priority: item.priority,
+          notes: item.notes || '',
+          roomId: matchingRoom.id,
+          roomNumber: matchingRoom.number,
+          basePrice,
+          nights,
+          totalAmount: nights * basePrice,
+          urgency,
+        });
       }
 
       setMatches(matched);
@@ -129,51 +142,46 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
 
   const handleConvert = async (match: WaitlistMatch) => {
     if (!match.roomId) return;
-    
+
     setProcessing(match.waitlistId);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const nights = Math.max(1, Math.ceil(
-        (new Date(match.checkOutDate).getTime() - new Date(match.checkInDate).getTime()) / 86400000
-      ));
-      const totalAmount = nights * (match.basePrice ?? 0);
 
-      // 1. Créer la réservation
-      const { data: reservation, error: resError } = await supabase
+      // ✅ Numéro de réservation sans risque de doublon
+      const { count } = await supabase
+        .from('reservations')
+        .select('*', { count: 'exact', head: true })
+        .eq('site_id', siteId);
+      const number = `RES-${new Date().getFullYear()}-${(count || 0) + 1}`;
+
+      // 1. Créer la réservation (✅ client + catégorie correctement liés)
+      const { error: resError } = await supabase
         .from('reservations')
         .insert({
           site_id: siteId,
-          number: `RES-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`,
-          customer_id: null, // On récupérera l'ID via la waitlist
-          room_category_id: null,
+          number,
+          customer_id: match.customerId,
+          room_category_id: match.roomCategoryId,
           room_id: match.roomId,
           check_in_date: match.checkInDate,
           check_out_date: match.checkOutDate,
           adults: match.adults,
           children: match.children,
           nightly_rate: match.basePrice,
-          total_amount: totalAmount,
+          total_amount: match.totalAmount,
           deposit: 0,
           status: 'CONFIRMED',
-          notes: `[Converti depuis liste d'attente] ${match.notes}`,
+          notes: `[Converti depuis liste d'attente] ${match.notes}`.trim(),
           created_by: user?.id,
-        })
-        .select('id')
-        .single();
+        });
 
       if (resError) throw new Error(`Réservation: ${resError.message}`);
 
-      // 2. Mettre la chambre en RESERVED
-      await supabase
-        .from('rooms')
-        .update({ status: 'RESERVED' })
-        .eq('id', match.roomId);
+      // 2. Chambre → RESERVED
+      await supabase.from('rooms').update({ status: 'RESERVED' }).eq('id', match.roomId);
 
-      // 3. Marquer la waitlist comme CONVERTED
-      await supabase
-        .from('waitlist')
-        .update({ status: 'CONVERTED' })
-        .eq('id', match.waitlistId);
+      // 3. Waitlist → CONVERTED
+      await supabase.from('waitlist').update({ status: 'CONVERTED' }).eq('id', match.waitlistId);
 
       // 4. Rafraîchir
       await findMatches();
@@ -223,9 +231,7 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
 
         <div className="p-6 space-y-4">
           {loading ? (
-            <div className="text-center py-8 text-slate-500">
-              Recherche de correspondances...
-            </div>
+            <div className="text-center py-8 text-slate-500">Recherche de correspondances...</div>
           ) : matches.length === 0 ? (
             <div className="text-center py-8">
               <CheckCircle className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
@@ -259,33 +265,25 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                             {urgency.icon} {urgency.label}
                           </span>
                           {match.priority === 1 && (
-                            <span className="text-xs px-2 py-0.5 rounded bg-purple-200 text-purple-900 font-medium">
-                              ⭐ VIP
-                            </span>
+                            <span className="text-xs px-2 py-0.5 rounded bg-purple-200 text-purple-900 font-medium">⭐ VIP</span>
                           )}
                           {match.priority === 2 && (
-                            <span className="text-xs px-2 py-0.5 rounded bg-red-200 text-red-900 font-medium">
-                              🚨 Urgent
-                            </span>
+                            <span className="text-xs px-2 py-0.5 rounded bg-red-200 text-red-900 font-medium">🚨 Urgent</span>
                           )}
                         </div>
-                        {match.customerPhone && (
-                          <p className="text-xs text-slate-600 mt-1">📞 {match.customerPhone}</p>
-                        )}
+                        {match.customerPhone && <p className="text-xs text-slate-600 mt-1">📞 {match.customerPhone}</p>}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-sm mb-3">
                       <div className="bg-slate-50 p-2 rounded">
                         <p className="text-xs text-slate-600">Chambre proposée</p>
-                        <p className="font-semibold text-indigo-900">
-                          🚪 {match.roomNumber} ({match.categoryCode})
-                        </p>
+                        <p className="font-semibold text-indigo-900">🚪 {match.roomNumber} ({match.categoryCode})</p>
                       </div>
                       <div className="bg-slate-50 p-2 rounded">
                         <p className="text-xs text-slate-600">Tarif</p>
                         <p className="font-semibold text-emerald-900">
-                          {Number(match.basePrice ?? 0).toLocaleString('fr-FR')} F/nuit
+                          {Number(match.basePrice ?? 0).toLocaleString('fr-FR')} fcfa/nuit
                         </p>
                       </div>
                       <div className="bg-slate-50 p-2 rounded">
@@ -297,16 +295,19 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                       </div>
                       <div className="bg-slate-50 p-2 rounded">
                         <p className="text-xs text-slate-600">Départ</p>
-                        <p className="font-semibold">
-                          {new Date(match.checkOutDate).toLocaleDateString('fr-FR')}
-                        </p>
+                        <p className="font-semibold">{new Date(match.checkOutDate).toLocaleDateString('fr-FR')}</p>
                       </div>
-                      <div className="bg-slate-50 p-2 rounded col-span-2">
+                      <div className="bg-slate-50 p-2 rounded">
                         <p className="text-xs text-slate-600">Occupants</p>
                         <p className="font-semibold">
                           <User className="w-3 h-3 inline mr-1" />
                           {match.adults} adulte(s), {match.children} enfant(s)
                         </p>
+                      </div>
+                      {/* ✅ Nouveau : total estimé */}
+                      <div className="bg-emerald-50 border border-emerald-200 p-2 rounded">
+                        <p className="text-xs text-emerald-700">Total ({match.nights} nuit(s))</p>
+                        <p className="font-bold text-emerald-900">{match.totalAmount.toLocaleString('fr-FR')} fcfa</p>
                       </div>
                     </div>
 
@@ -322,9 +323,7 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                         disabled={processing === match.waitlistId}
                         className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50"
                       >
-                        {processing === match.waitlistId ? (
-                          'Conversion...'
-                        ) : (
+                        {processing === match.waitlistId ? 'Conversion...' : (
                           <>
                             <CheckCircle className="w-4 h-4" />
                             Convertir en réservation
