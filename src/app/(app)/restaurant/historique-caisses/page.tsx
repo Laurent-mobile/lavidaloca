@@ -114,6 +114,9 @@ const safeTime = (d: any) => {
   return isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 };
 
+// ✅ Helper : normalise une jointure Supabase (objet OU tableau) en objet unique
+const pickRel = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
+
 // ✅ Charge toutes les ventes et dépenses d'une session donnée
 const loadSessionDetails = async (session: CashSession) => {
   setDetailsLoading(true);
@@ -141,10 +144,14 @@ const loadSessionDetails = async (session: CashSession) => {
         .order('created_at', { ascending: true }),
     ]);
 
-    // Pour chaque paiement, récupérer les articles de la commande
-    const payments = payRes.data || [];
-    const orderIds = [...new Set(payments.map(p => p.restaurant_orders?.id).filter(Boolean))];
-    
+    // ✅ Typage explicite any[] pour éviter l'inférence tableau de TS
+    const payments = (payRes.data || []) as any[];
+
+    // ✅ LIGNE 146 CORRIGÉE : pickRel() avant d'accéder à .id
+    const orderIds = [
+      ...new Set(payments.map(p => pickRel(p.restaurant_orders)?.id).filter(Boolean)),
+    ] as string[];
+
     let itemsByOrder: Record<string, any[]> = {};
     if (orderIds.length > 0) {
       const { data: items } = await supabase
@@ -158,9 +165,9 @@ const loadSessionDetails = async (session: CashSession) => {
     }
 
     const enrichedSales = payments.map(p => {
-      const order = Array.isArray(p.restaurant_orders) ? p.restaurant_orders[0] : p.restaurant_orders;
-      const table = order ? (Array.isArray(order.restaurant_tables) ? order.restaurant_tables[0] : order.restaurant_tables) : null;
-      const room = order ? (Array.isArray(order.rooms) ? order.rooms[0] : order.rooms) : null;
+      const order = pickRel(p.restaurant_orders);
+      const table = order ? pickRel(order.restaurant_tables) : null;
+      const room = order ? pickRel(order.rooms) : null;
       const items = itemsByOrder[order?.id] || [];
       return { ...p, order, table, room, items };
     });
