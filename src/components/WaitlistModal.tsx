@@ -378,46 +378,47 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
                         </div>
                       </div>
 
-                      {isActive && (
-                        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-                          <div className="text-sm font-semibold text-slate-800">
-                            {active.mode === 'checkin'
-                              ? `🔑 Check-in immédiat — ${item.customers?.last_name} ${item.customers?.first_name}`
-                              : `📅 Réservation — ${item.customers?.last_name} ${item.customers?.first_name}`}
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">
-                              <BedDouble className="w-3.5 h-3.5 inline mr-1" />
-                              Chambre {active.mode === 'checkin' ? '*' : '(optionnelle)'}
-                            </label>
-                            <select
-                              value={roomId}
-                              onChange={e => setRoomId(e.target.value)}
-                              className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"
-                            >
-                              <option value="">-- Aucune / à assigner --</option>
-                              {(active.mode === 'checkin' ? compatible : rooms.filter(r => r.status === 'VACANT')).map(r => (
-                                <option key={r.id} value={r.id}>
-                                  Ch. {r.number} • É{r.floor} • {r.room_categories?.code} • {money(r.room_categories?.base_price)} fcfa/nuit
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={confirmConvert}
-                              disabled={converting || (active.mode === 'checkin' && !roomId)}
-                              className="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white font-semibold py-2 rounded-lg text-sm flex items-center justify-center gap-2"
-                            >
-                              {converting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                              Confirmer
-                            </button>
-                            <button onClick={() => { setActive(null); setRoomId(''); }} className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg text-sm">
-                              Annuler
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                    
+{isActive && active && (
+  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+    <div className="text-sm font-semibold text-slate-800">
+      {active.mode === 'checkin'
+        ? `🔑 Check-in immédiat — ${item.customers?.last_name} ${item.customers?.first_name}`
+        : `📅 Réservation — ${item.customers?.last_name} ${item.customers?.first_name}`}
+    </div>
+    <div>
+      <label className="block text-xs font-medium text-slate-600 mb-1">
+        <BedDouble className="w-3.5 h-3.5 inline mr-1" />
+        Chambre {active.mode === 'checkin' ? '*' : '(optionnelle)'}
+      </label>
+      <select
+        value={roomId}
+        onChange={e => setRoomId(e.target.value)}
+        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"
+      >
+        <option value="">-- Aucune / à assigner --</option>
+        {(active.mode === 'checkin' ? compatible : rooms.filter(r => r.status === 'VACANT')).map(r => (
+          <option key={r.id} value={r.id}>
+            Ch. {r.number} • É{r.floor} • {r.room_categories?.code} • {money(r.room_categories?.base_price)} fcfa/nuit
+          </option>
+        ))}
+      </select>
+    </div>
+    <div className="flex gap-2">
+      <button
+        onClick={confirmConvert}
+        disabled={converting || (active.mode === 'checkin' && !roomId)}
+        className="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white font-semibold py-2 rounded-lg text-sm flex items-center justify-center gap-2"
+      >
+        {converting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+        Confirmer
+      </button>
+      <button onClick={() => { setActive(null); setRoomId(''); }} className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg text-sm">
+        Annuler
+      </button>
+    </div>
+  </div>
+)}
                     </div>
                   );
                 })}
