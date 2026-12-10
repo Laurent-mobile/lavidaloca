@@ -119,18 +119,21 @@ export default function HotelWaterButton({ siteId, stayId, customerId, onSuccess
 
       if (updateErr) throw updateErr;
 
-      // ✅ ÉTAPE 5 : Créer le mouvement de stock
-      await supabase
-        .from('stock_movements')
-        .insert({
-          site_id: siteId,
-          stock_item_id: waterItem.id,
-          movement_type: 'OUT',
-          quantity: 1,
-          reason: `Eau offerte - Séjour ${stayId} (limite 1/jour)`,
-          performed_by: user?.id,
-        })
-        .catch(e => console.warn('Mouvement non créé:', e.message));
+      // ✅ ÉTAPE 5 : Créer le mouvement de stock (non-bloquant)
+try {
+  await supabase
+    .from('stock_movements')
+    .insert({
+      site_id: siteId,
+      stock_item_id: waterItem.id,
+      movement_type: 'OUT',
+      quantity: 1,
+      reason: `Eau offerte - Séjour ${stayId} (limite 1/jour)`,
+      performed_by: user?.id,
+    });
+} catch (e: any) {
+  console.warn('Mouvement de stock non créé:', e.message);
+}
 
       setDone(true);
       setAlreadyGivenToday(true);

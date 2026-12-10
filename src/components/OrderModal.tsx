@@ -111,13 +111,12 @@ const applyWhiskyRule = (cartItems: CartItem[]): CartItem[] => {
     );
   } else {
     return [...cartItems, {
-      id: 'sucre-offert-' + Date.now(),
-      name: `🎁 Sucreries offertes (× ${neededSucre})`,
-      category: 'Offert',
-      price: 0,
-      quantity: neededSucre,
-      is_free: true,
-    }];
+  id: 'sucre-offert-' + Date.now(),
+  name: `🎁 Sucreries offertes (× ${neededSucre})`,
+  category: 'Offert',
+  price: 0,
+  quantity: neededSucre,
+}];
   }
 };
 
