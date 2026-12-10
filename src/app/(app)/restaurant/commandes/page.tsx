@@ -96,6 +96,57 @@ const getDestination = (item: { name?: string; category?: string; destination?: 
   return 'KITCHEN';
 };
 
+// ============================================================
+// ✅ RÈGLE MÉTIER : Whisky + 4 sucreries automatiques
+// ============================================================
+const WHISKY_KEYWORDS = [
+  'whisky', 'jack daniel', 'hennessy', 'vodka',
+  'martini', 'ricard', 'maud', 'baileys',
+  'red label', 'black label', 'gold label', 'double black label'
+];
+
+const isWhiskyName = (name: string) => {
+  const n = (name || '').toLowerCase();
+  // Exclure les faux positifs (bières, sodas, consommations)
+  const exclusions = [
+    'coca', 'fanta', 'sprite', 'beaufort', 'castel', 'despe',
+    'heineken', 'guinness', 'sobra', 'xxl', 'malta', 'tonic',
+    'energy', 'red bull', 'schweppes', 'ira', 'world cola',
+    'mojito', 'bissap', 'jus', 'eau', 'café', 'thé'
+  ];
+  if (exclusions.some(ex => n.includes(ex))) return false;
+  return WHISKY_KEYWORDS.some(k => n.includes(k));
+};
+
+const applyWhiskyRule = (items: any[]): any[] => {
+  // 1. Détecter les whiskies
+  const whiskyItems = items.filter(i => isWhiskyName(i.item_name || i.name));
+  const totalWhiskyQty = whiskyItems.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+
+  // 2. Supprimer les anciennes sucreries (on les recalcule)
+  const withoutSucre = items.filter(i =>
+    !(i.item_name || i.name || '').toLowerCase().includes('sucre')
+  );
+
+  if (totalWhiskyQty === 0) return withoutSucre;
+
+  const neededSucre = totalWhiskyQty * 4;
+
+  // 3. Ajouter les sucreries offertes
+  return [...withoutSucre, {
+    item_name: '🎁 Sucreries offertes',
+    name: '🎁 Sucreries offertes',
+    quantity: neededSucre,
+    unit_price: 0,
+    price: 0,
+    total_price: 0,
+    destination: 'BAR',
+    is_free: true,
+    id: 'sucre-offert',
+    menuItemId: null, // ⚠️ IMPORTANT : null, pas d'UUID invalide
+  }];
+};
+
 export default function CommandesPage() {
   const supabase = createClient();
   const [siteId, setSiteId] = useState<string>('');
@@ -564,6 +615,12 @@ const addToCart = (item: MenuItem) => {
 
   const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const categories = ['ALL', ...Array.from(new Set(menuItems.map(i => i.category)))];
+  // ✅ NOUVEAU : Panier avec règle whisky appliquée (feedback visuel immédiat)
+const cartWithRule = useMemo(() => applyWhiskyRule(cart), [cart]);
+const totalAmountWithRule = useMemo(
+  () => cartWithRule.reduce((sum, item) => sum + (Number(item.price ?? item.unit_price ?? 0) * Number(item.quantity || 0)), 0),
+  [cartWithRule]
+);
 
   const filteredItems = useMemo(() => {
     let items = activeCategory === 'ALL' ? menuItems : menuItems.filter(i => i.category === activeCategory);
@@ -624,11 +681,35 @@ const addToCart = (item: MenuItem) => {
         });
 
         if (newItems.length > 0) {
-          await supabase.from('restaurant_order_items').insert(newItems.map(item => ({
-            order_id: editingOrderId, menu_item_id: item.menuItemId || item.id || null, item_name: item.name,
-            quantity: item.quantity, unit_price: item.price, total_price: item.quantity * item.price,
-            status: 'PENDING', destination: getDestination(item)
-          })));
+          // ✅ Appliquer la règle Whisky + 4 sucreries
+// ✅ Appliquer la règle Whisky + 4 sucreries
+const cartWithRule = applyWhiskyRule(cart.map(item => ({
+  item_name: item.name,
+  name: item.name,
+  quantity: item.quantity,
+  unit_price: item.price,
+  total_price: item.quantity * item.price,
+  destination: getDestination(item),
+  id: item.id,
+  menuItemId: item.menuItemId,
+})));
+
+const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
+  cartWithRule.map(item => ({
+    order_id: editingOrderId,  // ✅ Utiliser editingOrderId
+    menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+      ? item.menuItemId
+      : null,
+    item_name: item.item_name || item.name,
+    quantity: item.quantity,
+    unit_price: item.unit_price,
+    total_price: item.total_price,
+    status: 'PENDING',
+    destination: item.destination || getDestination({ name: item.item_name || item.name }),
+  }))
+);
+
+if (itemsError) throw itemsError;
         }
         for (const item of updatedItems) {
           await supabase.from('restaurant_order_items').update({ quantity: item.quantity, total_price: item.quantity * item.price }).eq('id', item.orderItemId);
@@ -684,11 +765,39 @@ const addToCart = (item: MenuItem) => {
         const { data: order, error: orderError } = await supabase.from('restaurant_orders').insert(orderData).select('id').single();
         if (orderError) throw orderError;
 
-        await supabase.from('restaurant_order_items').insert(cart.map(item => ({
-          order_id: order.id, menu_item_id: item.menuItemId || item.id || null, item_name: item.name,
-          quantity: item.quantity, unit_price: item.price, total_price: item.quantity * item.price,
-          status: 'PENDING', destination: getDestination(item)
-        })));
+      // ✅ Appliquer la règle Whisky + 4 sucreries
+const itemsToInsert = applyWhiskyRule(cart.map(item => ({
+  item_name: item.name,
+  name: item.name,
+  quantity: item.quantity,
+  unit_price: item.price,
+  total_price: item.quantity * item.price,
+  destination: getDestination(item),
+  menuItemId: item.menuItemId,
+  id: item.id,
+})));
+
+const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
+  itemsToInsert.map(item => ({
+    order_id: order.id,
+    // ⚠️ menu_item_id doit être null pour les articles offerts (pas d'UUID invalide)
+    menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+      ? item.menuItemId
+      : null,
+    item_name: item.item_name || item.name,
+    quantity: item.quantity,
+    unit_price: item.unit_price,
+    total_price: item.total_price,
+    status: 'PENDING',
+    destination: item.destination || 'BAR',
+  }))
+);
+
+if (itemsError) throw itemsError;
+
+// ✅ Recalculer le total avec la règle
+const finalTotal = itemsToInsert.reduce((sum, item) => sum + (Number(item.unit_price || 0) * Number(item.quantity || 0)), 0);
+await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq('id', order.id);
 
         if (orderType === 'DINE_IN' && selectedTableId) {
           await supabase.from('restaurant_tables').update({ status: 'OCCUPIED' }).eq('id', selectedTableId);
@@ -765,12 +874,33 @@ const addToCart = (item: MenuItem) => {
         const newItems = cart.filter(item => !originalItems.find(orig => orig.id === item.orderItemId || ((orig as any).menu_item_id === item.menuItemId && item.menuItemId)));
         
         if (newItems.length > 0) {
-          await supabase.from('restaurant_order_items').insert(newItems.map(item => ({
-            order_id: editingOrderId, menu_item_id: item.menuItemId || item.id, item_name: item.name,
-            quantity: item.quantity, unit_price: item.price, total_price: item.quantity * item.price,
-            status: 'PENDING', destination: getDestination(item)
-          })));
-        }
+  // ✅ Appliquer la règle Whisky + 4 sucreries
+  const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
+    item_name: item.name,
+    name: item.name,
+    quantity: item.quantity,
+    unit_price: item.price,
+    total_price: item.quantity * item.price,
+    destination: getDestination(item),
+    menuItemId: item.menuItemId,
+    id: item.id,
+  })));
+
+  await supabase.from('restaurant_order_items').insert(
+    itemsToInsert.map(item => ({
+      order_id: editingOrderId,
+      menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+        ? item.menuItemId
+        : null,
+      item_name: item.item_name || item.name,
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      total_price: item.total_price,
+      status: 'PENDING',
+      destination: item.destination || 'BAR',
+    }))
+  );
+}
 
         const currentOrder = orders.find(o => o.id === editingOrderId);
         const currentTotal = currentOrder?.total_amount || 0;
@@ -809,11 +939,28 @@ const addToCart = (item: MenuItem) => {
         
         if (orderError) throw orderError;
 
-        await supabase.from('restaurant_order_items').insert(cart.map(item => ({
-          order_id: order.id, menu_item_id: item.menuItemId || item.id, item_name: item.name,
-          quantity: item.quantity, unit_price: item.price, total_price: item.quantity * item.price,
-          status: 'PENDING', destination: getDestination(item)
-        })));
+        // ✅ Appliquer la règle Whisky + 4 sucreries
+const cartWithRule = applyWhiskyRule(cart.map(item => ({
+  item_name: item.name,
+  name: item.name,
+  quantity: item.quantity,
+  unit_price: item.price,
+  total_price: item.quantity * item.price,
+  destination: getDestination(item),
+  id: item.id,
+  menuItemId: item.menuItemId,
+})));
+
+await supabase.from('restaurant_order_items').insert(cartWithRule.map(item => ({
+  order_id: order.id, 
+  menu_item_id: item.menuItemId || item.id, 
+  item_name: item.item_name || item.name,
+  quantity: item.quantity, 
+  unit_price: item.unit_price, 
+  total_price: item.total_price,
+  status: 'PENDING', 
+  destination: item.destination || getDestination({ name: item.item_name || item.name })
+})));
 
         if (orderType === 'DINE_IN' && selectedTableId) {
           await supabase.from('restaurant_tables').update({ status: 'OCCUPIED' }).eq('id', selectedTableId);
@@ -1148,17 +1295,19 @@ const handlePrintTicket = (order: RestaurantOrder) => {
             <div className="p-4 border-b border-slate-200 bg-indigo-50">
               <h4 className="font-bold text-slate-900 flex items-center justify-between">
                 <span className="flex items-center gap-2"><ShoppingCart className="w-5 h-5 text-indigo-600" /> Panier</span>
-                <span className="text-xs font-medium text-slate-600 bg-white px-2.5 py-1 rounded-full border border-slate-200 shadow-sm">{cart.length} type(s) • {cart.reduce((sum, i) => sum + i.quantity, 0)} qté</span>
+                <span className="text-xs font-medium text-slate-600 bg-white px-2.5 py-1 rounded-full border border-slate-200 shadow-sm">
+  {cartWithRule.length} type(s) • {cartWithRule.reduce((sum, i) => sum + Number(i.quantity || 0), 0)} qté
+</span>
               </h4>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {cart.length === 0 ? (
-                <div className="text-center py-8 text-slate-400">
-                  <ShoppingCart className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm">Le panier est vide</p>
-                </div>
-              ) : (
-                cart.map(item => (
+              {cartWithRule.length === 0 ? (
+  <div className="text-center py-8 text-slate-400">
+    <ShoppingCart className="w-12 h-12 mx-auto mb-2 opacity-50" />
+    <p className="text-sm">Le panier est vide</p>
+  </div>
+) : (
+  cartWithRule.map(item => (
                   <div key={item.id} className="bg-slate-50 p-3 rounded-lg border border-slate-200">
                     <div className="font-medium text-slate-900 text-sm mb-2">{item.name}</div>
                     <div className="flex items-center justify-between">
@@ -1176,7 +1325,7 @@ const handlePrintTicket = (order: RestaurantOrder) => {
             <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50">
               <div className="flex items-center justify-between text-lg font-bold text-slate-900">
                 <span>Total</span>
-                <span className="text-indigo-600">{Number(totalAmount).toLocaleString('fr-FR')} fcfa</span>
+                <span className="text-indigo-600">{Number(totalAmountWithRule).toLocaleString('fr-FR')} fcfa</span>
               </div>
                 <div className="grid grid-cols-2 gap-2">
   <button 
