@@ -1,3 +1,4 @@
+//src/components/OrderModal.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -88,13 +89,45 @@ export default function OrderModal({ siteId, table, isOpen, onClose, onSuccess }
   const categories = ['ALL', ...Array.from(new Set(menuItems.map(i => i.category)))];
   const filteredItems = activeCategory === 'ALL' ? menuItems : menuItems.filter(i => i.category === activeCategory);
 
+// ✅ RÈGLE MÉTIER : Whisky + 4 sucreries automatiques
+const applyWhiskyRule = (cartItems: CartItem[]): CartItem[] => {
+  const whiskyKeywords = ['whisky', 'label', 'jack daniel', 'hennessy', 'vodka', 'martini', 'ricard', 'maud', 'baileys'];
+  
+  const whiskyItems = cartItems.filter(i => 
+    whiskyKeywords.some(k => i.name.toLowerCase().includes(k))
+  );
+  
+  const totalWhiskyQty = whiskyItems.reduce((sum, i) => sum + i.quantity, 0);
+  if (totalWhiskyQty === 0) return cartItems;
+
+  const existingSucre = cartItems.find(i => i.name.toLowerCase().includes('sucre'));
+  const neededSucre = totalWhiskyQty * 4;
+
+  if (existingSucre) {
+    return cartItems.map(i => 
+      i.id === existingSucre.id 
+        ? { ...i, quantity: i.quantity + neededSucre, is_free: true }
+        : i
+    );
+  } else {
+    return [...cartItems, {
+      id: 'sucre-offert-' + Date.now(),
+      name: `🎁 Sucreries offertes (× ${neededSucre})`,
+      category: 'Offert',
+      price: 0,
+      quantity: neededSucre,
+      is_free: true,
+    }];
+  }
+};
+
   const handleSendOrder = async () => {
     if (cart.length === 0 || !table) return;
     setIsSubmitting(true);
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      
+      const cartWithRule = applyWhiskyRule(cart);
       // 1. Créer la commande
       const orderNumber = `CMD-${Date.now().toString().slice(-6)}`;
       const { data: order, error: orderError } = await supabase

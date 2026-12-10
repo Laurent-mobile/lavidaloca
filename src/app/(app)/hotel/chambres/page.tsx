@@ -16,6 +16,7 @@ import MaintenanceModal from '@/components/MaintenanceModal';
 import AdminModal from '@/components/AdminModal';
 //import CashierModal from '@/components/CashierModal';
 import RequirePermission from '@/components/RequirePermission';
+import HotelWaterButton from '@/components/HotelWaterButton';
 
 const statusConfig: Record<string, { label: string; color: string; icon: any }> = {
   VACANT: { label: 'Libre', color: 'bg-emerald-100 border-emerald-400 text-emerald-900', icon: Bed },
@@ -552,8 +553,18 @@ const cancelReservation = async (res: any) => {
                       Depuis le {new Date(stay.check_in_at).toLocaleDateString('fr-FR')}
                     </div>
                     <div className="text-[10px] font-semibold text-blue-800 mt-1">
-                      Folio : {Number(stay.folio_balance || 0).toLocaleString('fr-FR')} fcfa
-                    </div>
+  Folio : {Number(stay.folio_balance || 0).toLocaleString('fr-FR')} fcfa
+</div>
+
+{/* ✅ NOUVEAU : Bouton pour donner une eau gratuite au client */}
+<div className="mt-1.5 pt-1.5 border-t border-blue-200">
+  <HotelWaterButton
+    siteId={profileSiteId}
+    stayId={stay.id}
+    customerId={stay.customer_id}
+    onSuccess={() => setRefreshKey(k => k + 1)}
+  />
+</div>
                   </div>
                 ))
               )}
