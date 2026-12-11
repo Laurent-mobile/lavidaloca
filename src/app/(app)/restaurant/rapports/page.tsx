@@ -96,6 +96,7 @@ export default function RapportsDetaillesPage() {
   const [detailsCache, setDetailsCache] = useState<Record<string, any[]>>({});
   const [loadingDetailsId, setLoadingDetailsId] = useState<string | null>(null);
   const [paymentMethodsMap, setPaymentMethodsMap] = useState<Record<string, string>>({});
+  const [orderTypeFilter, setOrderTypeFilter] = useState('ALL');
 
   // Filtres de l'onglet ventes
   const [searchVentes, setSearchVentes] = useState('');
@@ -141,7 +142,7 @@ const loadAllData = async () => {
     // ✅ 5 REQUÊTES PARALLÈLES AU LIEU DE 6 SÉQUENTIELLES
     const [ventesRes, expCourantesRes, expFixesRes, suppOrdersRes, suppPaymentsRes] = await Promise.all([
       supabase.from('restaurant_orders')
-        .select(`*, restaurant_tables(number), restaurant_employees(first_name, last_name)`)
+        .select(`*,order_type, restaurant_tables(number), restaurant_employees(first_name, last_name)`)
         .eq('site_id', siteId)
         .eq('status', 'PAID')
         .gte('created_at', startDateISO)
@@ -388,16 +389,36 @@ const loadAllData = async () => {
 
   const filteredVentes = (() => {
     let list = [...ventes];
+    
+    // 1. Filtre par recherche textuelle (N° commande, table, serveur)
     const q = searchVentes.trim().toLowerCase();
-    if (q) list = list.filter(v =>
-      v.order_number?.toLowerCase().includes(q) ||
-      v.restaurant_tables?.number?.toString().toLowerCase().includes(q) ||
-      `${v.restaurant_employees?.first_name || ''} ${v.restaurant_employees?.last_name || ''}`.toLowerCase().includes(q)
-    );
-    if (paymentFilter !== 'ALL') list = list.filter(v => paymentMethodsMap[v.id] === paymentFilter);
+    if (q) {
+      list = list.filter(v =>
+        v.order_number?.toLowerCase().includes(q) ||
+        v.restaurant_tables?.number?.toString().toLowerCase().includes(q) ||
+        `${v.restaurant_employees?.first_name || ''} ${v.restaurant_employees?.last_name || ''}`.toLowerCase().includes(q)
+      );
+    }
+    
+    // 2. Filtre par moyen de paiement
+    if (paymentFilter !== 'ALL') {
+      list = list.filter(v => paymentMethodsMap[v.id] === paymentFilter);
+    }
+
+    // 3. ✅ NOUVEAU : Filtre par type de commande (Sur place, Emporter, Livraison, Chambre)
+    if (orderTypeFilter !== 'ALL') {
+      list = list.filter(v => {
+        const type = v.order_type || 'DINE_IN'; // On considère 'DINE_IN' par défaut
+        return type === orderTypeFilter;
+      });
+    }
+    
+    // 4. Tri par date (récent ou ancien)
     list.sort((a, b) => sortBy === 'recent'
       ? new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      : new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+      : new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+    
     return list;
   })();
 
@@ -572,11 +593,11 @@ const handlePrintVentes = () => {
     'État des Ventes',
     'Ventes restaurant',
     filteredVentes,
-    ['N° Commande', 'Date', 'Table', 'Serveur', 'Paiement', 'Montant'],
+    ['N° Commande', 'Date', 'Emplacement', 'Serveur', 'Paiement', 'Montant'],
     v => [
       v.order_number || '—',
       safeDate(v.created_at),
-      v.restaurant_tables?.number || '—',
+      getLocationLabel(v),
       v.restaurant_employees ? `${v.restaurant_employees.first_name || ''} ${v.restaurant_employees.last_name || ''}`.trim() : '—',
       PAYMENT_LABELS[paymentMethodsMap[v.id]] || '—',
       `${money(v.total_amount)} fcfa`
@@ -625,6 +646,14 @@ const handleExportPDF = (type: string, data: any[], headers: string[], mapRow: (
       </div>
     );
   }
+
+const getLocationLabel = (v: any) => {
+  if (v.order_type === 'TAKEAWAY') return '🥡 À emporter';
+  if (v.order_type === 'DELIVERY') return '🛵 Livraison';
+  if (v.order_type === 'ROOM_SERVICE') return '🛏️ Chambre';
+  // Si sur place ou non défini, on affiche la table
+  return v.restaurant_tables?.number ? `Table ${v.restaurant_tables.number}` : '—';
+};
 
   return (
     <div className="p-4 lg:p-6 space-y-6">
@@ -885,16 +914,16 @@ const handleExportPDF = (type: string, data: any[], headers: string[], mapRow: (
                 <option value="old">Plus ancien</option>
               </select>
               <button
-                onClick={() => handleExportPDF('Ventes', filteredVentes,
-                  ['Commande', 'Table', 'Date', 'Serveur', 'Paiement', 'Montant'],
-                  v => [v.order_number, v.restaurant_tables?.number || '-',
-                    new Date(v.created_at).toLocaleDateString('fr-FR'),
-                    `${v.restaurant_employees?.first_name || ''} ${v.restaurant_employees?.last_name || ''}`,
-                    PAYMENT_LABELS[paymentMethodsMap[v.id]] || '-',
-                    `${Number(v.total_amount).toLocaleString('fr-FR')} fcfa`])}
-                className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-                <FileText className="w-4 h-4" /> Export PDF
-              </button>
+  onClick={() => handleExportPDF('Ventes', filteredVentes,
+    ['Commande', 'Emplacement', 'Date', 'Serveur', 'Paiement', 'Montant'], // ✅ Modifié
+    v => [v.order_number, getLocationLabel(v), // ✅ Modifié
+      new Date(v.created_at).toLocaleDateString('fr-FR'),
+      `${v.restaurant_employees?.first_name || ''} ${v.restaurant_employees?.last_name || ''}`,
+      PAYMENT_LABELS[paymentMethodsMap[v.id]] || '-',
+      `${Number(v.total_amount).toLocaleString('fr-FR')} fcfa`])}
+  className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+  <FileText className="w-4 h-4" /> Export PDF
+</button>
               <button onClick={handlePrintVentes}
                 className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
                 <Printer className="w-4 h-4" /> Imprimer
@@ -922,9 +951,9 @@ const handleExportPDF = (type: string, data: any[], headers: string[], mapRow: (
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-900">Commande #{vente.order_number}</div>
                         <div className="text-sm text-slate-500 mt-1">
-                          Table {vente.restaurant_tables?.number || '-'} • {new Date(vente.created_at).toLocaleString('fr-FR')}
-                          {' • Serveur: '}{vente.restaurant_employees ? `${vente.restaurant_employees.first_name} ${vente.restaurant_employees.last_name}` : 'N/A'}
-                        </div>
+  {getLocationLabel(vente)} • {new Date(vente.created_at).toLocaleString('fr-FR')}
+  {' • Serveur: '}{vente.restaurant_employees ? `${vente.restaurant_employees.first_name} ${vente.restaurant_employees.last_name}` : 'N/A'}
+</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
