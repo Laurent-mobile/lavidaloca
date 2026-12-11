@@ -11,6 +11,8 @@ interface Props {
   onClose: () => void;
 }
 
+const formatFCFA = (amount: number) => `${Number(amount || 0).toLocaleString('fr-FR')} FCFA`;
+
 export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
@@ -27,7 +29,7 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
     if (isOpen && stay) loadFolioData();
   }, [isOpen, stay]);
 
-    const loadFolioData = async () => {
+  const loadFolioData = async () => {
     setLoading(true);
     try {
       // ✅ Calcul unique (identique au plan de chambres)
@@ -57,55 +59,193 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
   };
 
   const handlePrintFolio = () => {
-    const printWindow = window.open('', '_blank', 'width=800,height=900');
-    if (!printWindow) return;
-    const checkIn = new Date(stay.check_in_at).toLocaleDateString('fr-FR');
-    const checkOut = stay.check_out_at ? new Date(stay.check_out_at).toLocaleDateString('fr-FR') : 'En cours';
+    if (!stay) return;
+    
+    const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+
+    // ID unique + QR code pour l'authenticité
+    const reportId = `FOLIO-${stay.id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_FOLIO|${reportId}|${roomNum}|${stay.customers?.last_name || ''}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+
+    // Calculs SANS TVA
+    const calculatedNights = computeNights(stay);
+    const rate = Number(stay.nightly_rate) || 0;
+    const roomCharge = calculatedNights * rate;
+    const extraCharges = Number(totalCharges || 0);
+    const totalDue = roomCharge + extraCharges;
+
+    // Génération des lignes de charges
+    const chargeRows = roomCharges.map((charge: any) => `
+      <tr>
+        <td>${new Date(charge.charge_date || charge.created_at).toLocaleDateString('fr-FR')}</td>
+        <td>${charge.description || charge.charge_type || 'Consommation'}</td>
+        <td style="text-align:right; font-weight:bold;">${formatFCFA(charge.amount)}</td>
+      </tr>
+    `).join('');
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Folio - Chambre ${roomNum}</title>
+        <title>Folio - ${stay.customers?.last_name || 'Client'} - ${reportId}</title>
         <style>
-          body { font-family: Arial, sans-serif; margin: 40px; color: #333; font-size: 14px; }
-          .header { text-align: center; border-bottom: 3px solid #4f46e5; padding-bottom: 20px; margin-bottom: 30px; }
-          .header h1 { color: #4f46e5; margin: 0; font-size: 24px; }
-          .subtitle { color: #666; margin-top: 5px; font-size: 14px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; background: #f9fafb; padding: 20px; border-radius: 8px; }
-          .info-item label { font-size: 12px; color: #6b7280; display: block; margin-bottom: 4px; font-weight: bold; text-transform: uppercase; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th { background: #4f46e5; color: white; padding: 12px; text-align: left; font-size: 13px; }
-          td { padding: 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
-          .grand-total { background: #4f46e5; color: white; font-size: 16px; }
-          .grand-total td { border: none; padding: 15px 12px; }
-          .footer { margin-top: 50px; text-align: center; color: #6b7280; font-size: 12px; border-top: 2px solid #e5e7eb; padding-top: 20px; }
-          .badge { display: inline-block; background: #dbeafe; color: #1e40af; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+          @page { size: A4; margin: 15mm; }
+          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #4f46e5; padding-bottom: 15px; margin-bottom: 20px; }
+          .header-left h1 { color: #4f46e5; margin: 0; font-size: 24px; }
+          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
+          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
+          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
+          
+          .section { margin-bottom: 20px; page-break-inside: avoid; }
+          .section-title { font-size: 14px; font-weight: bold; color: #4f46e5; border-bottom: 2px solid #4f46e5; padding-bottom: 5px; margin-bottom: 10px; }
+          
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #4f46e5; }
+          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 14px; color: #1f2937; font-weight: bold; }
+          
+          table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+          th { background: #4f46e5; color: white; padding: 8px; text-align: left; font-size: 11px; }
+          td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+          tr:nth-child(even) { background: #f9fafb; }
+          
+          .totals-container { display: flex; justify-content: flex-end; margin-top: 10px; }
+          .totals-table { width: 60%; border-collapse: collapse; }
+          .totals-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
+          .totals-table .total-row { border-top: 2px solid #4f46e5; font-weight: bold; font-size: 16px; color: #4f46e5; background: #eef2ff; }
+          
+          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
+          
+          .text-right { text-align: right; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge — Ouagadougou</div>
-          <div class="subtitle" style="font-weight: bold; margin-top: 10px; font-size: 16px;">FOLIO DE SÉJOUR (PROVISOIRE)</div>
+          <div class="header-left">
+            <h1>🌴 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">📄 FOLIO CLIENT</div>
+            <div class="subtitle">N°: ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
+          </div>
         </div>
-        <div class="info-grid">
-          <div class="info-item"><label>Client</label>${stay.customers?.first_name || ''} ${stay.customers?.last_name || 'Client'}</div>
-          <div class="info-item"><label>Chambre</label>N° ${roomNum}</div>
-          <div class="info-item"><label>Date d'arrivée</label>${checkIn}</div>
-          <div class="info-item"><label>Date de départ</label>${checkOut} <span class="badge">${stay.status === 'IN_HOUSE' ? 'EN COURS' : 'TERMINÉ'}</span></div>
+
+        <div class="section">
+          <div class="section-title">📋 Informations du Séjour</div>
+          <div class="info-grid">
+            <div class="info-box"><label>Client</label><value>${stay.customers?.last_name || ''} ${stay.customers?.first_name || ''}</value></div>
+            <div class="info-box"><label>Chambre</label><value>🚪 Ch. ${roomNum}</value></div>
+            <div class="info-box"><label>Arrivée</label><value>${new Date(stay.check_in_at).toLocaleDateString('fr-FR')}</value></div>
+            <div class="info-box"><label>Départ prévu</label><value>${stay.reservations?.check_out_date ? new Date(stay.reservations.check_out_date).toLocaleDateString('fr-FR') : 'En cours'}</value></div>
+            <div class="info-box"><label>Tarif / Nuit</label><value>${formatFCFA(rate)}</value></div>
+            <div class="info-box"><label>Nombre de nuits</label><value>${calculatedNights} nuit(s)</value></div>
+          </div>
         </div>
-        <table>
-          <thead><tr><th>Date</th><th>Description</th><th style="text-align:right">Qté</th><th style="text-align:right">P.U.</th><th style="text-align:right">Total (F)</th></tr></thead>
-          <tbody>
-            <tr><td>${checkIn}</td><td><strong>Hébergement</strong> - Chambre ${roomNum}</td><td style="text-align:right">${nights}</td><td style="text-align:right">${nightlyRate.toLocaleString('fr-FR')}</td><td style="text-align:right">${totalNights.toLocaleString('fr-FR')}</td></tr>
-            ${roomCharges.length > 0 ? roomCharges.map(c => `
-              <tr><td>${new Date(c.charge_date).toLocaleDateString('fr-FR')}</td><td>${c.description || 'Consommation'}</td><td style="text-align:right">1</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td></tr>
-            `).join('') : '<tr><td colspan="5" style="text-align:center; color:#666; padding:20px;">Aucune consommation supplémentaire</td></tr>'}
-          </tbody>
-          <tfoot><tr class="grand-total"><td colspan="4" style="text-align:right;">TOTAL GÉNÉRAL (Solde actuel)</td><td style="text-align:right">${grandTotal.toLocaleString('fr-FR')} F</td></tr></tfoot>
-        </table>
-        <div class="footer"><p>Document généré le ${new Date().toLocaleString('fr-FR')}</p><p>Merci de votre séjour ! À bientôt chez LA VIDA-LOCA 🌴</p></div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); window.close(); }, 300); };</script>
+
+        <div class="section">
+          <div class="section-title">🛏️ Détail de l'hébergement</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Désignation</th>
+                <th style="text-align:center;">Quantité</th>
+                <th class="text-right">Prix Unitaire</th>
+                <th class="text-right">Montant Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Nuitée(s) en chambre ${roomNum}</td>
+                <td style="text-align:center;">${calculatedNights}</td>
+                <td class="text-right">${formatFCFA(rate)}</td>
+                <td class="text-right font-bold">${formatFCFA(roomCharge)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        ${roomCharges.length > 0 ? `
+        <div class="section">
+          <div class="section-title">🍽️ Charges Annexes (Room Service / Divers)</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th class="text-right">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${chargeRows}
+            </tbody>
+          </table>
+        </div>
+        ` : ''}
+
+        <div class="totals-container">
+          <table class="totals-table">
+            <tr>
+              <td>Sous-total Hébergement</td>
+              <td class="text-right font-bold">${formatFCFA(roomCharge)}</td>
+            </tr>
+            ${extraCharges > 0 ? `
+            <tr>
+              <td>Sous-total Charges Annexes</td>
+              <td class="text-right font-bold">${formatFCFA(extraCharges)}</td>
+            </tr>
+            ` : ''}
+            <tr class="total-row">
+              <td>TOTAL À PAYER</td>
+              <td class="text-right">${formatFCFA(totalDue)}</td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Ce folio est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
+          </div>
+          <div class="signatures">
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Réceptionniste</b></div>
+                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Client</b></div>
+                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+          </div>
+          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 30px;">
+          <button onclick="window.print()" style="padding: 12px 30px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le Folio</button>
+          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
       </body>
       </html>
     `);

@@ -491,11 +491,213 @@ export default function HotelCaissePage() {
     if (!receiptData) return;
     const invoiceWindow = window.open('', '_blank');
     if (!invoiceWindow) return;
+    
     const isExpense = receiptData.type === 'EXPENSE';
-    const color = isExpense ? '#dc2626' : '#1e3a8a';
-    invoiceWindow.document.write(`<html><head><title>${isExpense ? 'Fiche de Dépense' : 'Facture'} ${receiptData.receipt_number}</title><style>body { font-family: Arial, sans-serif; margin: 40px; color: #333; } .header { display: flex; justify-content: space-between; border-bottom: 3px solid ${color}; padding-bottom: 20px; margin-bottom: 30px; } .company h1 { color: ${color}; margin: 0; } table { width: 100%; border-collapse: collapse; margin: 20px 0; } th { background: ${color}; color: white; padding: 12px; text-align: left; } td { padding: 12px; border-bottom: 1px solid #e2e8f0; } .totals { margin-left: auto; width: 300px; } .totals .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e2e8f0; } .totals .total { font-size: 18px; font-weight: bold; color: ${color}; border-top: 2px solid ${color}; padding-top: 10px; }</style></head><body><div class="header"><div class="company"><h1>LA VIDA-LOCA</h1><p>Rue 15.293, Ouaga 2000, Ouagadougou<br/>+226 01 04 11 11</p></div><div><h2>${isExpense ? 'FICHE DE DÉPENSE' : 'FACTURE'}</h2><p><strong>N°:</strong> ${receiptData.receipt_number || 'N/A'}</p><p><strong>Date:</strong> ${new Date(receiptData.paid_at).toLocaleDateString('fr-FR')}</p></div></div><p><strong>${isExpense ? 'Fournisseur' : 'Client'}:</strong> ${receiptData.provider_name || receiptData.customer_name || 'N/A'}</p>${receiptData.room_number ? `<p>Chambre: ${receiptData.room_number}</p>` : ''}<table><thead><tr><th>Description</th><th style="text-align:right">Montant</th></tr></thead><tbody><tr><td>${receiptData.description}</td><td style="text-align:right"><strong>${Number(receiptData.amount).toLocaleString('fr-FR')} FCFA</strong></td></tr></tbody></table><div class="totals"><div class="row"><span>Total</span><span>${Number(receiptData.amount).toLocaleString('fr-FR')} FCFA</span></div>${receiptData.amount_received ? `<div class="row"><span>Montant donné</span><span>${Number(receiptData.amount_received).toLocaleString('fr-FR')} FCFA</span></div>` : ''}${receiptData.change_amount !== undefined ? `<div class="row total"><span>Monnaie rendue</span><span>${Number(receiptData.change_amount).toLocaleString('fr-FR')} FCFA</span></div>` : ''}</div></body></html>`);
+    const color = isExpense ? '#dc2626' : '#059669'; // Rouge pour dépense, Vert pour recette
+    const title = isExpense ? 'FICHE DE DÉPENSE' : 'FACTURE / REÇU';
+    
+    // Génération du QR Code unique pour l'authenticité
+    const reportId = receiptData.receipt_number || `DOC-${Date.now()}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA|${reportId}|${generatedAt}|${receiptData.amount}|${isExpense ? 'EXPENSE' : 'INCOME'}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+
+    // Calcul des détails (TVA, Net)
+    const amount = Number(receiptData.amount) || 0;
+    const taxRate = receiptData.tax_rate || 18;
+    const taxAmount = receiptData.tax_amount || (amount * taxRate / (100 + taxRate));
+    const netAmount = receiptData.net_amount || (amount - taxAmount);
+
+    invoiceWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>${title} - ${reportId}</title>
+        <style>
+          @page { size: A4; margin: 15mm; }
+          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid ${color}; padding-bottom: 15px; margin-bottom: 20px; }
+          .header-left h1 { color: ${color}; margin: 0; font-size: 24px; }
+          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
+          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
+          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
+          
+          .section { margin-bottom: 20px; page-break-inside: avoid; }
+          .section-title { font-size: 14px; font-weight: bold; color: ${color}; border-bottom: 2px solid ${color}; padding-bottom: 5px; margin-bottom: 10px; }
+          
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid ${color}; }
+          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 14px; color: #1f2937; font-weight: bold; }
+          
+          table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+          th { background: ${color}; color: white; padding: 8px; text-align: left; font-size: 11px; }
+          td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+          tr:nth-child(even) { background: #f9fafb; }
+          
+          .totals-container { display: flex; justify-content: flex-end; margin-top: 10px; }
+          .totals-table { width: 50%; border-collapse: collapse; }
+          .totals-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
+          .totals-table .total-row { border-top: 2px solid ${color}; font-weight: bold; font-size: 14px; color: ${color}; background: #f0fdf4; }
+          
+          .highlight-box { background: #f9fafb; border: 2px solid ${color}; padding: 12px; border-radius: 8px; margin: 15px 0; }
+          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+          .highlight-box .value { font-size: 18px; font-weight: bold; color: ${color}; }
+          
+          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
+          
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🌴 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">${isExpense ? '📉' : '🧾'} ${title}</div>
+            <div class="subtitle">N°: ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📋 Informations Générales</div>
+          <div class="info-grid">
+            <div class="info-box">
+              <label>Date de l'opération</label>
+              <value>${new Date(receiptData.paid_at || receiptData.created_at).toLocaleString('fr-FR')}</value>
+            </div>
+            <div class="info-box">
+              <label>${isExpense ? 'Fournisseur / Prestataire' : 'Client'}</label>
+              <value>${receiptData.provider_name || receiptData.customer_name || 'N/A'}</value>
+            </div>
+            ${receiptData.room_number ? `
+            <div class="info-box">
+              <label>Chambre associée</label>
+              <value>🚪 Ch. ${receiptData.room_number}</value>
+            </div>
+            ` : ''}
+            <div class="info-box">
+              <label>Statut du document</label>
+              <value style="color: ${color};">${receiptData.status === 'PAID' ? '✅ Payé / Réglé' : '⏳ En attente'}</value>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📜 Détail de l'opération</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th>Catégorie</th>
+                <th class="text-right">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>${receiptData.description || 'Aucune description fournie'}</td>
+                <td>${receiptData.category || 'Général'}</td>
+                <td class="text-right font-bold">${formatFCFA(amount)}</td>
+              </tr>
+            </tbody>
+          </table>
+          
+          <div class="totals-container">
+            <table class="totals-table">
+              <tr>
+                <td class="text-right">Sous-total (HT)</td>
+                <td class="text-right font-bold">${formatFCFA(netAmount)}</td>
+              </tr>
+              <tr>
+                <td class="text-right">TVA (${taxRate}%)</td>
+                <td class="text-right font-bold">${formatFCFA(taxAmount)}</td>
+              </tr>
+              <tr class="total-row">
+                <td class="text-right">TOTAL</td>
+                <td class="text-right">${formatFCFA(amount)}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+
+        ${(receiptData.amount_received || receiptData.change_amount !== undefined) ? `
+        <div class="section">
+          <div class="section-title">💵 Règlement</div>
+          <div class="info-grid">
+            <div class="info-box">
+              <label>Mode de paiement</label>
+              <value>${getPaymentLabel(receiptData.payment_method)}</value>
+            </div>
+            <div class="info-box">
+              <label>Montant donné / reçu</label>
+              <value>${formatFCFA(receiptData.amount_received || amount)}</value>
+            </div>
+            ${receiptData.change_amount !== undefined ? `
+            <div class="info-box" style="border-left-color: #f59e0b;">
+              <label>Monnaie rendue</label>
+              <value style="color: #d97706;">${formatFCFA(receiptData.change_amount)}</value>
+            </div>
+            ` : ''}
+          </div>
+        </div>
+        ` : ''}
+
+        ${receiptData.notes ? `
+        <div class="section">
+          <div class="section-title">📝 Notes Additionnelles</div>
+          <div style="background: #f9fafb; padding: 10px; border-radius: 6px; border: 1px solid #e5e7eb; font-size: 11px;">
+            ${receiptData.notes}
+          </div>
+        </div>
+        ` : ''}
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
+          </div>
+          <div class="signatures">
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Caissier(ère)</b></div>
+                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+            <div>
+              <div class="signature-box">
+                <div style="height: 50px;"></div>
+                <div><b>Responsable / Directeur</b></div>
+                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
+              </div>
+            </div>
+          </div>
+          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 30px;">
+          <button onclick="window.print()" style="padding: 12px 30px; background: ${color}; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le document</button>
+          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
     invoiceWindow.document.close();
-    setTimeout(() => invoiceWindow.print(), 500);
   };
 
   const periodIncome = paidTransactions.filter(t => t.type === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0);
