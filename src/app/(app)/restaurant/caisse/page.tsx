@@ -42,6 +42,7 @@ interface Payment {
   paid_at: string;
   restaurant_orders?: { 
     order_number: string;
+    order_type?: string; // ✅ AJOUT ICI
     restaurant_tables?: { number: string } | null;
     rooms?: { number: string } | null;
   };
@@ -266,17 +267,17 @@ const loadAll = async () => {
   if (currentSession) {
     // ✅ 2 requêtes parallèles pour les paiements
     const [sessionPayRes, recentPayRes] = await Promise.all([
-      supabase.from('restaurant_payments')
-        .select(`*, restaurant_orders(order_number, table_id, room_id, restaurant_tables(number), rooms(number))`)
-        .eq('session_id', currentSession.id)
-        .order('paid_at', { ascending: false }),
-      supabase.from('restaurant_payments')
-        .select('*, restaurant_orders(order_number)')
-        .eq('site_id', siteId)
-        .gte('paid_at', new Date(Date.now() - 7 * 86400000).toISOString())
-        .order('paid_at', { ascending: false })
-        .limit(200)
-    ]);
+  supabase.from('restaurant_payments')
+    .select(`*, restaurant_orders(order_number, order_type, table_id, room_id, restaurant_tables(number), rooms(number))`) // ✅ order_type ajouté
+    .eq('session_id', currentSession.id)
+    .order('paid_at', { ascending: false }),
+  supabase.from('restaurant_payments')
+    .select('*, restaurant_orders(order_number, order_type)') // ✅ order_type ajouté
+    .eq('site_id', siteId)
+    .gte('paid_at', new Date(Date.now() - 7 * 86400000).toISOString())
+    .order('paid_at', { ascending: false })
+    .limit(200)
+]);
     
     setSessionPayments(sessionPayRes.data || []);
     setPayments(recentPayRes.data || []);
@@ -581,40 +582,85 @@ const loadAll = async () => {
     setBusy(false);
   };
 
-  const printTicket = (order: Order, payData: any) => {
-    const w = window.open('', '_blank', 'width=400,height=650');
-    if (!w) return;
-    const label = METHODS.find(m => m.key === payData.method)?.label || payData.method;
-    w.document.write(`<!DOCTYPE html><html><head><title>Ticket ${payData.order_number}</title>
-      <style>body{font-family:'Courier New',monospace;font-size:12px;max-width:300px;margin:0 auto;padding:12px;}
-      h1{font-size:16px;text-align:center;margin:4px 0;} .c{text-align:center;}
-      .line{border-top:1px dashed #000;margin:10px 0;} .row{display:flex;justify-content:space-between;}
-      .total{font-size:16px;font-weight:bold;} </style></head><body>
-      <div class="c"><img src="/logo.png" style="max-width:120px;margin-bottom:8px;">
-      <h1>LA VIDA-LOCA</h1><p>Hotel • Resto • Lounge<br>Rue 15.293, Ouaga 2000<br>+226 01 04 11 11</p></div>
-      <div class="line"></div>
-      <div class="row"><span>Commande</span><b>${payData.order_number}</b></div>
-      <div class="row"><span>Date</span><span>${new Date().toLocaleString('fr-FR')}</span></div>
-      <div class="line"></div>
-      ${(order.restaurant_order_items || []).map((i: any) => `<div class="row"><span>${i.item_name} x${i.quantity}</span><span>${money(i.total_price)} fcfa</span></div>`).join('')}
-      <div class="line"></div>
-      <div class="row total"><span>TOTAL</span><span>${money(payData.total)} fcfa</span></div>
-      <div class="row"><span>${label}</span><span>${money(payData.received)} fcfa</span></div>
-      <div class="row"><span>Rendu monnaie</span><b>${money(payData.change)} fcfa</b></div>
-      <div class="line"></div>
-      <p class="c">Merci de votre visite !<br>Embrace happiness...</p>
-      </body></html>`);
-    w.document.close();
-    setTimeout(() => { w.print(); w.close(); }, 300);
-  };
+const printTicket = (order: Order, payData: any) => {
+  const w = window.open('', '_blank', 'width=400,height=650');
+  if (!w) return;
+  const label = METHODS.find(m => m.key === payData.method)?.label || payData.method;
+  
+  const isCash = payData.method === 'CASH';
+  const receivedAmount = isCash ? (payData.received || payData.total) : payData.total;
+  const changeAmount = isCash ? (payData.change || 0) : 0;
 
-  const exportCSV = () => {
-    const rows = [['Date','Commande','Moyen','Montant','Reçu','Monnaie'],
-      ...payments.map(p => [p.paid_at, p.restaurant_orders?.order_number || '', p.method, p.amount, p.received_amount, p.change_amount])];
-    const blob = new Blob(['\uFEFF' + rows.map(r => r.join(';')).join('\n')], { type:'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `caisse_resto_${new Date().toISOString().slice(0,10)}.csv`; a.click();
-  };
+  // Détection du type de commande
+  const isRoomService = order.order_type === 'ROOM_SERVICE' || payData.method === 'ROOM_CHARGE';
+  const isTakeaway = order.order_type === 'TAKEAWAY';
+  const isDelivery = order.order_type === 'DELIVERY';
+  
+  const roomNumber = order.rooms?.number || order.stay_id || '—';
+
+  // Génération du bandeau de type de commande
+  let orderTypeBanner = '';
+  if (isRoomService) orderTypeBanner = `<div class="highlight">🛏️ COMMANDE CHAMBRE</div>`;
+  else if (isTakeaway) orderTypeBanner = `<div class="highlight">🥡 À EMPORTER</div>`;
+  else if (isDelivery) orderTypeBanner = `<div class="highlight">🛵 LIVRAISON</div>`;
+
+  w.document.write(`<!DOCTYPE html><html><head><title>Ticket ${payData.order_number}</title>
+    <style>
+      body{font-family:'Courier New',monospace;font-size:12px;max-width:300px;margin:0 auto;padding:12px;}
+      h1{font-size:16px;text-align:center;margin:4px 0;} 
+      .c{text-align:center;}
+      .line{border-top:1px dashed #000;margin:10px 0;} 
+      .row{display:flex;justify-content:space-between;}
+      .total{font-size:16px;font-weight:bold;} 
+      .highlight { background: #f3f4f6; padding: 4px; border-radius: 4px; text-align: center; font-weight: bold; margin: 5px 0; }
+    </style></head><body>
+    <div class="c">
+      <img src="/logo.png" style="max-width:120px;margin-bottom:8px;">
+      <h1>LA VIDA-LOCA</h1>
+      <p>Hotel • Resto • Lounge<br>Rue 15.293, Ouaga 2000<br>+226 01 04 11 11</p>
+    </div>
+    <div class="line"></div>
+    
+    <!-- Bandeau du type de commande -->
+    ${orderTypeBanner}
+    
+    <div class="row"><span>Commande</span><b>${payData.order_number}</b></div>
+    <div class="row"><span>Date</span><span>${new Date().toLocaleString('fr-FR')}</span></div>
+    
+    <!-- Affichage du numéro de chambre UNIQUEMENT si Room Service -->
+    ${isRoomService && roomNumber !== '—' ? `<div class="row"><span>Chambre</span><b>${roomNumber}</b></div>` : ''}
+    
+    <div class="line"></div>
+    ${(order.restaurant_order_items || []).map((i: any) => `<div class="row"><span>${i.item_name} x${i.quantity}</span><span>${money(i.total_price)} fcfa</span></div>`).join('')}
+    <div class="line"></div>
+    <div class="row total"><span>TOTAL</span><span>${money(payData.total)} fcfa</span></div>
+    
+    <div class="row">
+      <span>${label}</span>
+      <span>${money(receivedAmount)} fcfa</span>
+    </div>
+    
+    ${isCash && changeAmount > 0 ? `<div class="row"><span>Rendu monnaie</span><b>${money(changeAmount)} fcfa</b></div>` : ''}
+    
+    <div class="line"></div>
+    <p class="c">Merci de votre visite !<br>Embrace happiness...</p>
+    </body></html>`);
+  w.document.close();
+  setTimeout(() => { w.print(); w.close(); }, 300);
+};
+
+const exportCSV = () => {
+  const rows = [
+    ['Date','Commande','Type','Moyen','Montant','Reçu','Monnaie'], // ✅ Ajout "Type"
+    ...payments.map(p => {
+      const type = getOrderTypeLabel(p.restaurant_orders?.order_type).label;
+      return [p.paid_at, p.restaurant_orders?.order_number || '', type, p.method, p.amount, p.received_amount, p.change_amount];
+    })
+  ];
+  const blob = new Blob(['\uFEFF' + rows.map(r => r.join(';')).join('\n')], { type:'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `caisse_resto_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+};
 
   const filtered = orders.filter(o => o.order_number.toLowerCase().includes(search.toLowerCase()));
   const todayRevenue = payments.filter(p => new Date(p.paid_at).toDateString() === new Date().toDateString()).reduce((s,p) => s + Number(p.amount), 0);
@@ -623,6 +669,16 @@ const loadAll = async () => {
     if (o.restaurant_tables?.number) return `Table ${o.restaurant_tables.number}`;
     return 'À emporter';
   };
+
+const getOrderTypeLabel = (type?: string) => {
+  switch (type) {
+    case 'DINE_IN': return { label: 'Sur place', icon: '🍽️', color: 'bg-slate-100 text-slate-700 border-slate-200' };
+    case 'TAKEAWAY': return { label: 'À emporter', icon: '🥡', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+    case 'DELIVERY': return { label: 'Livraison', icon: '🛵', color: 'bg-blue-100 text-blue-800 border-blue-200' };
+    case 'ROOM_SERVICE': return { label: 'Chambre', icon: '🛏️', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+    default: return { label: 'Sur place', icon: '🍽️', color: 'bg-slate-100 text-slate-700 border-slate-200' };
+  }
+};
 
   return (
     <RequirePermission perm="resto-cashier">
@@ -1293,71 +1349,82 @@ const loadAll = async () => {
       )}
 
       {tab === 'historique' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 flex justify-between items-center border-b">
-            <h3 className="font-semibold flex items-center gap-2">
-              <History className="w-4 h-4 text-slate-500" />
-              Derniers encaissements
-            </h3>
-            <button onClick={exportCSV} className="flex items-center gap-2 text-sm bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors">
-              <Download className="w-4 h-4"/> Export CSV
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">Date</th>
-                  <th className="px-4 py-3 text-left">Commande</th>
-                  <th className="px-4 py-3 text-left">Moyen de paiement</th>
-                  <th className="px-4 py-3 text-right">Montant</th>
-                  <th className="px-4 py-3 text-right">Monnaie</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {payments.map(p => {
-                  const isRoomCharge = p.method === 'ROOM_CHARGE';
-                  return (
-                    <tr key={p.id} className={`hover:bg-slate-50 transition-colors ${isRoomCharge ? 'bg-purple-50/40' : ''}`}>
-                      <td className="px-4 py-3 text-slate-600">
-                        {new Date(p.paid_at).toLocaleString('fr-FR')}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
-                        {p.restaurant_orders?.order_number || 'N/A'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {isRoomCharge ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200">
-                            <Hotel className="w-3.5 h-3.5" />
-                            Réception (Folio)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
-                            {METHODS.find(m => m.key === p.method)?.label || p.method}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900">
-                        {money(p.amount)} fcfa
-                      </td>
-                      <td className="px-4 py-3 text-right text-slate-600">
-                        {money(p.change_amount)} fcfa
-                      </td>
-                    </tr>
-                  );
-                })}
-                {payments.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="p-8 text-center text-slate-400">
-                      Aucun encaissement enregistré.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+    <div className="p-4 flex justify-between items-center border-b">
+      <h3 className="font-semibold flex items-center gap-2">
+        <History className="w-4 h-4 text-slate-500" />
+        Derniers encaissements
+      </h3>
+      <button onClick={exportCSV} className="flex items-center gap-2 text-sm bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors">
+        <Download className="w-4 h-4"/> Export CSV
+      </button>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
+          <tr>
+            <th className="px-4 py-3 text-left">Date</th>
+            <th className="px-4 py-3 text-left">Commande</th>
+            {/* ✅ NOUVELLE COLONNE TYPE */}
+            <th className="px-4 py-3 text-left">Type</th>
+            <th className="px-4 py-3 text-left">Moyen de paiement</th>
+            <th className="px-4 py-3 text-right">Montant</th>
+            <th className="px-4 py-3 text-right">Monnaie</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {payments.map(p => {
+            const isRoomCharge = p.method === 'ROOM_CHARGE';
+            const orderType = getOrderTypeLabel(p.restaurant_orders?.order_type); // ✅ Récupération du type
+            
+            return (
+              <tr key={p.id} className={`hover:bg-slate-50 transition-colors ${isRoomCharge ? 'bg-purple-50/40' : ''}`}>
+                <td className="px-4 py-3 text-slate-600">
+                  {new Date(p.paid_at).toLocaleString('fr-FR')}
+                </td>
+                <td className="px-4 py-3 font-medium text-slate-900">
+                  {p.restaurant_orders?.order_number || 'N/A'}
+                </td>
+                {/* ✅ AFFICHAGE DU TYPE */}
+                <td className="px-4 py-3">
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${orderType.color}`}>
+                    <span>{orderType.icon}</span>
+                    {orderType.label}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  {isRoomCharge ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200">
+                      <Hotel className="w-3.5 h-3.5" />
+                      Réception (Folio)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                      {METHODS.find(m => m.key === p.method)?.label || p.method}
+                    </span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-right font-bold text-slate-900">
+                  {money(p.amount)} fcfa
+                </td>
+                <td className="px-4 py-3 text-right text-slate-600">
+                  {money(p.change_amount)} fcfa
+                </td>
+              </tr>
+            );
+          })}
+          {payments.length === 0 && (
+            <tr>
+              <td colSpan={6} className="p-8 text-center text-slate-400">
+                Aucun encaissement enregistré.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+)}
 
       {tab === 'cloture' && (
         <div className="grid md:grid-cols-2 gap-5">

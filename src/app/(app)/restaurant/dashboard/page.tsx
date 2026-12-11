@@ -27,6 +27,14 @@ interface PaymentMethod {
   name: string;
   value: number;
 }
+interface OrderTypeStat {
+  type: string;
+  label: string;
+  icon: string;
+  color: string;
+  count: number;
+  amount: number;
+}
 
 export default function DashboardPage() {
   const supabase = createClient();
@@ -44,7 +52,7 @@ export default function DashboardPage() {
   const [categoryData, setCategoryData] = useState<CategoryData[]>([]);
   const [topItems, setTopItems] = useState<TopItem[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-
+  const [orderTypeStats, setOrderTypeStats] = useState<OrderTypeStat[]>([]);
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -74,12 +82,12 @@ export default function DashboardPage() {
 
     try {
       const { data: paidOrders } = await supabase
-        .from('restaurant_orders')
-        .select('*, restaurant_order_items(item_name, quantity, unit_price, total_price)')
-        .eq('site_id', siteId)
-        .eq('status', 'PAID')
-        .gte('paid_at', start)
-        .lte('paid_at', end);
+  .from('restaurant_orders')
+  .select('*, order_type, restaurant_order_items(item_name, quantity, unit_price, total_price)') // ✅ order_type ajouté
+  .eq('site_id', siteId)
+  .eq('status', 'PAID')
+  .gte('paid_at', start)
+  .lte('paid_at', end);
 
       const { data: activeOrders } = await supabase
         .from('restaurant_orders')
@@ -150,6 +158,34 @@ export default function DashboardPage() {
           .sort((a, b) => b.qty - a.qty)
           .slice(0, 5)
       );
+// ✅ NOUVEAU : Calcul des statistiques par type de commande
+const byOrderType: Record<string, { count: number; amount: number }> = {};
+paidOrders?.forEach((o: any) => {
+  const type = o.order_type || 'DINE_IN'; // Par défaut "Sur place" si non défini
+  if (!byOrderType[type]) byOrderType[type] = { count: 0, amount: 0 };
+  byOrderType[type].count += 1;
+  byOrderType[type].amount += Number(o.total_amount || 0);
+});
+
+const orderTypeLabels: Record<string, { label: string; icon: string; color: string }> = {
+  DINE_IN: { label: 'Sur place', icon: '🍽️', color: 'from-slate-500 to-slate-700' },
+  TAKEAWAY: { label: 'À emporter', icon: '🥡', color: 'from-amber-500 to-orange-500' },
+  DELIVERY: { label: 'Livraison', icon: '🛵', color: 'from-blue-500 to-cyan-500' },
+  ROOM_SERVICE: { label: 'Chambre', icon: '🛏️', color: 'from-purple-500 to-indigo-500' },
+};
+
+const formattedOrderTypeStats = Object.entries(byOrderType)
+  .map(([type, data]) => ({
+    type,
+    label: orderTypeLabels[type]?.label || type,
+    icon: orderTypeLabels[type]?.icon || '📦',
+    color: orderTypeLabels[type]?.color || 'from-slate-500 to-gray-500',
+    count: data.count,
+    amount: data.amount,
+  }))
+  .sort((a, b) => b.amount - a.amount);
+
+setOrderTypeStats(formattedOrderTypeStats);
 
       const { data: payments } = await supabase
         .from('restaurant_payments')
@@ -278,6 +314,62 @@ export default function DashboardPage() {
           <div className="text-xs text-slate-500 mt-1">Par transaction</div>
         </div>
       </div>
+
+{/* ✅ NOUVELLE SECTION : Répartition par type de commande */}
+<div className="bg-white rounded-xl border border-slate-200 p-5">
+  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+    <ShoppingCart className="w-5 h-5 text-indigo-600" />
+    Répartition par type de commande
+  </h3>
+  
+  {orderTypeStats.length === 0 ? (
+    <div className="text-center text-slate-400 py-8 text-sm">Aucune vente sur cette période</div>
+  ) : (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {orderTypeStats.map((stat, i) => {
+        const totalAmount = orderTypeStats.reduce((s, x) => s + x.amount, 0);
+        const pct = totalAmount > 0 ? (stat.amount / totalAmount) * 100 : 0;
+        
+        return (
+          <div key={i} className="bg-slate-50 border border-slate-200 rounded-xl p-4 relative overflow-hidden">
+            {/* Barre de progression en fond */}
+            <div 
+              className={`absolute bottom-0 left-0 h-1 bg-gradient-to-r ${stat.color}`} 
+              style={{ width: `${pct}%` }}
+            ></div>
+            
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">{stat.icon}</span>
+                <span className="font-semibold text-slate-900 text-sm">{stat.label}</span>
+              </div>
+              <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-full">
+                {pct.toFixed(1)}%
+              </span>
+            </div>
+            
+            <div className="space-y-1 mt-3">
+              <div className="flex justify-between items-baseline">
+                <span className="text-xs text-slate-500">Montant</span>
+                <span className="font-bold text-slate-900">{money(stat.amount)} fcfa</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="text-xs text-slate-500">Commandes</span>
+                <span className="font-semibold text-slate-700">{stat.count}</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="text-xs text-slate-500">Panier moyen</span>
+                <span className="text-xs font-medium text-slate-600">
+                  {money(stat.count > 0 ? stat.amount / stat.count : 0)} fcfa
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+</div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-5">
