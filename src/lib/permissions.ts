@@ -52,6 +52,7 @@ export const MODULES: Module[] = [
   { id: 'suppliers', name: 'Fournisseurs', icon: 'Truck', path: '/restaurant/fournisseurs', section: 'ACHATS' },
   { id: 'supplier-orders', name: 'Commandes Fourn.', icon: 'ShoppingCart', path: '/restaurant/commandes-frs', section: 'ACHATS' },
   { id: 'expenses', name: 'Dépenses', icon: 'TrendingDown', path: '/restaurant/depenses', section: 'ACHATS' },
+  { id: 'mini-cash', name: 'Mini Caisse', icon: 'Wallet', path: '/mini-caisse', section: 'ACHATS' },  // ✅ AJOUTÉ
 
   { id: 'banque-comptes', name: 'Comptes & Rapprochement', icon: 'Landmark', path: '/banque', section: 'BANQUE' },
 
@@ -71,11 +72,11 @@ export const ALL_PERMISSION_CODES = MODULES.map(m => m.id);
 export const SEED_GRANTS: Record<UserRole, string[]> = {
   DIRECTOR: ALL_PERMISSION_CODES,
   RECEPTIONIST: ['unified-dashboard','hotel-dashboard','rooms','reservations','customers','room-service','hotel-cashier','hotel-reports','night-audit','maintenance','banque-comptes'],
-  RESTAURANT_MANAGER: ['unified-dashboard','hotel-dashboard','resto-dashboard','floor-plan','orders','kitchen','resto-cashier','menu','stock','cash-history','resto-reports','employees','suppliers','supplier-orders','expenses','banque-comptes'],
+  RESTAURANT_MANAGER: ['unified-dashboard','hotel-dashboard','resto-dashboard','floor-plan','orders','kitchen','resto-cashier','menu','stock','cash-history','resto-reports','employees','suppliers','supplier-orders','expenses','mini-cash','banque-comptes'],  // ✅ AJOUTÉ
   SERVER: ['unified-dashboard','room-service','floor-plan','orders'],
   CHEF: ['unified-dashboard','kitchen','menu'],
   BARTENDER: ['unified-dashboard','kitchen'],
-  CASHIER: ['unified-dashboard','hotel-cashier','floor-plan','orders','resto-cashier','cash-history','expenses','banque-comptes'],
+  CASHIER: ['unified-dashboard','hotel-cashier','floor-plan','orders','resto-cashier','cash-history','expenses','mini-cash','banque-comptes'],  // ✅ AJOUTÉ
   HOUSEKEEPING: ['unified-dashboard','rooms','maintenance'],
 };
 
@@ -132,6 +133,7 @@ const LEGACY_ALIASES: Record<string, string> = {
   'achats.commandes-frs': 'supplier-orders', '/restaurant/commandes-frs': 'supplier-orders',
   '/restaurant/fournisseurs': 'suppliers',
   'depenses': 'expenses', '/restaurant/depenses': 'expenses',
+  'mini-caisse': 'mini-cash', '/mini-caisse': 'mini-cash', 
   '/hotel/maintenance': 'maintenance', '/maintenance': 'maintenance',
   'banque': 'banque-comptes', '/banque': 'banque-comptes',
   'parametres': 'settings', '/parametres': 'settings', '/restaurant/admin': 'settings',

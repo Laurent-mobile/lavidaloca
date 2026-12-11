@@ -7,7 +7,7 @@ import {
   ChevronDown, Home, Bed, Utensils, Wrench, Landmark, Settings,
   LayoutDashboard, Calendar, Users, DollarSign, BarChart3, Moon,
   Grid3X3, ClipboardList, ChefHat, BookOpen, Package, History,
-  Truck, ShoppingCart, TrendingDown, UserCog, X, LogOut, type LucideIcon,
+  Truck, ShoppingCart, TrendingDown, UserCog, X, LogOut, type LucideIcon, Wallet
 } from 'lucide-react';
 import { getSectionsForPermissions, type SectionId } from '@/lib/permissions';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -15,7 +15,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 const ICONS: Record<string, LucideIcon> = {
   LayoutDashboard, Bed, Calendar, Users, Utensils, DollarSign, BarChart3, Moon,
   Grid3X3, ClipboardList, ChefHat, BookOpen, Package, History, Wrench, Truck,
-  ShoppingCart, TrendingDown, Landmark, Settings, UserCog,
+  ShoppingCart, TrendingDown, Landmark, Settings, UserCog, Wallet
 };
 
 const SECTION_ICONS: Record<SectionId, LucideIcon> = {
