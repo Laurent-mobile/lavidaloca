@@ -1,3 +1,4 @@
+//src/app/login/page.tsx
 "use client";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -12,56 +13,75 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
+const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setLoading(true);
+  setError("");
 
-    // 1. Authenticate user
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+  // 1. Authenticate user
+  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
 
-    if (authError) {
-      setError(authError.message);
+  if (authError) {
+    setError(authError.message);
+    setLoading(false);
+    return;
+  }
+
+  if (authData.user) {
+    // 2. Fetch user profile
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role, site_id, sites(id)")
+      .eq("id", authData.user.id)
+      .single();
+
+    if (profileError || !profile) {
+      setError("Profil utilisateur introuvable. Contactez l'administrateur.");
       setLoading(false);
       return;
     }
 
-    if (authData.user) {
-      // 2. Fetch user profile to determine their role
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("role, sites(id)")
-        .eq("id", authData.user.id)
-        .single();
-
-      if (profileError || !profile) {
-        setError("Profil utilisateur introuvable. Contactez l'administrateur.");
-        setLoading(false);
-        return;
+    // 3. ✅ NOUVEAU : Enregistrer la connexion dans les logs
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token && profile.site_id) {
+        await supabase.rpc('log_activity', {
+          p_site_id: profile.site_id,
+          p_action_type: 'LOGIN',
+          p_entity_type: 'AUTH',
+          p_description: `Connexion réussie de ${email}`,
+          p_metadata: {
+            email: email,
+            role: profile.role,
+            user_agent: navigator.userAgent,
+          }
+        });
       }
-
-      const role = profile.role?.toUpperCase();
-
-      // 3. Role-based redirection
-      if (
-        role === "RESTAURANT_CASHIER" ||
-        role === "SERVER" ||
-        role === "CHEF" ||
-        role === "RESTAURANT_MANAGER"
-      ) {
-        // Restaurant staff goes directly to the restaurant module
-        router.push("/restaurant");
-      } else {
-        // Hotel staff (Director, Reception, Maintenance) goes to the main hotel dashboard
-        router.push("/");
-      }
-      
-      router.refresh();
+    } catch (logErr) {
+      // Ne pas bloquer la connexion si le log échoue
+      console.warn('Impossible d\'enregistrer le log de connexion:', logErr);
     }
-  };
+
+    const role = profile.role?.toUpperCase();
+
+    // 4. Role-based redirection
+    if (
+      role === "RESTAURANT_CASHIER" ||
+      role === "SERVER" ||
+      role === "CHEF" ||
+      role === "RESTAURANT_MANAGER"
+    ) {
+      router.push("/restaurant");
+    } else {
+      router.push("/");
+    }
+    
+    router.refresh();
+  }
+};
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-900 via-purple-900 to-indigo-900 p-4">

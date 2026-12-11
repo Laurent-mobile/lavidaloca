@@ -58,6 +58,7 @@ export const MODULES: Module[] = [
 
   { id: 'settings', name: 'Paramètres', icon: 'Settings', path: '/parametres', section: 'ADMIN' },
   { id: 'users', name: 'Utilisateurs', icon: 'UserCog', path: '/utilisateurs', section: 'ADMIN' },
+  { id: 'logs', name: 'Logs & Activité', icon: 'Activity', path: '/parametres?tab=logs', section: 'ADMIN' },
 ];
 
 export interface PermissionDef { code: string; label: string; module: SectionId; path: string; }
@@ -138,6 +139,7 @@ const LEGACY_ALIASES: Record<string, string> = {
   'banque': 'banque-comptes', '/banque': 'banque-comptes',
   'parametres': 'settings', '/parametres': 'settings', '/restaurant/admin': 'settings',
   'roles.manage': 'users', '/roles': 'users', '/utilisateurs': 'users',
+  'logs': 'logs', '/logs': 'logs', '/parametres/logs': 'logs',
 };
 
 const BY_PATH = new Map(MODULES.map(m => [m.path, m.id]));

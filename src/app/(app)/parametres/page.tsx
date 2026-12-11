@@ -10,6 +10,7 @@ import RolesManager from '@/components/RolesManager';
 import {
   Settings, Plus, Bed, Tag, Edit, Trash2, Save, XCircle,
   ArrowLeft, Loader2, Percent, ShieldCheck,
+  Activity, Search, Download, LogIn, LogOut, AlertTriangle, RefreshCw
 } from 'lucide-react';
 import RequirePermission from '@/components/RequirePermission';
 
@@ -21,7 +22,7 @@ export default function ParametresPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'category' | 'room' | 'tax' | 'roles'>('category');
+  const [activeTab, setActiveTab] = useState<'category' | 'room' | 'tax' | 'roles' | 'logs'>('category');
 
   const [categories, setCategories] = useState<any[]>([]);
   const [rooms, setRooms] = useState<any[]>([]);
@@ -36,9 +37,24 @@ export default function ParametresPage() {
   const [roomForm, setRoomForm] = useState({ id: '', number: '', floor: 1, category_id: '' });
   const [isEditingRoom, setIsEditingRoom] = useState(false);
 
+  // ✅ États pour les logs
+  const [logs, setLogs] = useState<any[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logSearch, setLogSearch] = useState('');
+  const [logActionFilter, setLogActionFilter] = useState('ALL');
+  const [logDateRange, setLogDateRange] = useState({
+    start: new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0],
+    end: new Date().toISOString().split('T')[0],
+  });
+
   useEffect(() => {
     if (siteId) { loadData(); resetForms(); }
   }, [siteId]);
+
+  // ✅ Charger les logs quand on ouvre l'onglet
+  useEffect(() => {
+    if (activeTab === 'logs' && siteId) loadLogs();
+  }, [activeTab, siteId, logActionFilter, logDateRange]);
 
   const loadData = async () => {
     if (!siteId) return;
@@ -55,6 +71,50 @@ export default function ParametresPage() {
     if (tax) {
       setTaxSettings(tax);
       setTaxForm({ tax_name: tax.tax_name, tax_rate: tax.tax_rate, tax_number: tax.tax_number || '' });
+    }
+  };
+
+  // ✅ Chargement des logs
+  const loadLogs = async () => {
+    if (!siteId) return;
+    setLogsLoading(true);
+    try {
+      const startISO = `${logDateRange.start}T00:00:00`;
+      const endISO = `${logDateRange.end}T23:59:59`;
+
+      let query = supabase
+        .from('activity_logs')
+        .select('*')
+        .eq('site_id', siteId)
+        .gte('created_at', startISO)
+        .lte('created_at', endISO)
+        .order('created_at', { ascending: false })
+        .limit(500);
+
+      if (logActionFilter !== 'ALL') {
+        query = query.eq('action_type', logActionFilter);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      let filtered = data || [];
+      if (logSearch) {
+        const q = logSearch.toLowerCase();
+        filtered = filtered.filter((l: any) =>
+          l.user_name?.toLowerCase().includes(q) ||
+          l.description?.toLowerCase().includes(q) ||
+          l.ip_address?.toLowerCase().includes(q) ||
+          l.entity_type?.toLowerCase().includes(q)
+        );
+      }
+
+      setLogs(filtered);
+    } catch (err: any) {
+      console.error('Erreur chargement logs:', err);
+      setError('Impossible de charger les logs : ' + err.message);
+    } finally {
+      setLogsLoading(false);
     }
   };
 
@@ -187,304 +247,476 @@ export default function ParametresPage() {
           <div className="flex items-center gap-2">
             <button onClick={() => router.back()} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Retour">
               <ArrowLeft className="w-4 h-4 text-slate-600" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Settings className="w-5 h-5 text-indigo-600" /> Paramètres de l'hôtel
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">Gérez les catégories de chambres, les chambres, les taxes et les rôles.</p>
+            </button>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <Settings className="w-5 h-5 text-indigo-600" /> Paramètres de l'hôtel
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">Gérez les catégories de chambres, les chambres, les taxes et les rôles.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      {error && (
-        <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-200 text-sm flex items-start gap-2">
-          <XCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-          <button onClick={() => setError('')} className="ml-auto hover:text-red-900 font-bold">✕</button>
-        </div>
-      )}
-
-      <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">
-        <button
-          onClick={() => { setActiveTab('category'); resetForms(); }}
-          className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'category' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
-        >
-          <Tag className="w-4 h-4" /> Catégories ({categories.length})
-        </button>
-        <button
-          onClick={() => { setActiveTab('room'); resetForms(); }}
-          className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'room' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
-        >
-          <Bed className="w-4 h-4" /> Chambres ({rooms.length})
-        </button>
-        <button
-          onClick={() => { setActiveTab('tax'); resetForms(); }}
-          className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'tax' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
-        >
-          <Percent className="w-4 h-4" /> TVA & Taxes
-        </button>
-        {!permsLoading && canManageRoles && (
-          <button
-            onClick={() => { setActiveTab('roles'); resetForms(); }}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'roles' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
-          >
-            <ShieldCheck className="w-4 h-4" /> Rôles & Profils
-          </button>
+        {error && (
+          <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-200 text-sm flex items-start gap-2">
+            <XCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <span>{error}</span>
+            <button onClick={() => setError('')} className="ml-auto hover:text-red-900 font-bold">✕</button>
+          </div>
         )}
-      </div>
 
-      {activeTab === 'category' && (
-        <div className="space-y-6">
-          <form onSubmit={handleSaveCategory} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-            <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
-              {isEditingCat ? <Edit className="w-5 h-5 text-indigo-600" /> : <Plus className="w-5 h-5 text-indigo-600" />}
-              {isEditingCat ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
-              {isEditingCat && (
-                <button type="button" onClick={resetForms} className="ml-auto text-sm text-slate-500 hover:text-slate-900 font-normal">
-                  ✕ Annuler la modification
-                </button>
-              )}
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Code *</label>
-                <input type="text" value={catForm.code} onChange={(e) => setCatForm({ ...catForm, code: e.target.value.toUpperCase() })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  placeholder="STD, SUP, DEL..." maxLength={5} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom *</label>
-                <input type="text" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" required />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Prix de base (FCFA)</label>
-                <input type="number" min="0" value={catForm.base_price} onChange={(e) => setCatForm({ ...catForm, base_price: Number(e.target.value) })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Max adultes</label>
-                <input type="number" min="1" max="10" value={catForm.max_adults} onChange={(e) => setCatForm({ ...catForm, max_adults: Number(e.target.value) })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Max enfants</label>
-                <input type="number" min="0" max="10" value={catForm.max_children} onChange={(e) => setCatForm({ ...catForm, max_children: Number(e.target.value) })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-              <input type="text" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                placeholder="Climatisée, WiFi, TV..." />
-            </div>
-            <button type="submit" disabled={loading}
-              className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
-              <Save className="w-4 h-4" />
-              {loading ? 'Enregistrement...' : isEditingCat ? 'Enregistrer les modifications' : 'Créer la catégorie'}
-            </button>
-          </form>
-
-          <div className="space-y-3">
-            <h4 className="font-semibold text-slate-800 text-sm uppercase tracking-wider">Catégories existantes</h4>
-            {categories.length === 0 ? (
-              <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-                <Tag className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <p className="text-slate-500 text-sm">Aucune catégorie créée pour le moment.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                {categories.map(cat => (
-                  <div key={cat.id} className="flex items-center justify-between bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-bold text-sm bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">{cat.code}</span>
-                        <span className="text-sm font-medium text-slate-900">{cat.name}</span>
-                        {!cat.is_active && <span className="text-xs bg-red-100 text-red-900 px-2 py-0.5 rounded-full">Inactive</span>}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {Number(cat.base_price).toLocaleString('fr-FR')} F • 👥 {cat.max_adults} ad. + {cat.max_children} enf.
-                        {cat.description && ` • ${cat.description}`}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 ml-2">
-                      <button onClick={() => toggleCategoryActive(cat.id, cat.is_active)}
-                        className={`text-xs px-2 py-1 rounded font-medium transition-colors ${cat.is_active ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200' : 'bg-red-100 text-red-900 hover:bg-red-200'}`}
-                        title={cat.is_active ? 'Désactiver' : 'Activer'}>
-                        {cat.is_active ? '✓ Actif' : '✗ Inactif'}
-                      </button>
-                      <button onClick={() => handleEditCategory(cat)} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors" title="Modifier">
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button onClick={() => handleDeleteCategory(cat)} className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors" title="Supprimer">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'tax' && (
-        <div className="space-y-6">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setLoading(true);
-              const { error } = taxSettings
-                ? await supabase.from('tax_settings').update(taxForm).eq('id', taxSettings.id)
-                : await supabase.from('tax_settings').insert({ site_id: siteId, ...taxForm });
-              if (!error) { loadData(); setError(''); } else setError(error.message);
-              setLoading(false);
-            }}
-            className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 max-w-xl"
+        <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">
+          <button
+            onClick={() => { setActiveTab('category'); resetForms(); }}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'category' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
           >
-            <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
-              <Percent className="w-5 h-5 text-indigo-600" /> Paramètres de TVA
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom de la taxe</label>
-                <input type="text" value={taxForm.tax_name} onChange={(e) => setTaxForm({ ...taxForm, tax_name: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Numéro de taxe</label>
-                <input type="text" value={taxForm.tax_number} onChange={(e) => setTaxForm({ ...taxForm, tax_number: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="TVA-001" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Taux de TVA (%)</label>
-              <input type="number" min="0" max="100" step="0.01" value={taxForm.tax_rate}
-                onChange={(e) => setTaxForm({ ...taxForm, tax_rate: Number(e.target.value) })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
-              <p className="text-xs text-slate-500 mt-1">💡 Actuellement utilisé : {taxForm.tax_rate}% sur toutes les factures</p>
-            </div>
-            <button type="submit" disabled={loading}
-              className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
-              <Save className="w-4 h-4" />
-              {loading ? 'Enregistrement...' : 'Enregistrer les paramètres'}
+            <Tag className="w-4 h-4" /> Catégories ({categories.length})
+          </button>
+          <button
+            onClick={() => { setActiveTab('room'); resetForms(); }}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'room' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
+          >
+            <Bed className="w-4 h-4" /> Chambres ({rooms.length})
+          </button>
+          <button
+            onClick={() => { setActiveTab('tax'); resetForms(); }}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'tax' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
+          >
+            <Percent className="w-4 h-4" /> TVA & Taxes
+          </button>
+          {!permsLoading && canManageRoles && (
+            <button
+              onClick={() => { setActiveTab('roles'); resetForms(); }}
+              className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'roles' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              <ShieldCheck className="w-4 h-4" /> Rôles & Profils
             </button>
-          </form>
+          )}
+          {!permsLoading && canManageRoles && (
+            <button
+              onClick={() => { setActiveTab('logs'); resetForms(); }}
+              className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'logs' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              <Activity className="w-4 h-4" /> Logs & Activité
+            </button>
+          )}
         </div>
-      )}
 
-      {activeTab === 'room' && (
-        <div className="space-y-6">
-          <form onSubmit={handleSaveRoom} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-            <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
-              {isEditingRoom ? <Edit className="w-5 h-5 text-indigo-600" /> : <Plus className="w-5 h-5 text-indigo-600" />}
-              {isEditingRoom ? 'Modifier la chambre' : 'Nouvelle chambre'}
-              {isEditingRoom && (
-                <button type="button" onClick={resetForms} className="ml-auto text-sm text-slate-500 hover:text-slate-900 font-normal">
-                  ✕ Annuler la modification
-                </button>
-              )}
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Numéro *</label>
-                <input type="text" value={roomForm.number} onChange={(e) => setRoomForm({ ...roomForm, number: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" required />
+        {activeTab === 'category' && (
+          <div className="space-y-6">
+            <form onSubmit={handleSaveCategory} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
+                {isEditingCat ? <Edit className="w-5 h-5 text-indigo-600" /> : <Plus className="w-5 h-5 text-indigo-600" />}
+                {isEditingCat ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
+                {isEditingCat && (
+                  <button type="button" onClick={resetForms} className="ml-auto text-sm text-slate-500 hover:text-slate-900 font-normal">
+                    ✕ Annuler la modification
+                  </button>
+                )}
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Code *</label>
+                  <input type="text" value={catForm.code} onChange={(e) => setCatForm({ ...catForm, code: e.target.value.toUpperCase() })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    placeholder="STD, SUP, DEL..." maxLength={5} required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Nom *</label>
+                  <input type="text" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" required />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Prix de base (FCFA)</label>
+                  <input type="number" min="0" value={catForm.base_price} onChange={(e) => setCatForm({ ...catForm, base_price: Number(e.target.value) })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Max adultes</label>
+                  <input type="number" min="1" max="10" value={catForm.max_adults} onChange={(e) => setCatForm({ ...catForm, max_adults: Number(e.target.value) })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Max enfants</label>
+                  <input type="number" min="0" max="10" value={catForm.max_children} onChange={(e) => setCatForm({ ...catForm, max_children: Number(e.target.value) })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Étage</label>
-                <input type="number" min="0" max="20" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: Number(e.target.value) })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                <input type="text" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                  placeholder="Climatisée, WiFi, TV..." />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Catégorie *</label>
-                <select value={roomForm.category_id} onChange={(e) => setRoomForm({ ...roomForm, category_id: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white" required>
-                  <option value="">-- Sélectionner une catégorie --</option>
-                  {categories.filter(c => c.is_active).map(c => (
-                    <option key={c.id} value={c.id}>{c.code} - {c.name}</option>
+              <button type="submit" disabled={loading}
+                className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
+                <Save className="w-4 h-4" />
+                {loading ? 'Enregistrement...' : isEditingCat ? 'Enregistrer les modifications' : 'Créer la catégorie'}
+              </button>
+            </form>
+
+            <div className="space-y-3">
+              <h4 className="font-semibold text-slate-800 text-sm uppercase tracking-wider">Catégories existantes</h4>
+              {categories.length === 0 ? (
+                <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                  <Tag className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <p className="text-slate-500 text-sm">Aucune catégorie créée pour le moment.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {categories.map(cat => (
+                    <div key={cat.id} className="flex items-center justify-between bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-bold text-sm bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">{cat.code}</span>
+                          <span className="text-sm font-medium text-slate-900">{cat.name}</span>
+                          {!cat.is_active && <span className="text-xs bg-red-100 text-red-900 px-2 py-0.5 rounded-full">Inactive</span>}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {Number(cat.base_price).toLocaleString('fr-FR')} F • 👥 {cat.max_adults} ad. + {cat.max_children} enf.
+                          {cat.description && ` • ${cat.description}`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 ml-2">
+                        <button onClick={() => toggleCategoryActive(cat.id, cat.is_active)}
+                          className={`text-xs px-2 py-1 rounded font-medium transition-colors ${cat.is_active ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200' : 'bg-red-100 text-red-900 hover:bg-red-200'}`}
+                          title={cat.is_active ? 'Désactiver' : 'Activer'}>
+                          {cat.is_active ? '✓ Actif' : '✗ Inactif'}
+                        </button>
+                        <button onClick={() => handleEditCategory(cat)} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors" title="Modifier">
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => handleDeleteCategory(cat)} className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors" title="Supprimer">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   ))}
-                </select>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'tax' && (
+          <div className="space-y-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                const { error } = taxSettings
+                  ? await supabase.from('tax_settings').update(taxForm).eq('id', taxSettings.id)
+                  : await supabase.from('tax_settings').insert({ site_id: siteId, ...taxForm });
+                if (!error) { loadData(); setError(''); } else setError(error.message);
+                setLoading(false);
+              }}
+              className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 max-w-xl"
+            >
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
+                <Percent className="w-5 h-5 text-indigo-600" /> Paramètres de TVA
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Nom de la taxe</label>
+                  <input type="text" value={taxForm.tax_name} onChange={(e) => setTaxForm({ ...taxForm, tax_name: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Numéro de taxe</label>
+                  <input type="text" value={taxForm.tax_number} onChange={(e) => setTaxForm({ ...taxForm, tax_number: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="TVA-001" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Taux de TVA (%)</label>
+                <input type="number" min="0" max="100" step="0.01" value={taxForm.tax_rate}
+                  onChange={(e) => setTaxForm({ ...taxForm, tax_rate: Number(e.target.value) })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <p className="text-xs text-slate-500 mt-1">💡 Actuellement utilisé : {taxForm.tax_rate}% sur toutes les factures</p>
+              </div>
+              <button type="submit" disabled={loading}
+                className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
+                <Save className="w-4 h-4" />
+                {loading ? 'Enregistrement...' : 'Enregistrer les paramètres'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {activeTab === 'room' && (
+          <div className="space-y-6">
+            <form onSubmit={handleSaveRoom} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2 text-lg">
+                {isEditingRoom ? <Edit className="w-5 h-5 text-indigo-600" /> : <Plus className="w-5 h-5 text-indigo-600" />}
+                {isEditingRoom ? 'Modifier la chambre' : 'Nouvelle chambre'}
+                {isEditingRoom && (
+                  <button type="button" onClick={resetForms} className="ml-auto text-sm text-slate-500 hover:text-slate-900 font-normal">
+                    ✕ Annuler la modification
+                  </button>
+                )}
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Numéro *</label>
+                  <input type="text" value={roomForm.number} onChange={(e) => setRoomForm({ ...roomForm, number: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Étage</label>
+                  <input type="number" min="0" max="20" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: Number(e.target.value) })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Catégorie *</label>
+                  <select value={roomForm.category_id} onChange={(e) => setRoomForm({ ...roomForm, category_id: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white" required>
+                    <option value="">-- Sélectionner une catégorie --</option>
+                    {categories.filter(c => c.is_active).map(c => (
+                      <option key={c.id} value={c.id}>{c.code} - {c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" disabled={loading}
+                className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
+                <Save className="w-4 h-4" />
+                {loading ? 'Enregistrement...' : isEditingRoom ? 'Enregistrer les modifications' : 'Créer la chambre'}
+              </button>
+            </form>
+
+            <div className="space-y-3">
+              <h4 className="font-semibold text-slate-800 text-sm uppercase tracking-wider">Chambres existantes ({rooms.length})</h4>
+              {rooms.length === 0 ? (
+                <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                  <Bed className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <p className="text-slate-500 text-sm">Aucune chambre créée pour le moment.</p>
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-3 text-left font-semibold text-slate-600">N°</th>
+                          <th className="px-4 py-3 text-left font-semibold text-slate-600">Étage</th>
+                          <th className="px-4 py-3 text-left font-semibold text-slate-600">Catégorie</th>
+                          <th className="px-4 py-3 text-left font-semibold text-slate-600">Statut</th>
+                          <th className="px-4 py-3 text-right font-semibold text-slate-600">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {rooms.map(room => (
+                          <tr key={room.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="px-4 py-3 font-bold text-slate-900">{room.number}</td>
+                            <td className="px-4 py-3 text-slate-600">Étage {room.floor}</td>
+                            <td className="px-4 py-3">
+                              <span className="text-xs bg-indigo-100 text-indigo-900 px-2 py-1 rounded-full font-medium">
+                                {room.room_categories?.code} - {room.room_categories?.name}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+                                room.status === 'VACANT' ? 'bg-emerald-100 text-emerald-900' :
+                                room.status === 'OCCUPIED' ? 'bg-blue-100 text-blue-900' :
+                                room.status === 'RESERVED' ? 'bg-amber-100 text-amber-900' :
+                                room.status === 'OUT_OF_ORDER' ? 'bg-red-100 text-red-900' :
+                                'bg-orange-100 text-orange-900'
+                              }`}>
+                                {room.status === 'VACANT' ? 'Libre' :
+                                 room.status === 'OCCUPIED' ? 'Occupée' :
+                                 room.status === 'RESERVED' ? 'Réservée' :
+                                 room.status === 'OUT_OF_ORDER' ? 'Hors service' : 'À nettoyer'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <button onClick={() => handleEditRoom(room)} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors" title="Modifier">
+                                  <Edit className="w-4 h-4" />
+                                </button>
+                                <button onClick={() => handleDeleteRoom(room)} className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors" title="Supprimer">
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'roles' && canManageRoles && <RolesManager />}
+
+        {/* ✅ Onglet Logs */}
+        {activeTab === 'logs' && canManageRoles && (
+          <div className="space-y-4">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-indigo-600" />
+                  Journal d'activité ({logs.length} événement(s))
+                </h3>
+                <button
+                  onClick={loadLogs}
+                  disabled={logsLoading}
+                  className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${logsLoading ? 'animate-spin' : ''}`} />
+                  Actualiser
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Date début</label>
+                  <input
+                    type="date"
+                    value={logDateRange.start}
+                    onChange={(e) => setLogDateRange({ ...logDateRange, start: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Date fin</label>
+                  <input
+                    type="date"
+                    value={logDateRange.end}
+                    onChange={(e) => setLogDateRange({ ...logDateRange, end: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Type d'action</label>
+                  <select
+                    value={logActionFilter}
+                    onChange={(e) => setLogActionFilter(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="ALL">Toutes les actions</option>
+                    <option value="LOGIN">🔓 Connexions</option>
+                    <option value="LOGOUT">🔒 Déconnexions</option>
+                    <option value="CREATE">➕ Créations</option>
+                    <option value="UPDATE">✏️ Modifications</option>
+                    <option value="DELETE">🗑️ Suppressions</option>
+                    <option value="PAYMENT">💵 Paiements</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Recherche</label>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={logSearch}
+                      onChange={(e) => setLogSearch(e.target.value)}
+                      placeholder="Nom, IP, description..."
+                      className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
-            <button type="submit" disabled={loading}
-              className="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
-              <Save className="w-4 h-4" />
-              {loading ? 'Enregistrement...' : isEditingRoom ? 'Enregistrer les modifications' : 'Créer la chambre'}
-            </button>
-          </form>
 
-          <div className="space-y-3">
-            <h4 className="font-semibold text-slate-800 text-sm uppercase tracking-wider">Chambres existantes ({rooms.length})</h4>
-            {rooms.length === 0 ? (
-              <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-                <Bed className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <p className="text-slate-500 text-sm">Aucune chambre créée pour le moment.</p>
-              </div>
-            ) : (
-              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              {logsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+                </div>
+              ) : logs.length === 0 ? (
+                <div className="text-center py-12">
+                  <Activity className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                  <p className="text-slate-500">Aucun événement enregistré sur cette période.</p>
+                </div>
+              ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-slate-50 border-b border-slate-200">
                       <tr>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">N°</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Étage</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Catégorie</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Statut</th>
-                        <th className="px-4 py-3 text-right font-semibold text-slate-600">Actions</th>
+                        <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">Date & Heure</th>
+                        <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">Utilisateur</th>
+                        <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">Action</th>
+                        <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">Description</th>
+                        <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">IP</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {rooms.map(room => (
-                        <tr key={room.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="px-4 py-3 font-bold text-slate-900">{room.number}</td>
-                          <td className="px-4 py-3 text-slate-600">Étage {room.floor}</td>
-                          <td className="px-4 py-3">
-                            <span className="text-xs bg-indigo-100 text-indigo-900 px-2 py-1 rounded-full font-medium">
-                              {room.room_categories?.code} - {room.room_categories?.name}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`text-xs px-2 py-1 rounded-full font-medium ${
-                              room.status === 'VACANT' ? 'bg-emerald-100 text-emerald-900' :
-                              room.status === 'OCCUPIED' ? 'bg-blue-100 text-blue-900' :
-                              room.status === 'RESERVED' ? 'bg-amber-100 text-amber-900' :
-                              room.status === 'OUT_OF_ORDER' ? 'bg-red-100 text-red-900' :
-                              'bg-orange-100 text-orange-900'
-                            }`}>
-                              {room.status === 'VACANT' ? 'Libre' :
-                               room.status === 'OCCUPIED' ? 'Occupée' :
-                               room.status === 'RESERVED' ? 'Réservée' :
-                               room.status === 'OUT_OF_ORDER' ? 'Hors service' : 'À nettoyer'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <button onClick={() => handleEditRoom(room)} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors" title="Modifier">
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button onClick={() => handleDeleteRoom(room)} className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors" title="Supprimer">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      {logs.map((log) => {
+                        const actionConfig: Record<string, { label: string; color: string; icon: any }> = {
+                          LOGIN: { label: 'Connexion', color: 'bg-emerald-100 text-emerald-800', icon: LogIn },
+                          LOGOUT: { label: 'Déconnexion', color: 'bg-slate-100 text-slate-700', icon: LogOut },
+                          CREATE: { label: 'Création', color: 'bg-blue-100 text-blue-800', icon: Plus },
+                          UPDATE: { label: 'Modification', color: 'bg-amber-100 text-amber-800', icon: Edit },
+                          DELETE: { label: 'Suppression', color: 'bg-red-100 text-red-800', icon: Trash2 },
+                          PAYMENT: { label: 'Paiement', color: 'bg-purple-100 text-purple-800', icon: Percent },
+                          VIEW: { label: 'Consultation', color: 'bg-slate-100 text-slate-700', icon: Search },
+                        };
+                        const config = actionConfig[log.action_type] || { label: log.action_type, color: 'bg-slate-100 text-slate-700', icon: Activity };
+                        const Icon = config.icon;
+
+                        return (
+                          <tr key={log.id} className="hover:bg-slate-50">
+                            <td className="px-4 py-3">
+                              <div className="text-sm font-medium text-slate-900">
+                                {new Date(log.created_at).toLocaleDateString('fr-FR')}
+                              </div>
+                              <div className="text-xs text-slate-500">
+                                {new Date(log.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-medium text-slate-900">{log.user_name || 'Système'}</div>
+                              {log.user_id && (
+                                <div className="text-xs text-slate-400 font-mono">{log.user_id.slice(0, 8)}…</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.color}`}>
+                                <Icon className="w-3 h-3" />
+                                {config.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-700 max-w-md">
+                              <div className="text-sm">{log.description}</div>
+                              {log.entity_type && (
+                                <div className="text-xs text-slate-400 mt-0.5">Module : {log.entity_type}</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {log.ip_address ? (
+                                <span className="font-mono text-xs bg-slate-100 px-2 py-1 rounded">{log.ip_address}</span>
+                              ) : (
+                                <span className="text-slate-400 text-xs italic">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              )}
+            </div>
 
-      {activeTab === 'roles' && canManageRoles && <RolesManager />}
-    </div>
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+              <div className="text-sm text-blue-900">
+                <p className="font-semibold mb-1">ℹ️ À propos des logs</p>
+                <p className="text-xs leading-relaxed">
+                  Ce journal enregistre automatiquement les connexions, modifications et actions sensibles.
+                  Les adresses IP sont extraites côté serveur (headers HTTP) via la fonction RPC <code>log_activity</code>.
+                  Seuls les administrateurs/managers peuvent consulter ces données.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </RequirePermission>
   );
 }
