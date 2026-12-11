@@ -96,6 +96,7 @@ const getDestination = (item: { name?: string; category?: string; destination?: 
   return 'KITCHEN';
 };
 
+
 // ============================================================
 // ✅ RÈGLE MÉTIER : Whisky + 4 sucreries automatiques
 // ============================================================
@@ -107,7 +108,6 @@ const WHISKY_KEYWORDS = [
 
 const isWhiskyName = (name: string) => {
   const n = (name || '').toLowerCase();
-  // Exclure les faux positifs (bières, sodas, consommations)
   const exclusions = [
     'coca', 'fanta', 'sprite', 'beaufort', 'castel', 'despe',
     'heineken', 'guinness', 'sobra', 'xxl', 'malta', 'tonic',
@@ -118,12 +118,11 @@ const isWhiskyName = (name: string) => {
   return WHISKY_KEYWORDS.some(k => n.includes(k));
 };
 
-const applyWhiskyRule = (items: any[]): any[] => {
-  // 1. Détecter les whiskies
+// ✅ La fonction reçoit maintenant l'ID du menu "Sucreries offertes"
+const applyWhiskyRule = (items: any[], sucreMenuId: string | null): any[] => {
   const whiskyItems = items.filter(i => isWhiskyName(i.item_name || i.name));
   const totalWhiskyQty = whiskyItems.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
 
-  // 2. Supprimer les anciennes sucreries (on les recalcule)
   const withoutSucre = items.filter(i =>
     !(i.item_name || i.name || '').toLowerCase().includes('sucre')
   );
@@ -132,7 +131,6 @@ const applyWhiskyRule = (items: any[]): any[] => {
 
   const neededSucre = totalWhiskyQty * 4;
 
-  // 3. Ajouter les sucreries offertes
   return [...withoutSucre, {
     item_name: '🎁 Sucreries offertes',
     name: '🎁 Sucreries offertes',
@@ -142,8 +140,9 @@ const applyWhiskyRule = (items: any[]): any[] => {
     total_price: 0,
     destination: 'BAR',
     is_free: true,
-    id: 'sucre-offert',
-    menuItemId: null, // ⚠️ IMPORTANT : null, pas d'UUID invalide
+    // ✅ L'ID réel du menu → déclenche la fiche technique → déstocke le stock
+    id: sucreMenuId || 'sucre-offert',
+    menuItemId: sucreMenuId || null,
   }];
 };
 
@@ -186,6 +185,7 @@ export default function CommandesPage() {
   const [occupiedRooms, setOccupiedRooms] = useState<any[]>([]);
   const [hotelInfo, setHotelInfo] = useState<any>(null);
   const [mainTab, setMainTab] = useState<'active' | 'history'>('active');
+  const [sucreMenuId, setSucreMenuId] = useState<string | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -420,6 +420,9 @@ const loadMenu = async () => {
     });
 
     setMenuItems(menuItemsWithStock);
+    // ✅ Récupérer l'ID de "Sucreries offertes" pour le déstockage automatique
+const sucreItem = menuData.find((m: any) => m.name.toLowerCase().includes('sucre'));
+setSucreMenuId(sucreItem?.id || null);
   } catch (error) {
     console.error('Erreur chargement menu:', error);
   }
@@ -616,7 +619,10 @@ const addToCart = (item: MenuItem) => {
   const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const categories = ['ALL', ...Array.from(new Set(menuItems.map(i => i.category)))];
   // ✅ NOUVEAU : Panier avec règle whisky appliquée (feedback visuel immédiat)
-const cartWithRule = useMemo(() => applyWhiskyRule(cart), [cart]);
+const cartWithRule = useMemo(
+  () => applyWhiskyRule(cart, sucreMenuId),
+  [cart, sucreMenuId]
+);
 const totalAmountWithRule = useMemo(
   () => cartWithRule.reduce((sum, item) => sum + (Number(item.price ?? item.unit_price ?? 0) * Number(item.quantity || 0)), 0),
   [cartWithRule]
@@ -775,7 +781,7 @@ const itemsToInsert = applyWhiskyRule(cart.map(item => ({
   destination: getDestination(item),
   menuItemId: item.menuItemId,
   id: item.id,
-})));
+})), sucreMenuId);  // ✅ Passer sucreMenuId
 
 const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
   itemsToInsert.map(item => ({
@@ -949,7 +955,7 @@ const cartWithRule = applyWhiskyRule(cart.map(item => ({
   destination: getDestination(item),
   id: item.id,
   menuItemId: item.menuItemId,
-})));
+})), sucreMenuId);  // ✅
 
 await supabase.from('restaurant_order_items').insert(cartWithRule.map(item => ({
   order_id: order.id, 
