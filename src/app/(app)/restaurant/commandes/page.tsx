@@ -698,7 +698,7 @@ const cartWithRule = applyWhiskyRule(cart.map(item => ({
   destination: getDestination(item),
   id: item.id,
   menuItemId: item.menuItemId,
-})));
+})), sucreMenuId);  // ✅ Ajout du 2e argument
 
 const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
   cartWithRule.map(item => ({
@@ -880,17 +880,16 @@ await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq
         const newItems = cart.filter(item => !originalItems.find(orig => orig.id === item.orderItemId || ((orig as any).menu_item_id === item.menuItemId && item.menuItemId)));
         
         if (newItems.length > 0) {
-  // ✅ Appliquer la règle Whisky + 4 sucreries
-  const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
-    item_name: item.name,
-    name: item.name,
-    quantity: item.quantity,
-    unit_price: item.price,
-    total_price: item.quantity * item.price,
-    destination: getDestination(item),
-    menuItemId: item.menuItemId,
-    id: item.id,
-  })));
+ const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
+  item_name: item.name,
+  name: item.name,
+  quantity: item.quantity,
+  unit_price: item.price,
+  total_price: item.quantity * item.price,
+  destination: getDestination(item),
+  menuItemId: item.menuItemId,
+  id: item.id,
+})), sucreMenuId);  // ✅ Ajout du 2e argument
 
   await supabase.from('restaurant_order_items').insert(
     itemsToInsert.map(item => ({
