@@ -95,6 +95,15 @@ export default function CaissePage() {
   const [success, setSuccess] = useState('');
   
   const { alert: reconciliationAlert, loadAlert } = useReconciliationAlert(siteId);
+  // Ajoutez cet état avec les autres useState
+const [closedSessionData, setClosedSessionData] = useState<{
+  session: CashSession;
+  payments: Payment[];
+  expenses: any[];
+  expectedCash: number;
+  countedAmount: number;
+  difference: number;
+} | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -347,194 +356,228 @@ const loadAll = async () => {
     return float + inCash - expenses;
   }, [session, sessionPayments, cashExpenses]);
 
-  const closeSession = async () => {
-    if (!session) return;
-    if (!confirm('Clôturer cette session de caisse ?')) return;
-    setBusy(true); setError('');
-    const countedNum = Number(counted) || 0;
-    const { error: e } = await supabase.from('cash_sessions').update({
-      status: 'CLOSED', closed_at: new Date().toISOString(),
-      counted_amount: countedNum, expected_amount: expectedCash,
-      difference: countedNum - expectedCash
-    }).eq('id', session.id);
-    if (e) setError(e.message);
-    else { setSession(null); setSelected(null); setCounted(''); setSuccess('Caisse clôturée.'); await loadAll(); }
-    setBusy(false);
-  };
+const closeSession = async () => {
+  if (!session) return;
+  if (!confirm('Clôturer cette session de caisse ?')) return;
+  setBusy(true); setError('');
+  
+  const countedNum = Number(counted) || 0;
+  
+  // ✅ Sauvegarder les données AVANT de clôturer (pour le rapport)
+  setClosedSessionData({
+    session: { ...session },
+    payments: [...sessionPayments],
+    expenses: [...cashExpenses],
+    expectedCash: expectedCash,
+    countedAmount: countedNum,
+    difference: countedNum - expectedCash,
+  });
 
-     const handlePrintClosingReport = () => {
-    if (!session) return;
-    
-    const countedNum = Number(counted) || 0;
-    const totalIncome = sessionPayments.reduce((s, p) => s + Number(p.amount), 0);
-    const totalExpense = cashExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-    const netBalance = totalIncome - totalExpense;
-    const difference = countedNum - expectedCash;
+  const { error: e } = await supabase.from('cash_sessions').update({
+    status: 'CLOSED', closed_at: new Date().toISOString(),
+    counted_amount: countedNum, expected_amount: expectedCash,
+    difference: countedNum - expectedCash
+  }).eq('id', session.id);
+  
+  if (e) {
+    setError(e.message);
+    setClosedSessionData(null);
+  } else {
+    setSession(null);
+    setSelected(null);
+    setCounted('');
+    setSuccess('✅ Caisse clôturée. Vous pouvez maintenant imprimer le rapport.');
+    await loadAll();
+  }
+  setBusy(false);
+};
 
-    const incomeByMethod: Record<string, number> = {};
-    sessionPayments.forEach(p => {
-      incomeByMethod[p.method] = (incomeByMethod[p.method] || 0) + Number(p.amount);
-    });
+const handlePrintClosingReport = () => {
+  // ✅ Utiliser les données sauvegardées si la session est déjà clôturée
+  const sourceData = closedSessionData || (session ? {
+    session,
+    payments: sessionPayments,
+    expenses: cashExpenses,
+    expectedCash: expectedCash,
+    countedAmount: Number(counted) || 0,
+    difference: (Number(counted) || 0) - expectedCash,
+  } : null);
 
-    const expenseByCategory: Record<string, number> = {};
-    cashExpenses.forEach(e => {
-      expenseByCategory[e.category] = (expenseByCategory[e.category] || 0) + Number(e.amount);
-    });
+  if (!sourceData) {
+    setError('Aucune donnée de session disponible pour générer le rapport.');
+    return;
+  }
 
-    const reportId = `RESTO-${session.id.slice(0, 8).toUpperCase()}`;
-    const generatedAt = new Date().toISOString();
-    const qrData = `VIDALOCA_RESTO|${reportId}|${generatedAt}|${totalIncome}|${totalExpense}`;
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+  const { session: s, payments: pays, expenses: exps, expectedCash: expected, countedAmount: countedNum, difference } = sourceData;
 
-    const printWindow = window.open('', '_blank', 'width=900,height=1200');
-    if (!printWindow) return;
+  const totalIncome = pays.reduce((sum, p) => sum + Number(p.amount), 0);
+  const totalExpense = exps.reduce((sum, e) => sum + Number(e.amount), 0);
+  const netBalance = totalIncome - totalExpense;
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Rapport de fermeture de caisse Resto - ${reportId}</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #d97706; padding-bottom: 15px; margin-bottom: 20px; }
-          .header-left h1 { color: #d97706; margin: 0; font-size: 24px; }
-          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-          .qr-box { text-align: center; }
-          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-          .section { margin-bottom: 20px; }
-          .section-title { font-size: 14px; font-weight: bold; color: #d97706; border-bottom: 2px solid #d97706; padding-bottom: 5px; margin-bottom: 10px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
-          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #d97706; }
-          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-          th { background: #d97706; color: white; padding: 8px; text-align: left; font-size: 11px; }
-          td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
-          tr:nth-child(even) { background: #f9fafb; }
-          .total-row { background: #fffbeb !important; font-weight: bold; }
-          .total-row td { border-top: 2px solid #d97706; padding: 10px 8px; }
-          .highlight-box { background: #fffbeb; border: 2px solid #d97706; padding: 12px; border-radius: 8px; margin: 15px 0; }
-          .highlight-box.danger { background: #fef2f2; border-color: #dc2626; }
-          .highlight-box.warning { background: #ecfdf5; border-color: #059669; }
-          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-          .highlight-box .value { font-size: 18px; font-weight: bold; color: #d97706; }
-          .highlight-box.danger .value { color: #dc2626; }
-          .highlight-box.warning .value { color: #059669; }
-          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          .text-right { text-align: right; }
-          .text-center { text-align: center; }
-          @media print { body { padding: 0; } .no-print { display: none; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="header-left">
-            <h1>🍽️ LA VIDA-LOCA</h1>
-            <div class="subtitle">Hôtel • Resto • Lounge</div>
-            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-            <div class="subtitle">📞 +226 01 04 11 11</div>
-            <div class="title">📊 RAPPORT DE FERMETURE DE CAISSE (RESTAURANT)</div>
-            <div class="subtitle">N° Session: ${reportId}</div>
-          </div>
-          <div class="qr-box">
-            <img src="${qrUrl}" alt="QR Code d'authenticité" />
-            <small>Document unique<br/>ID: ${reportId}</small>
+  const incomeByMethod: Record<string, number> = {};
+  pays.forEach(p => {
+    incomeByMethod[p.method] = (incomeByMethod[p.method] || 0) + Number(p.amount);
+  });
+
+  const expenseByCategory: Record<string, number> = {};
+  exps.forEach(e => {
+    expenseByCategory[e.category] = (expenseByCategory[e.category] || 0) + Number(e.amount);
+  });
+
+  const reportId = `RESTO-${s.id.slice(0, 8).toUpperCase()}`;
+  const generatedAt = new Date().toISOString();
+  const qrData = `VIDALOCA_RESTO|${reportId}|${generatedAt}|${totalIncome}|${totalExpense}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+
+  const printWindow = window.open('', '_blank', 'width=900,height=1200');
+  if (!printWindow) return;
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Rapport de fermeture de caisse Resto - ${reportId}</title>
+      <style>
+        @page { size: A4; margin: 15mm; }
+        body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #d97706; padding-bottom: 15px; margin-bottom: 20px; }
+        .header-left h1 { color: #d97706; margin: 0; font-size: 24px; }
+        .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
+        .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
+        .qr-box { text-align: center; }
+        .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
+        .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
+        .section { margin-bottom: 20px; }
+        .section-title { font-size: 14px; font-weight: bold; color: #d97706; border-bottom: 2px solid #d97706; padding-bottom: 5px; margin-bottom: 10px; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #d97706; }
+        .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
+        .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+        th { background: #d97706; color: white; padding: 8px; text-align: left; font-size: 11px; }
+        td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+        tr:nth-child(even) { background: #f9fafb; }
+        .total-row { background: #fffbeb !important; font-weight: bold; }
+        .total-row td { border-top: 2px solid #d97706; padding: 10px 8px; }
+        .highlight-box { background: #fffbeb; border: 2px solid #d97706; padding: 12px; border-radius: 8px; margin: 15px 0; }
+        .highlight-box.danger { background: #fef2f2; border-color: #dc2626; }
+        .highlight-box.warning { background: #ecfdf5; border-color: #059669; }
+        .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+        .highlight-box .value { font-size: 18px; font-weight: bold; color: #d97706; }
+        .highlight-box.danger .value { color: #dc2626; }
+        .highlight-box.warning .value { color: #059669; }
+        .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
+        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
+        .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+        .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        @media print { body { padding: 0; } .no-print { display: none; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div class="header-left">
+          <h1>🍽️ LA VIDA-LOCA</h1>
+          <div class="subtitle">Hôtel • Resto • Lounge</div>
+          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+          <div class="subtitle">📞 +226 01 04 11 11</div>
+          <div class="title">📊 RAPPORT DE FERMETURE DE CAISSE (RESTAURANT)</div>
+          <div class="subtitle">N° Session: ${reportId}</div>
+        </div>
+        <div class="qr-box">
+          <img src="${qrUrl}" alt="QR Code d'authenticité" />
+          <small>Document unique<br/>ID: ${reportId}</small>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">📋 Informations de session</div>
+        <div class="info-grid">
+          <div class="info-box"><label>Date d'ouverture</label><value>${new Date(s.opened_at).toLocaleString('fr-FR')}</value></div>
+          <div class="info-box"><label>Date de fermeture</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
+          <div class="info-box"><label>Fond de caisse initial</label><value>${money(s.opening_float)} FCFA</value></div>
+          <div class="info-box"><label>Nombre de transactions</label><value>${pays.length} vente(s)</value></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">💰 Récapitulatif financier</div>
+        <div class="info-grid">
+          <div class="highlight-box"><div class="label">Total encaissé</div><div class="value">${money(totalIncome)} FCFA</div></div>
+          <div class="highlight-box danger"><div class="label">Total dépensé</div><div class="value">${money(totalExpense)} FCFA</div></div>
+          <div class="highlight-box"><div class="label">Solde net de la session</div><div class="value">${money(netBalance)} FCFA</div></div>
+          <div class="highlight-box warning"><div class="label">Fond de caisse + Solde net</div><div class="value">${money(s.opening_float + netBalance)} FCFA</div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">💳 Détail des encaissements par mode de paiement</div>
+        <table>
+          <thead><tr><th>Mode de paiement</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
+          <tbody>
+            ${Object.entries(incomeByMethod).map(([method, amount]) => {
+              const count = pays.filter(p => p.method === method).length;
+              const label = METHODS.find(m => m.key === method)?.label || method;
+              return `<tr><td>${label}</td><td>${count} transaction(s)</td><td class="text-right">${money(amount)} FCFA</td></tr>`;
+            }).join('')}
+            <tr class="total-row"><td colspan="2">TOTAL ENCAISSÉ</td><td class="text-right">${money(totalIncome)} FCFA</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">📉 Détail des dépenses par catégorie</div>
+        <table>
+          <thead><tr><th>Catégorie</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
+          <tbody>
+            ${Object.entries(expenseByCategory).map(([cat, amount]) => {
+              const count = exps.filter(e => e.category === cat).length;
+              return `<tr><td>${cat}</td><td>${count} dépense(s)</td><td class="text-right">${money(amount)} FCFA</td></tr>`;
+            }).join('')}
+            <tr class="total-row"><td colspan="2">TOTAL DÉPENSÉ</td><td class="text-right">${money(totalExpense)} FCFA</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="section-title">🔒 Clôture de caisse</div>
+        <div class="info-grid">
+          <div class="highlight-box"><div class="label">💰 Montant théorique attendu</div><div class="value">${money(expected)} FCFA</div></div>
+          <div class="highlight-box"><div class="label">📦 Montant physiquement compté</div><div class="value">${money(countedNum)} FCFA</div></div>
+        </div>
+        <div class="highlight-box ${difference === 0 ? '' : difference > 0 ? 'warning' : 'danger'}" style="background: ${difference === 0 ? '#fffbeb' : difference > 0 ? '#ecfdf5' : '#fef2f2'}; border-color: ${difference === 0 ? '#d97706' : difference > 0 ? '#059669' : '#dc2626'};">
+          <div class="label">⚖️ Écart de caisse</div>
+          <div class="value" style="color: ${difference === 0 ? '#d97706' : difference > 0 ? '#059669' : '#dc2626'};">
+            ${difference === 0 ? '✅ AUCUN ÉCART' : (difference > 0 ? '+' : '') + money(difference) + ' FCFA'}
+            ${difference > 0 ? '(Excédent)' : difference < 0 ? '(Manquant)' : ''}
           </div>
         </div>
+      </div>
 
-        <div class="section">
-          <div class="section-title">📋 Informations de session</div>
-          <div class="info-grid">
-            <div class="info-box"><label>Date d'ouverture</label><value>${new Date(session.opened_at).toLocaleString('fr-FR')}</value></div>
-            <div class="info-box"><label>Date de fermeture</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
-            <div class="info-box"><label>Fond de caisse initial</label><value>${money(session.opening_float)} FCFA</value></div>
-            <div class="info-box"><label>Nombre de transactions</label><value>${sessionPayments.length} vente(s)</value></div>
-          </div>
+      <div class="footer">
+        <div class="authenticity">
+          🔐 <strong>Document certifié unique</strong> — Ce rapport est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
         </div>
+        <div class="signatures">
+          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère) Resto</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable / Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+        </div>
+        <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
+          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
+        </div>
+      </div>
 
-        <div class="section">
-          <div class="section-title">💰 Récapitulatif financier</div>
-          <div class="info-grid">
-            <div class="highlight-box"><div class="label">Total encaissé</div><div class="value">${money(totalIncome)} FCFA</div></div>
-            <div class="highlight-box danger"><div class="label">Total dépensé</div><div class="value">${money(totalExpense)} FCFA</div></div>
-            <div class="highlight-box"><div class="label">Solde net de la session</div><div class="value">${money(netBalance)} FCFA</div></div>
-            <div class="highlight-box warning"><div class="label">Fond de caisse + Solde net</div><div class="value">${money(session.opening_float + netBalance)} FCFA</div></div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">💳 Détail des encaissements par mode de paiement</div>
-          <table>
-            <thead><tr><th>Mode de paiement</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
-            <tbody>
-              ${Object.entries(incomeByMethod).map(([method, amount]) => {
-                const count = sessionPayments.filter(p => p.method === method).length;
-                const label = METHODS.find(m => m.key === method)?.label || method;
-                return `<tr><td>${label}</td><td>${count} transaction(s)</td><td class="text-right">${money(amount)} FCFA</td></tr>`;
-              }).join('')}
-              <tr class="total-row"><td colspan="2">TOTAL ENCAISSÉ</td><td class="text-right">${money(totalIncome)} FCFA</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="section">
-          <div class="section-title">📉 Détail des dépenses par catégorie</div>
-          <table>
-            <thead><tr><th>Catégorie</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
-            <tbody>
-              ${Object.entries(expenseByCategory).map(([cat, amount]) => {
-                const count = cashExpenses.filter(e => e.category === cat).length;
-                return `<tr><td>${cat}</td><td>${count} dépense(s)</td><td class="text-right">${money(amount)} FCFA</td></tr>`;
-              }).join('')}
-              <tr class="total-row"><td colspan="2">TOTAL DÉPENSÉ</td><td class="text-right">${money(totalExpense)} FCFA</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="section">
-          <div class="section-title">🔒 Clôture de caisse</div>
-          <div class="info-grid">
-            <div class="highlight-box"><div class="label">💰 Montant théorique attendu</div><div class="value">${money(expectedCash)} FCFA</div></div>
-            <div class="highlight-box"><div class="label">📦 Montant physiquement compté</div><div class="value">${money(countedNum)} FCFA</div></div>
-          </div>
-          <div class="highlight-box ${difference === 0 ? '' : difference > 0 ? 'warning' : 'danger'}" style="background: ${difference === 0 ? '#fffbeb' : difference > 0 ? '#ecfdf5' : '#fef2f2'}; border-color: ${difference === 0 ? '#d97706' : difference > 0 ? '#059669' : '#dc2626'};">
-            <div class="label">⚖️ Écart de caisse</div>
-            <div class="value" style="color: ${difference === 0 ? '#d97706' : difference > 0 ? '#059669' : '#dc2626'};">
-              ${difference === 0 ? '✅ AUCUN ÉCART' : (difference > 0 ? '+' : '') + money(difference) + ' FCFA'}
-              ${difference > 0 ? '(Excédent)' : difference < 0 ? '(Manquant)' : ''}
-            </div>
-          </div>
-        </div>
-
-        <div class="footer">
-          <div class="authenticity">
-            🔐 <strong>Document certifié unique</strong> — Ce rapport est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
-          </div>
-          <div class="signatures">
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère) Resto</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable / Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          </div>
-          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
-            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-          </div>
-        </div>
-
-        <div class="no-print" style="text-align: center; margin-top: 30px;">
-          <button onclick="window.print()" style="padding: 12px 30px; background: #d97706; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le rapport</button>
-          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-        </div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-      </body>
-      </html>
-    `);
-    printWindow.document.close();
-  };
+      <div class="no-print" style="text-align: center; margin-top: 30px;">
+        <button onclick="window.print()" style="padding: 12px 30px; background: #d97706; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le rapport</button>
+        <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
+      </div>
+      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+    </body>
+    </html>
+  `);
+  printWindow.document.close();
+};
 
   const total = Number(selected?.total_amount || 0);
   const change = Math.max((Number(received) || 0) - total, 0);
@@ -1427,52 +1470,108 @@ const getOrderTypeLabel = (type?: string) => {
 )}
 
       {tab === 'cloture' && (
-        <div className="grid md:grid-cols-2 gap-5">
-          {!session ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-              <h3 className="font-bold flex items-center gap-2"><Play className="w-5 h-5 text-amber-600"/> Ouvrir la caisse</h3>
-              <label className="block text-sm text-slate-600">Fond de caisse (monnaie de départ)</label>
-              <input type="number" value={openingFloat} onChange={e=>setOpeningFloat(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-              <button onClick={openSession} disabled={busy} className="w-full bg-amber-600 text-white font-semibold py-3 rounded-lg disabled:bg-slate-300">Ouvrir la session</button>
-            </div>
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-              <h3 className="font-bold flex items-center gap-2"><Lock className="w-5 h-5"/> Clôture de session</h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Fond de caisse</span><b>{money(session.opening_float)} fcfa</b></div>
-                <div className="flex justify-between"><span>Ventes espèces</span><b>{money(sessionPayments.filter(p=>p.method==='CASH').reduce((s,p)=>s+Number(p.amount),0))} fcfa</b></div>
-                <div className="flex justify-between"><span>Autres moyens</span><b>{money(sessionPayments.filter(p=>p.method!=='CASH').reduce((s,p)=>s+Number(p.amount),0))} fcfa</b></div>
-                <div className="flex justify-between border-t pt-2"><span>Montant attendu en tiroir</span><b className="text-amber-700">{money(expectedCash)} fcfa</b></div>
-              </div>
-              <label className="block text-sm text-slate-600">Montant compté dans le tiroir</label>
-              <input type="number" value={counted} onChange={e=>setCounted(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-              
-              {/* ✅ NOUVEAU BOUTON D'IMPRESSION DU RAPPORT */}
-              <button onClick={handlePrintClosingReport} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                <Printer className="w-5 h-5" /> 📄 Imprimer le rapport de fermeture (A4 + QR)
-              </button>
+  <div className="grid md:grid-cols-2 gap-5">
+    {!session && !closedSessionData && (
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <h3 className="font-bold flex items-center gap-2"><Play className="w-5 h-5 text-amber-600"/> Ouvrir la caisse</h3>
+        <label className="block text-sm text-slate-600">Fond de caisse (monnaie de départ)</label>
+        <input type="number" value={openingFloat} onChange={e=>setOpeningFloat(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+        <button onClick={openSession} disabled={busy} className="w-full bg-amber-600 text-white font-semibold py-3 rounded-lg disabled:bg-slate-300">Ouvrir la session</button>
+      </div>
+    )}
 
-              {counted !== '' && (
-                <div className={`p-3 rounded-lg text-sm flex justify-between ${Number(counted)-expectedCash===0?'bg-emerald-50 text-emerald-800':'bg-red-50 text-red-800'}`}>
-                  <span>Écart de caisse</span><b>{Number(counted)-expectedCash > 0 ? '+' : ''}{money(Number(counted)-expectedCash)} fcfa</b>
-                </div>
-              )}
-              <button onClick={closeSession} disabled={busy} className="w-full bg-slate-800 text-white font-semibold py-3 rounded-lg disabled:bg-slate-300">Clôturer la session</button>
-            </div>
-          )}
-
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-6">
-            <h3 className="font-semibold mb-3 flex items-center gap-2"><TrendingUp className="w-5 h-5"/> Procédure de clôture</h3>
-            <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-600">
-              <li>Encaissez toutes les commandes en attente.</li>
-              <li>Comptez physiquement les billets et pièces du tiroir.</li>
-              <li>Saisissez ce montant ci-contre.</li>
-              <li>Imprimez le rapport de fermeture (A4) avec le QR code d'authenticité.</li>
-              <li>Un écart nul valide la session. Signalez tout écart au manager.</li>
-            </ol>
+    {/* ✅ NOUVEAU : Écran après clôture - Rapport disponible */}
+    {!session && closedSessionData && (
+      <div className="bg-white border-2 border-emerald-300 rounded-xl p-6 space-y-4">
+        <div className="flex items-center gap-3 pb-3 border-b border-emerald-200">
+          <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+          <div>
+            <h3 className="font-bold text-lg text-emerald-900">Session clôturée avec succès</h3>
+            <p className="text-sm text-emerald-700">
+              La caisse a été fermée. Vous pouvez maintenant imprimer le rapport.
+            </p>
           </div>
         </div>
-      )}
+
+        <div className="bg-emerald-50 rounded-lg p-4 space-y-2 text-sm">
+          <div className="flex justify-between"><span className="text-slate-600">Fond de caisse</span><b>{money(closedSessionData.session.opening_float)} fcfa</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Total encaissé</span><b>{money(closedSessionData.payments.reduce((s, p) => s + Number(p.amount), 0))} fcfa</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Total dépensé</span><b className="text-red-700">-{money(closedSessionData.expenses.reduce((s, e) => s + Number(e.amount), 0))} fcfa</b></div>
+          <div className="flex justify-between border-t border-emerald-200 pt-2"><span className="font-semibold">Montant attendu</span><b className="text-amber-700">{money(closedSessionData.expectedCash)} fcfa</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Montant compté</span><b>{money(closedSessionData.countedAmount)} fcfa</b></div>
+          <div className={`flex justify-between pt-2 border-t border-emerald-200 font-bold ${closedSessionData.difference === 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+            <span>Écart de caisse</span>
+            <span>{closedSessionData.difference > 0 ? '+' : ''}{money(closedSessionData.difference)} fcfa</span>
+          </div>
+        </div>
+
+        <button 
+          onClick={handlePrintClosingReport} 
+          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
+        >
+          <Printer className="w-5 h-5" /> 📄 Imprimer le rapport de fermeture (A4 + QR)
+        </button>
+
+        <button 
+          onClick={() => {
+            setClosedSessionData(null);
+            setTab('vente');
+          }}
+          className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg"
+        >
+          Fermer et retourner aux ventes
+        </button>
+      </div>
+    )}
+
+    {/* Session ouverte - Écran de clôture */}
+    {session && (
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <h3 className="font-bold flex items-center gap-2"><Lock className="w-5 h-5"/> Clôture de session</h3>
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between"><span>Fond de caisse</span><b>{money(session.opening_float)} fcfa</b></div>
+          <div className="flex justify-between"><span>Ventes espèces</span><b>{money(sessionPayments.filter(p=>p.method==='CASH').reduce((s,p)=>s+Number(p.amount),0))} fcfa</b></div>
+          <div className="flex justify-between"><span>Autres moyens</span><b>{money(sessionPayments.filter(p=>p.method!=='CASH').reduce((s,p)=>s+Number(p.amount),0))} fcfa</b></div>
+          <div className="flex justify-between border-t pt-2"><span>Montant attendu en tiroir</span><b className="text-amber-700">{money(expectedCash)} fcfa</b></div>
+        </div>
+        <label className="block text-sm text-slate-600">Montant compté dans le tiroir</label>
+        <input type="number" value={counted} onChange={e=>setCounted(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+        
+        {counted !== '' && (
+          <div className={`p-3 rounded-lg text-sm flex justify-between ${Number(counted)-expectedCash===0?'bg-emerald-50 text-emerald-800':'bg-red-50 text-red-800'}`}>
+            <span>Écart de caisse</span><b>{Number(counted)-expectedCash > 0 ? '+' : ''}{money(Number(counted)-expectedCash)} fcfa</b>
+          </div>
+        )}
+
+        {/* ✅ Bouton pour clôturer */}
+        <button 
+          onClick={closeSession} 
+          disabled={busy || !counted} 
+          className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg disabled:bg-slate-300 flex items-center justify-center gap-2"
+        >
+          <Lock className="w-5 h-5" /> 
+          {busy ? 'Clôture en cours...' : 'Clôturer la session'}
+        </button>
+        <p className="text-xs text-slate-500 text-center">
+          💡 Après clôture, vous pourrez imprimer le rapport.
+        </p>
+      </div>
+    )}
+
+    {/* Procédure */}
+    <div className="bg-slate-50 border border-slate-200 rounded-xl p-6">
+      <h3 className="font-semibold mb-3 flex items-center gap-2"><TrendingUp className="w-5 h-5"/> Procédure de clôture</h3>
+      <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-600">
+        <li>Encaissez toutes les commandes en attente.</li>
+        <li>Comptez physiquement les billets et pièces du tiroir.</li>
+        <li>Saisissez ce montant ci-contre.</li>
+        <li>Cliquez sur <b>"Clôturer la session"</b>.</li>
+        <li>Une fois la session fermée, cliquez sur <b>"Imprimer le rapport"</b>.</li>
+        <li>Un écart nul valide la session. Signalez tout écart au manager.</li>
+      </ol>
+    </div>
+  </div>
+)}
 
       <NewCashExpenseModal isOpen={showNewExpenseModal} onClose={() => setShowNewExpenseModal(false)} siteId={siteId} onSuccess={() => { loadAll(); }} />
     </div>
