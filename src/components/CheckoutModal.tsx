@@ -54,10 +54,26 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
         .eq('stay_id', stay.id)
         .eq('is_voided', false)
         .order('charge_date', { ascending: false });
+      
       if (chargesError) throw chargesError;
-      setRoomCharges(charges || []);
-      const totalChargesAmount = (charges || []).reduce((sum, c) => sum + Number(c.amount), 0);
+      
+      // ✅ CORRECTION : Filtrer les doublons (lignes "Paiement commande...")
+      const uniqueCharges = (charges || []).filter((c, index, self) => {
+        if (c.description && c.description.toLowerCase().includes('paiement commande')) {
+          return false;
+        }
+        const isDuplicate = self.findIndex(x => 
+          x.description === c.description && 
+          x.amount === c.amount && 
+          x.charge_date === c.charge_date
+        ) !== index;
+        return !isDuplicate;
+      });
+
+      setRoomCharges(uniqueCharges);
+      const totalChargesAmount = uniqueCharges.reduce((sum, c) => sum + Number(c.amount), 0);
       setTotalCharges(totalChargesAmount);
+      
       const total = (calculatedNights * (Number(stay.nightly_rate) || 0)) + totalChargesAmount;
       setGrandTotal(total);
       setAmountReceived(total);
@@ -69,106 +85,122 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
     }
   };
 
+  // ✅ FACTURE A4 SANS TVA AVEC DÉTAIL DES CHARGES UNIQUES
   const handlePrintFolio = () => {
     const printWindow = window.open('', '_blank', 'width=800,height=900');
     if (!printWindow) return;
     const checkIn = new Date(stay.check_in_at).toLocaleDateString('fr-FR');
     const checkOut = new Date().toLocaleDateString('fr-FR');
+    
+    const reportId = `FOLIO-${stay.id.slice(0, 8).toUpperCase()}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${reportId}`;
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
         <title>Folio - Chambre ${roomNum}</title>
         <style>
-          body { font-family: Arial, sans-serif; margin: 40px; color: #333; font-size: 14px; }
-          .header { text-align: center; border-bottom: 3px solid #4f46e5; padding-bottom: 20px; margin-bottom: 30px; }
-          .header h1 { color: #4f46e5; margin: 0; font-size: 24px; }
-          .subtitle { color: #666; margin-top: 5px; font-size: 14px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; background: #f9fafb; padding: 20px; border-radius: 8px; }
-          .info-item label { font-size: 12px; color: #6b7280; display: block; margin-bottom: 4px; font-weight: bold; text-transform: uppercase; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th { background: #4f46e5; color: white; padding: 12px; text-align: left; font-size: 13px; }
-          td { padding: 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
-          .grand-total { background: #4f46e5; color: white; font-size: 16px; }
-          .grand-total td { border: none; padding: 15px 12px; }
-          .footer { margin-top: 50px; text-align: center; color: #6b7280; font-size: 12px; border-top: 2px solid #e5e7eb; padding-top: 20px; }
+          @page { size: A4; margin: 15mm; }
+          body { font-family: Arial, sans-serif; margin: 0; padding: 20px; color: #333; font-size: 12px; }
+          .header { display: flex; justify-content: space-between; align-items: start; border-bottom: 3px solid #4f46e5; padding-bottom: 20px; margin-bottom: 30px; }
+          .header-left h1 { color: #4f46e5; margin: 0; font-size: 24px; }
+          .header-left .subtitle { color: #666; margin-top: 5px; font-size: 12px; }
+          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 15px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; background: #f9fafb; padding: 15px; border-radius: 8px; border-left: 3px solid #4f46e5; }
+          .info-item label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; font-weight: bold; text-transform: uppercase; }
+          .info-item value { font-size: 13px; color: #1f2937; font-weight: bold; }
+          
+          table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+          th { background: #4f46e5; color: white; padding: 8px; text-align: left; font-size: 11px; }
+          td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+          tr:nth-child(even) { background: #f9fafb; }
+          
+          .total-row { background: #ecfdf5 !important; font-weight: bold; font-size: 14px; color: #065f46; }
+          .total-row td { border-top: 2px solid #059669; padding: 12px 8px; }
+          
+          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; text-align: center; color: #6b7280; font-size: 10px; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px; }
+          
+          @media print { body { padding: 0; } .no-print { display: none; } }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge — Ouagadougou</div>
-          <div class="subtitle" style="font-weight: bold; margin-top: 10px; font-size: 16px;">FOLIO DE SÉJOUR (PROVISOIRE)</div>
+          <div class="header-left">
+            <h1>🌴 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">📄 FOLIO DE SÉJOUR</div>
+            <div class="subtitle">N°: ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR" />
+            <div style="font-size: 9px; color: #9ca3af; margin-top: 4px;">ID: ${reportId}</div>
+          </div>
         </div>
+
         <div class="info-grid">
-          <div class="info-item"><label>Client</label>${stay.customers?.first_name || ''} ${stay.customers?.last_name || 'Client'}</div>
-          <div class="info-item"><label>Chambre</label>N° ${roomNum}</div>
-          <div class="info-item"><label>Date d'arrivée</label>${checkIn}</div>
-          <div class="info-item"><label>Date de départ</label>${checkOut}</div>
+          <div class="info-item"><label>Client</label><value>${stay.customers?.first_name || ''} ${stay.customers?.last_name || 'Client'}</value></div>
+          <div class="info-item"><label>Chambre</label><value>N° ${roomNum}</value></div>
+          <div class="info-item"><label>Date d'arrivée</label><value>${checkIn}</value></div>
+          <div class="info-item"><label>Date de départ</label><value>${checkOut}</value></div>
         </div>
+
         <table>
-          <thead><tr><th>Date</th><th>Description</th><th style="text-align:right">Qté</th><th style="text-align:right">P.U.</th><th style="text-align:right">Total (fcfa)</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th style="text-align:center">Qté</th>
+              <th style="text-align:right">P.U.</th>
+              <th style="text-align:right">Total (F)</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr><td>${checkIn}</td><td><strong>Hébergement</strong> - Chambre ${roomNum}</td><td style="text-align:right">${nights}</td><td style="text-align:right">${nightlyRate.toLocaleString('fr-FR')}</td><td style="text-align:right">${totalNights.toLocaleString('fr-FR')}</td></tr>
+            <tr>
+              <td>${checkIn}</td>
+              <td><strong>Hébergement</strong> - Chambre ${roomNum}</td>
+              <td style="text-align:center">${nights}</td>
+              <td style="text-align:right">${nightlyRate.toLocaleString('fr-FR')}</td>
+              <td style="text-align:right; font-weight:bold;">${totalNights.toLocaleString('fr-FR')}</td>
+            </tr>
             ${roomCharges.length > 0 ? roomCharges.map(c => `
-              <tr><td>${new Date(c.charge_date).toLocaleDateString('fr-FR')}</td><td>${c.description || 'Consommation'}</td><td style="text-align:right">1</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td></tr>
-            `).join('') : '<tr><td colspan="5" style="text-align:center; color:#666; padding:20px;">Aucune consommation supplémentaire</td></tr>'}
+              <tr>
+                <td>${new Date(c.charge_date).toLocaleDateString('fr-FR')}</td>
+                <td>${c.description || 'Consommation'}</td>
+                <td style="text-align:center">1</td>
+                <td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td>
+                <td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="5" style="text-align:center; color:#666; padding:15px;">Aucune charge supplémentaire</td></tr>'}
           </tbody>
-          <tfoot><tr class="grand-total"><td colspan="4" style="text-align:right;">TOTAL GÉNÉRAL À PAYER</td><td style="text-align:right">${grandTotal.toLocaleString('fr-FR')} fcfa</td></tr></tfoot>
+          <tfoot>
+            <tr class="total-row">
+              <td colspan="4" style="text-align:right;">TOTAL À PAYER</td>
+              <td style="text-align:right">${grandTotal.toLocaleString('fr-FR')} F</td>
+            </tr>
+          </tfoot>
         </table>
-        <div class="footer"><p>Document généré le ${new Date().toLocaleString('fr-FR')}</p><p>Merci de votre séjour ! À bientôt chez LA VIDA-LOCA 🌴</p></div>
+
+        <div class="footer">
+          <p>Document généré le ${new Date().toLocaleString('fr-FR')}</p>
+          <p>Merci de votre séjour ! À bientôt chez LA VIDA-LOCA 🌴</p>
+          <div class="signatures">
+            <div><div class="signature-box">Réceptionniste</div></div>
+            <div><div class="signature-box">Client</div></div>
+          </div>
+        </div>
         <script>window.onload = function() { setTimeout(function() { window.print(); window.close(); }, 300); };</script>
       </body>
       </html>
     `);
     printWindow.document.close();
-  };
-
-  const handleAutoReconcile = async () => {
-    if (!confirm('Régulariser automatiquement toutes les commandes dont le séjour est CHECKED_OUT avec folio à 0 ?')) return;
-    setLoading(true);
-    try {
-      const { data: anomalies } = await supabase
-        .from('restaurant_orders')
-        .select('id, order_number, total_amount, site_id, stay_id')
-        .eq('status', 'ROOM_CHARGE')
-        .eq('site_id', siteId);
-      
-      let fixed = 0;
-      for (const order of (anomalies || [])) {
-        const { data: stayData } = await supabase
-          .from('stays')
-          .select('status, folio_balance')
-          .eq('id', order.stay_id)
-          .maybeSingle();
-        
-        if (!stayData || stayData.status !== 'CHECKED_OUT' || Number(stayData.folio_balance) > 0) continue;
-        
-        const { error: payErr } = await supabase.from('restaurant_payments').insert({
-          site_id: order.site_id,
-          order_id: order.id,
-          session_id: null,
-          method: 'ROOM_CHARGE',
-          amount: Number(order.total_amount),
-          received_amount: Number(order.total_amount),
-          change_amount: 0,
-          paid_at: new Date().toISOString(),
-          status: 'COMPLETED',
-          notes: 'Régularisation automatique (Réconciliations)'
-        });
-        if (payErr) { console.error(payErr); continue; }
-        
-        await supabase.from('restaurant_orders')
-          .update({ status: 'PAID', paid_at: new Date().toISOString() })
-          .eq('id', order.id);
-        
-        fixed++;
-      }
-      alert(`✅ ${fixed} commande(s) régularisée(s)`);
-    } catch (err: any) {
-      alert(`Erreur: ${err.message}`);
-    }
-    setLoading(false);
   };
 
   const handleCheckout = async () => {
@@ -181,7 +213,6 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
     setError('');
     
     try {
-      // ✅ VÉRIFICATION CRITIQUE : La caisse doit être ouverte pour encaisser
       const { data: cashSession } = await supabase
         .from('cash_sessions')
         .select('id')
@@ -192,14 +223,13 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
       if (!cashSession) {
         setError('⚠️ La caisse est actuellement fermée. Veuillez d\'abord ouvrir la caisse dans le menu "Caisse Hôtel" avant de procéder au check-out et à l\'encaissement.');
         setLoading(false);
-        return; // 🛑 On arrête tout ici, le check-out est bloqué
+        return;
       }
 
       const { data: { user } } = await supabase.auth.getUser();
       const roomNumber = stay.rooms?.[0]?.number || stay.rooms?.number || stay.room_number || '—';
       const reconciliation: string[] = [];
 
-      // 1. Paiement global
       const { error: paymentError } = await supabase.from('payments').insert({
         stay_id: stay.id,
         amount: grandTotal,
@@ -209,7 +239,6 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
       if (paymentError) throw paymentError;
       reconciliation.push('✅ Paiement enregistré');
 
-      // 2. Fermer le séjour
       const { error: stayError } = await supabase.from('stays').update({
         status: 'CHECKED_OUT',
         check_out_at: new Date().toISOString(),
@@ -218,14 +247,19 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
       if (stayError) throw stayError;
       reconciliation.push('✅ Séjour clôturé');
 
-      // 3. Libérer la chambre → DIRTY
+      if (stay.reservation_id) {
+        await supabase.from('reservations')
+          .update({ status: 'CHECKED_OUT' })
+          .eq('id', stay.reservation_id);
+        reconciliation.push('✅ Réservation clôturée');
+      }
+
       const roomId = stay.room_id || stay.rooms?.[0]?.id || stay.rooms?.id;
       if (roomId) {
         await supabase.from('rooms').update({ status: 'DIRTY' }).eq('id', roomId);
         reconciliation.push(`✅ Chambre ${roomNumber} → À nettoyer`);
       }
 
-      // 4. Réconciliation restaurant
       if (roomCharges && roomCharges.length > 0) {
         let reconciledCount = 0;
         for (const charge of roomCharges) {
@@ -254,7 +288,6 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
         reconciliation.push(`✅ ${reconciledCount} commande(s) restaurant réconciliée(s)`);
       }
 
-      // 5. Transaction caisse
       await supabase.from('cash_transactions').insert({
         site_id: siteId,
         type: 'INCOME',
@@ -274,7 +307,7 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
       });
       reconciliation.push('✅ Transaction caisse créée');
 
-      alert(`✅ CHECK-OUT TERMINÉ — Chambre ${roomNumber}\n\nMontant: ${grandTotal.toLocaleString('fr-FR')} F\nMode: ${paymentMethod}\n\nRéconciliation:\n${reconciliation.join('\n')}`);
+      alert(`✅ CHECK-OUT TERMINÉ — Chambre ${roomNumber}\n\nMontant: ${grandTotal.toLocaleString('fr-FR')} fcfa\nMode: ${paymentMethod}\n\nRéconciliation:\n${reconciliation.join('\n')}`);
       
       onSuccess();
     } catch (err: any) {
@@ -323,16 +356,16 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                 <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Nuitées</div>
                   <div className="text-2xl font-bold text-indigo-900">{nights}</div>
-                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} F</div>
+                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
                 </div>
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Consommations</div>
-                  <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} F</div>
+                  <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} fcfa</div>
                   <div className="text-xs text-slate-500">{roomCharges.length} opération(s)</div>
                 </div>
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Total à payer</div>
-                  <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} F</div>
+                  <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</div>
                 </div>
               </div>
 
@@ -351,7 +384,7 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                       <td className="px-4 py-3 font-medium text-slate-900 flex items-center gap-2">
                         <Bed className="w-4 h-4 text-indigo-600" /> Hébergement - Chambre {roomNum} ({nights} nuit(s))
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} F</td>
+                      <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} fcfa</td>
                     </tr>
                     {roomCharges.length > 0 ? roomCharges.map(charge => (
                       <tr key={charge.id} className="hover:bg-slate-50">
@@ -361,7 +394,7 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                           {charge.description || 'Consommation Restaurant/Bar'}
                           {charge.order_id && <span className="text-xs text-slate-400">(Cmd: {charge.order_id.slice(0, 8)})</span>}
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} F</td>
+                        <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} fcfa</td>
                       </tr>
                     )) : (
                       <tr><td colSpan={3} className="px-4 py-6 text-center text-slate-400 italic">Aucune consommation supplémentaire.</td></tr>
@@ -385,7 +418,7 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
             <div className="space-y-4">
               <div className="bg-emerald-50 border-2 border-emerald-300 rounded-lg p-4 flex justify-between items-center">
                 <span className="text-lg font-bold text-emerald-900">TOTAL À PAYER</span>
-                <span className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} F</span>
+                <span className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</span>
               </div>
               <div className="border-2 border-slate-200 rounded-lg p-4 space-y-4">
                 <h3 className="font-semibold text-slate-900 flex items-center gap-2"><CreditCard className="w-5 h-5" /> Mode de paiement</h3>
@@ -408,7 +441,7 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                     {changeAmount > 0 && (
                       <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex justify-between items-center">
                         <span className="text-sm font-medium text-emerald-900">Monnaie à rendre</span>
-                        <span className="text-xl font-bold text-emerald-900">{changeAmount.toLocaleString('fr-FR')} F</span>
+                        <span className="text-xl font-bold text-emerald-900">{changeAmount.toLocaleString('fr-FR')} fcfa</span>
                       </div>
                     )}
                   </div>

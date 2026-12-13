@@ -32,7 +32,6 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
   const loadFolioData = async () => {
     setLoading(true);
     try {
-      // ✅ Calcul unique (identique au plan de chambres)
       const calculatedNights = computeNights(stay);
       const rate = Number(stay.nightly_rate) || 0;
       setNights(calculatedNights);
@@ -47,8 +46,25 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
         .order('charge_date', { ascending: false });
       if (error) throw error;
 
-      setRoomCharges(charges || []);
-      const totalChargesAmount = (charges || []).reduce((sum, c) => sum + Number(c.amount), 0);
+      // ✅ CORRECTION : Filtrer les doublons (lignes "Paiement commande...")
+      const uniqueCharges = (charges || []).filter((c, index, self) => {
+        // Si la description contient "Paiement commande", c'est un doublon de la ligne "Commande..."
+        if (c.description && c.description.toLowerCase().includes('paiement commande')) {
+          return false;
+        }
+        
+        // Optionnel : éviter les doublons exacts (même description et même montant)
+        const isDuplicate = self.findIndex(x => 
+          x.description === c.description && 
+          x.amount === c.amount && 
+          x.charge_date === c.charge_date
+        ) !== index;
+        
+        return !isDuplicate;
+      });
+
+      setRoomCharges(uniqueCharges);
+      const totalChargesAmount = uniqueCharges.reduce((sum, c) => sum + Number(c.amount), 0);
       setTotalCharges(totalChargesAmount);
       setGrandTotal(calculatedNights * rate + totalChargesAmount);
     } catch (err: any) {
@@ -77,7 +93,7 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
     const extraCharges = Number(totalCharges || 0);
     const totalDue = roomCharge + extraCharges;
 
-    // Génération des lignes de charges
+    // Génération des lignes de charges (uniquement les uniques)
     const chargeRows = roomCharges.map((charge: any) => `
       <tr>
         <td>${new Date(charge.charge_date || charge.created_at).toLocaleDateString('fr-FR')}</td>
@@ -279,16 +295,16 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
                 <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Nuitées</div>
                   <div className="text-2xl font-bold text-indigo-900">{nights}</div>
-                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} F</div>
+                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
                 </div>
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Consommations</div>
-                  <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} F</div>
+                  <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} fcfa</div>
                   <div className="text-xs text-slate-500">{roomCharges.length} opération(s)</div>
                 </div>
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
                   <div className="text-xs text-slate-600 mb-1">Solde actuel</div>
-                  <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} F</div>
+                  <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</div>
                 </div>
               </div>
 
@@ -307,7 +323,7 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
                       <td className="px-4 py-3 font-medium text-slate-900 flex items-center gap-2">
                         <Bed className="w-4 h-4 text-indigo-600" /> Hébergement - Chambre {roomNum} ({nights} nuit(s))
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} F</td>
+                      <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} fcfa</td>
                     </tr>
                     {roomCharges.length > 0 ? roomCharges.map(charge => (
                       <tr key={charge.id} className="hover:bg-slate-50">
@@ -317,7 +333,7 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
                           {charge.description || 'Consommation Restaurant/Bar'}
                           {charge.order_id && <span className="text-xs text-slate-400">(Cmd: {charge.order_id.slice(0, 8)})</span>}
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} F</td>
+                        <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} fcfa</td>
                       </tr>
                     )) : (
                       <tr><td colSpan={3} className="px-4 py-6 text-center text-slate-400 italic">Aucune consommation supplémentaire enregistrée.</td></tr>
