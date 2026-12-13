@@ -1460,7 +1460,7 @@ export default function CommandesPage() {
             <button onClick={() => { setMainTab('active'); setViewMode('cards'); setStatusFilter('ALL'); }} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${mainTab === 'active' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
               <Clock className="w-4 h-4" /> En cours ({stats.active})
             </button>
-            <button onClick={() => { setMainTab('history'); setViewMode('table'); setStatusFilter('ALL'); }} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${mainTab === 'history' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
+            <button onClick={() => { setMainTab('history'); setViewMode('cards'); setStatusFilter('ALL'); }} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${mainTab === 'history' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
               <List className="w-4 h-4" /> Historique ({stats.paid + orders.filter(o => o.status === 'CANCELLED').length})
             </button>
           </div>
