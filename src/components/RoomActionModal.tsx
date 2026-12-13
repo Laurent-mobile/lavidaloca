@@ -1,11 +1,14 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { X, LogIn, LogOut, Sparkles, User, Calendar, AlertTriangle, Bed, AlertCircle, Clock, FileText, Unlock, Edit } from 'lucide-react';
+import { 
+  X, LogIn, LogOut, Sparkles, User, Calendar, AlertTriangle, 
+  Bed, AlertCircle, Clock, FileText, Unlock, Edit, Wrench // ✅ AJOUT DE WRENCH ICI
+} from 'lucide-react';
 import CheckoutModal from './CheckoutModal';
 import { addToOutbox } from '@/lib/outbox';
 import { computeNights } from '@/lib/folio';
-import FolioModal from './FolioModal'; // ✅ AJOUTÉ
+import FolioModal from './FolioModal';
 
 interface Props {
   siteId: string;
@@ -15,9 +18,10 @@ interface Props {
   onClose: () => void;
   onSuccess: () => void;
   onEditReservation?: (reservation: any) => void;
+  onMaintenance?: (roomId: string) => void;
 }
 
-export default function RoomActionModal({ siteId, room, reservation, isOpen, onClose, onSuccess, onEditReservation }: Props) {
+export default function RoomActionModal({ siteId, room, reservation, isOpen, onClose, onSuccess, onEditReservation, onMaintenance  }: Props) {
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +32,7 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
   const [showCheckout, setShowCheckout] = useState(false);
   const [extendNights, setExtendNights] = useState(1);
   const [extendNote, setExtendNote] = useState('');
-  const [showFolio, setShowFolio] = useState(false); // ✅ AJOUTÉ
+  const [showFolio, setShowFolio] = useState(false);
 
   useEffect(() => {
     if (isOpen && room) {
@@ -56,34 +60,34 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
   }, []);
 
   const loadRoomData = async () => {
-  if (!room) return;
+    if (!room) return;
 
-  const { data: stay } = await supabase
-  .from('stays')
-  .select(`
-    id, room_id, check_in_at, nightly_rate, folio_balance, status,
-    customer_id, reservation_id,
-    reservations (id, number, check_in_date, check_out_date),
-    rooms (id, number)
-  `)
-  .eq('room_id', room.id)
-  .eq('status', 'IN_HOUSE')
-  .limit(1)
-  .maybeSingle();
+    const { data: stay } = await supabase
+      .from('stays')
+      .select(`
+        id, room_id, check_in_at, nightly_rate, folio_balance, status,
+        customer_id, reservation_id,
+        reservations (id, number, check_in_date, check_out_date),
+        rooms (id, number)
+      `)
+      .eq('room_id', room.id)
+      .eq('status', 'IN_HOUSE')
+      .limit(1)
+      .maybeSingle();
 
-if (stay) {
-  const { data: customer } = await supabase
-    .from('customers')
-    .select('first_name, last_name, phone')
-    .eq('id', stay.customer_id)
-    .maybeSingle();
-  setCurrentStay({
-    ...stay,
-    customers: customer,
-    rooms: Array.isArray(stay.rooms) ? stay.rooms[0] : stay.rooms,
-    room_number: room.number, // ✅ fallback garanti
-  });
-}
+    if (stay) {
+      const { data: customer } = await supabase
+        .from('customers')
+        .select('first_name, last_name, phone')
+        .eq('id', stay.customer_id)
+        .maybeSingle();
+      setCurrentStay({
+        ...stay,
+        customers: customer,
+        rooms: Array.isArray(stay.rooms) ? stay.rooms[0] : stay.rooms,
+        room_number: room.number,
+      });
+    }
 
     let { data: res } = await supabase
       .from('reservations')
@@ -119,125 +123,117 @@ if (stay) {
     }
   };
 
-const handleCheckIn = async () => {
-  if (!room) return;
-  setLoading(true);
-  setError('');
+  const handleCheckIn = async () => {
+    if (!room) return;
+    setLoading(true);
+    setError('');
 
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    const todayStr = new Date().toISOString().split('T')[0];
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const todayStr = new Date().toISOString().split('T')[0];
 
-    // 1. Récupérer la réservation COMPLÈTE
-    let currentRes: any = reservation || null;
+      let currentRes: any = reservation || null;
 
-    if (currentRes?.id && (currentRes.total_amount === undefined || currentRes.nightly_rate === undefined)) {
-      const { data: fullRes } = await supabase
-        .from('reservations')
-        .select('id, number, customer_id, room_id, check_in_date, check_out_date, nightly_rate, total_amount, status, site_id')
-        .eq('id', currentRes.id)
-        .maybeSingle();
-      if (fullRes) currentRes = fullRes;
-    }
+      if (currentRes?.id && (currentRes.total_amount === undefined || currentRes.nightly_rate === undefined)) {
+        const { data: fullRes } = await supabase
+          .from('reservations')
+          .select('id, number, customer_id, room_id, check_in_date, check_out_date, nightly_rate, total_amount, status, site_id')
+          .eq('id', currentRes.id)
+          .maybeSingle();
+        if (fullRes) currentRes = fullRes;
+      }
 
-    if (!currentRes) {
-      const { data } = await supabase
-        .from('reservations')
-        .select('id, number, customer_id, room_id, check_in_date, check_out_date, nightly_rate, total_amount, status, site_id')
+      if (!currentRes) {
+        const { data } = await supabase
+          .from('reservations')
+          .select('id, number, customer_id, room_id, check_in_date, check_out_date, nightly_rate, total_amount, status, site_id')
+          .eq('room_id', room.id)
+          .in('status', ['CONFIRMED', 'CHECKED_IN'])
+          .lte('check_in_date', todayStr)
+          .gte('check_out_date', todayStr)
+          .order('check_in_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        currentRes = data;
+      }
+
+      const nightlyRate = Number(currentRes?.nightly_rate || 0);
+
+      const { data: existingStay } = await supabase
+        .from('stays')
+        .select('id, folio_balance')
         .eq('room_id', room.id)
-        .in('status', ['CONFIRMED', 'CHECKED_IN'])
-        .lte('check_in_date', todayStr)
-        .gte('check_out_date', todayStr)
-        .order('check_in_date', { ascending: false })
-        .limit(1)
+        .eq('status', 'IN_HOUSE')
         .maybeSingle();
-      currentRes = data;
-    }
 
-    // 2. Tarif de la nuit (nuits calculées en temps réel)
-    const nightlyRate = Number(currentRes?.nightly_rate || 0);
+      if (!isOnline) {
+        if (!existingStay) {
+          await addToOutbox({
+            type: 'INSERT',
+            table: 'stays',
+            data: {
+              reservation_id: currentRes?.id || null,
+              room_id: room.id,
+              customer_id: currentRes?.customer_id || null,
+              check_in_at: new Date().toISOString(),
+              status: 'IN_HOUSE',
+              folio_balance: 0,
+              nightly_rate: nightlyRate,
+            }
+          });
+        }
+        await addToOutbox({ type: 'UPDATE', table: 'rooms', data: { id: room.id, status: 'OCCUPIED' } });
+        if (currentRes?.id) {
+          await addToOutbox({ type: 'UPDATE', table: 'reservations', data: { id: currentRes.id, status: 'CHECKED_IN' } });
+        }
+        alert(`✅ Check-in enregistré (hors-ligne) pour la chambre ${room.number}.\nSynchronisation automatique dès le retour du réseau.`);
+        onSuccess?.();
+        onClose?.();
+        return;
+      }
 
-    // 3. Vérifier qu'un séjour IN_HOUSE n'existe pas déjà
-    const { data: existingStay } = await supabase
-      .from('stays')
-      .select('id, folio_balance')
-      .eq('room_id', room.id)
-      .eq('status', 'IN_HOUSE')
-      .maybeSingle();
-
-    // 4. MODE HORS-LIGNE (outbox) — ✅ SANS site_id
-    if (!isOnline) {
       if (!existingStay) {
-        await addToOutbox({
-          type: 'INSERT',
-          table: 'stays',
-          data: {
-            reservation_id: currentRes?.id || null,
-            room_id: room.id,
-            customer_id: currentRes?.customer_id || null,
-            check_in_at: new Date().toISOString(),
-            status: 'IN_HOUSE',
-            folio_balance: 0,
-            nightly_rate: nightlyRate,
-          }
+        const { error: stayErr } = await supabase.from('stays').insert({
+          reservation_id: currentRes?.id || null,
+          room_id: room.id,
+          customer_id: currentRes?.customer_id || null,
+          check_in_at: new Date().toISOString(),
+          status: 'IN_HOUSE',
+          folio_balance: 0,
+          nightly_rate: nightlyRate,
         });
+        if (stayErr) throw stayErr;
       }
-      await addToOutbox({ type: 'UPDATE', table: 'rooms', data: { id: room.id, status: 'OCCUPIED' } });
+
+      const { error: roomErr } = await supabase
+        .from('rooms')
+        .update({ status: 'OCCUPIED' })
+        .eq('id', room.id);
+      if (roomErr) throw roomErr;
+
       if (currentRes?.id) {
-        await addToOutbox({ type: 'UPDATE', table: 'reservations', data: { id: currentRes.id, status: 'CHECKED_IN' } });
+        const { error: resErr } = await supabase
+          .from('reservations')
+          .update({ status: 'CHECKED_IN' })
+          .eq('id', currentRes.id);
+        if (resErr) throw resErr;
       }
-      alert(`✅ Check-in enregistré (hors-ligne) pour la chambre ${room.number}.\nSynchronisation automatique dès le retour du réseau.`);
+
+      alert(
+        `✅ Check-in effectué pour la chambre ${room.number}.\n` +
+        `💰 Folio (charges) initial : 0 fcfa.\n` +
+        `🛏️ Les nuitées (${nightlyRate.toLocaleString('fr-FR')} fcfa/nuit) s'accumulent automatiquement chaque jour jusqu'au check-out.`
+      );
       onSuccess?.();
       onClose?.();
-      return;
+    } catch (err: any) {
+      console.error('Erreur check-in:', err);
+      setError(`Erreur check-in : ${err.message || 'Inconnue'}`);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    // 5. MODE EN LIGNE — ✅ SANS site_id
-    if (!existingStay) {
-      const { error: stayErr } = await supabase.from('stays').insert({
-        reservation_id: currentRes?.id || null,
-        room_id: room.id,
-        customer_id: currentRes?.customer_id || null,
-        check_in_at: new Date().toISOString(),
-        status: 'IN_HOUSE',
-        folio_balance: 0,
-        nightly_rate: nightlyRate,
-      });
-      if (stayErr) throw stayErr;
-    }
-
-    // 6. Chambre → OCCUPIED
-    const { error: roomErr } = await supabase
-      .from('rooms')
-      .update({ status: 'OCCUPIED' })
-      .eq('id', room.id);
-    if (roomErr) throw roomErr;
-
-    // 7. Réservation → CHECKED_IN
-    if (currentRes?.id) {
-      const { error: resErr } = await supabase
-        .from('reservations')
-        .update({ status: 'CHECKED_IN' })
-        .eq('id', currentRes.id);
-      if (resErr) throw resErr;
-    }
-
-    alert(
-      `✅ Check-in effectué pour la chambre ${room.number}.\n` +
-      `💰 Folio (charges) initial : 0 fcfa.\n` +
-      `🛏️ Les nuitées (${nightlyRate.toLocaleString('fr-FR')} fcfa/nuit) s'accumulent automatiquement chaque jour jusqu'au check-out.`
-    );
-    onSuccess?.();
-    onClose?.();
-  } catch (err: any) {
-    console.error('Erreur check-in:', err);
-    setError(`Erreur check-in : ${err.message || 'Inconnue'}`);
-  } finally {
-    setLoading(false);
-  }
-};
-
-  // 🔓 FORCER LA LIBÉRATION (pour chambres OUT_OF_ORDER sans maintenance)
   const handleForceVacant = async () => {
     if (!confirm('⚠️ Cette chambre est marquée "Hors service" mais aucune maintenance active n\'est trouvée.\n\nVoulez-vous vraiment la forcer en statut "Libre" ?')) {
       return;
@@ -291,7 +287,7 @@ const handleCheckIn = async () => {
     }
   };
 
-    const handleForceCheckOut = async () => {
+  const handleForceCheckOut = async () => {
     if (!confirm('⚠️ Check-out forcé : Cette action va libérer la chambre ET fermer tout séjour incohérent associé. Continuer ?')) return;
     
     setLoading(true);
@@ -305,7 +301,6 @@ const handleCheckIn = async () => {
         return;
       }
 
-      // 1. ✅ NOUVEAU : Fermer TOUT séjour IN_HOUSE associé à cette chambre (au cas où)
       await supabase
         .from('stays')
         .update({ 
@@ -317,7 +312,6 @@ const handleCheckIn = async () => {
         .eq('room_id', room.id)
         .eq('status', 'IN_HOUSE');
 
-      // 2. Passer la chambre en statut "À nettoyer"
       const { error: roomError } = await supabase
         .from('rooms')
         .update({ status: 'DIRTY' })
@@ -355,7 +349,7 @@ const handleCheckIn = async () => {
     }
   };
 
-    const handleExtendStay = async () => {
+  const handleExtendStay = async () => {
     if (!currentStay || !currentStay.reservation_id) {
       setError('Aucun séjour actif à prolonger.');
       return;
@@ -368,7 +362,6 @@ const handleCheckIn = async () => {
     setError('');
     
     try {
-      // ✅ CORRECTION : Utiliser maybeSingle() et vérifier si reservation existe
       const { data: reservation, error: resError } = await supabase
         .from('reservations')
         .select('check_out_date, nightly_rate, total_amount, notes')
@@ -414,53 +407,53 @@ const handleCheckIn = async () => {
       setLoading(false);
     }
   };
-// ✅ OPTION B : Appliquer manuellement le tarif actuel de la catégorie à une réservation
-const applyCurrentRate = async (res: any) => {
-  const newRate = Number(room?.room_categories?.base_price || 0);
-  if (!newRate) { setError('Prix de la catégorie introuvable.'); return; }
-  if (Number(res.nightly_rate) === newRate) { alert('Le tarif est déjà à jour.'); return; }
 
-  if (!confirm(
-    `Appliquer le tarif actuel à la réservation ${res.number} ?\n\n` +
-    `Ancien tarif : ${Number(res.nightly_rate).toLocaleString('fr-FR')} fcfa/nuit\n` +
-    `Nouveau tarif : ${newRate.toLocaleString('fr-FR')} fcfa/nuit`
-  )) return;
+  const applyCurrentRate = async (res: any) => {
+    const newRate = Number(room?.room_categories?.base_price || 0);
+    if (!newRate) { setError('Prix de la catégorie introuvable.'); return; }
+    if (Number(res.nightly_rate) === newRate) { alert('Le tarif est déjà à jour.'); return; }
 
-  setLoading(true);
-  setError('');
-  try {
-    const nights = Math.max(1, Math.ceil(
-      (new Date(res.check_out_date).getTime() - new Date(res.check_in_date).getTime()) / 86400000
-    ));
-    const newTotal = nights * newRate;
+    if (!confirm(
+      `Appliquer le tarif actuel à la réservation ${res.number} ?\n\n` +
+      `Ancien tarif : ${Number(res.nightly_rate).toLocaleString('fr-FR')} fcfa/nuit\n` +
+      `Nouveau tarif : ${newRate.toLocaleString('fr-FR')} fcfa/nuit`
+    )) return;
 
-    // Mode hors-ligne : file d'attente
-    if (!isOnline) {
-      await addToOutbox({
-        type: 'UPDATE', table: 'reservations',
-        data: { id: res.id, nightly_rate: newRate, total_amount: newTotal }
-      });
-      setLoading(false);
+    setLoading(true);
+    setError('');
+    try {
+      const nights = Math.max(1, Math.ceil(
+        (new Date(res.check_out_date).getTime() - new Date(res.check_in_date).getTime()) / 86400000
+      ));
+      const newTotal = nights * newRate;
+
+      if (!isOnline) {
+        await addToOutbox({
+          type: 'UPDATE', table: 'reservations',
+          data: { id: res.id, nightly_rate: newRate, total_amount: newTotal }
+        });
+        setLoading(false);
+        onSuccess?.();
+        onClose?.();
+        return;
+      }
+
+      const { error } = await supabase.from('reservations').update({
+        nightly_rate: newRate,
+        total_amount: newTotal,
+      }).eq('id', res.id);
+      if (error) throw error;
+
+      await loadRoomData();
       onSuccess?.();
-      onClose?.();
-      return;
+      alert(`✅ Tarif mis à jour : ${newRate.toLocaleString('fr-FR')} fcfa/nuit\n${nights} nuit(s) = ${newTotal.toLocaleString('fr-FR')} fcfa.`);
+    } catch (e: any) {
+      setError(`Erreur : ${e.message}`);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    const { error } = await supabase.from('reservations').update({
-      nightly_rate: newRate,
-      total_amount: newTotal,
-    }).eq('id', res.id);
-    if (error) throw error;
-
-    await loadRoomData();   // rafraîchit pendingReservation
-    onSuccess?.();          // rafraîchit le plan de chambres
-    alert(`✅ Tarif mis à jour : ${newRate.toLocaleString('fr-FR')} fcfa/nuit\n${nights} nuit(s) = ${newTotal.toLocaleString('fr-FR')} fcfa.`);
-  } catch (e: any) {
-    setError(`Erreur : ${e.message}`);
-  } finally {
-    setLoading(false);
-  }
-};
   if (!isOpen || !room) return null;
 
   const statusLabels: Record<string, string> = {
@@ -507,30 +500,30 @@ const applyCurrentRate = async (res: any) => {
           {currentStay && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2"><User className="w-4 h-4 text-blue-700" /><span className="font-semibold text-blue-900">Séjour en cours</span></div>
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-blue-700" />
+                  <span className="font-semibold text-blue-900">Séjour en cours</span>
+                </div>
                 <div className="flex gap-1 flex-wrap">
-  {/* ✅ NOUVEAU : Bouton Voir le folio */}
-  <button 
-    onClick={() => setShowFolio(true)} 
-    className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
-  >
-    <FileText className="w-3 h-3" /> Voir le folio
-  </button>
-  
-  <button 
-    onClick={() => setShowExtendForm(!showExtendForm)} 
-    className="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded font-medium"
-  >
-    <Clock className="w-3 h-3" /> Prolonger
-  </button>
-  
-  <button 
-    onClick={() => setShowCheckout(true)} 
-    className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2 py-1 rounded font-medium"
-  >
-    <FileText className="w-3 h-3" /> Check-out
-  </button>
-</div>
+                  <button 
+                    onClick={() => setShowFolio(true)} 
+                    className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
+                  >
+                    <FileText className="w-3 h-3" /> Voir le folio
+                  </button>
+                  <button 
+                    onClick={() => setShowExtendForm(!showExtendForm)} 
+                    className="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded font-medium"
+                  >
+                    <Clock className="w-3 h-3" /> Prolonger
+                  </button>
+                  <button 
+                    onClick={() => setShowCheckout(true)} 
+                    className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2 py-1 rounded font-medium"
+                  >
+                    <FileText className="w-3 h-3" /> Check-out
+                  </button>
+                </div>
               </div>
               <div className="text-sm space-y-1">
                 <p><strong>Client :</strong> {currentStay.customers?.last_name || 'Inconnu'} {currentStay.customers?.first_name || ''}</p>
@@ -538,28 +531,28 @@ const applyCurrentRate = async (res: any) => {
                 <p><strong>Arrivée :</strong> {new Date(currentStay.check_in_at).toLocaleDateString('fr-FR')}</p>
                 {currentStay.reservations?.check_out_date && <p><strong>Départ prévu :</strong> {new Date(currentStay.reservations.check_out_date).toLocaleDateString('fr-FR')}</p>}
                 <p><strong>Tarif/nuit :</strong> {Number(currentStay.nightly_rate).toLocaleString('fr-FR')} fcfa</p>
-                {/* ✅ Calcul des nuits dues au check-out (nuit de base, hors charges folio) */}
-{(() => {
-  const nights = computeNights(currentStay);
-  const roomCharge = nights * (Number(currentStay.nightly_rate) || 0);
-  const extra = Number(currentStay.folio_balance || 0);
-  return (
-    <div className="mt-2 pt-2 border-t border-blue-200 space-y-1 text-xs">
-      <p className="flex justify-between text-slate-600">
-        <span>🛏️ Nuitées cumulées ({nights}) :</span>
-        <b>{roomCharge.toLocaleString('fr-FR')} fcfa</b>
-      </p>
-      <p className="flex justify-between text-slate-600">
-        <span>➕ Charges (room service / divers) :</span>
-        <b>{extra.toLocaleString('fr-FR')} fcfa</b>
-      </p>
-      <p className="flex justify-between font-bold text-blue-900 border-t border-blue-100 pt-1">
-        <span>💰 Total dû à ce jour :</span>
-        <span>{(roomCharge + extra).toLocaleString('fr-FR')} fcfa</span>
-      </p>
-    </div>
-  );
-})()}
+                
+                {(() => {
+                  const nights = computeNights(currentStay);
+                  const roomCharge = nights * (Number(currentStay.nightly_rate) || 0);
+                  const extra = Number(currentStay.folio_balance || 0);
+                  return (
+                    <div className="mt-2 pt-2 border-t border-blue-200 space-y-1 text-xs">
+                      <p className="flex justify-between text-slate-600">
+                        <span>🛏️ Nuitées cumulées ({nights}) :</span>
+                        <b>{roomCharge.toLocaleString('fr-FR')} fcfa</b>
+                      </p>
+                      <p className="flex justify-between text-slate-600">
+                        <span>➕ Charges (room service / divers) :</span>
+                        <b>{extra.toLocaleString('fr-FR')} fcfa</b>
+                      </p>
+                      <p className="flex justify-between font-bold text-blue-900 border-t border-blue-100 pt-1">
+                        <span>💰 Total dû à ce jour :</span>
+                        <span>{(roomCharge + extra).toLocaleString('fr-FR')} fcfa</span>
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
 
               {showExtendForm && (
@@ -580,35 +573,34 @@ const applyCurrentRate = async (res: any) => {
             </div>
           )}
 
-                    {pendingReservation && (
+          {pendingReservation && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
-  <div className="flex items-center gap-2">
-    <Calendar className="w-4 h-4 text-amber-700" />
-    <span className="font-semibold text-amber-900">Réservation confirmée</span>
-  </div>
-  <div className="flex items-center gap-1">
-    {/* ✅ Bouton "Tarif actuel" : visible uniquement si écart de prix */}
-    {Number(pendingReservation.nightly_rate) !== Number(room?.room_categories?.base_price || 0) && (
-      <button
-        onClick={() => applyCurrentRate(pendingReservation)}
-        disabled={loading}
-        className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 rounded font-medium disabled:opacity-50"
-        title="Le tarif de la réservation diffère du prix actuel de la catégorie"
-      >
-        ↑ Tarif actuel ({Number(room?.room_categories?.base_price || 0).toLocaleString('fr-FR')})
-      </button>
-    )}
-    {onEditReservation && (
-      <button
-        onClick={() => onEditReservation(pendingReservation)}
-        className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
-      >
-        <Edit className="w-3 h-3" /> Modifier
-      </button>
-    )}
-  </div>
-</div>
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-amber-700" />
+                  <span className="font-semibold text-amber-900">Réservation confirmée</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {Number(pendingReservation.nightly_rate) !== Number(room?.room_categories?.base_price || 0) && (
+                    <button
+                      onClick={() => applyCurrentRate(pendingReservation)}
+                      disabled={loading}
+                      className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 rounded font-medium disabled:opacity-50"
+                      title="Le tarif de la réservation diffère du prix actuel de la catégorie"
+                    >
+                      ↑ Tarif actuel ({Number(room?.room_categories?.base_price || 0).toLocaleString('fr-FR')})
+                    </button>
+                  )}
+                  {onEditReservation && (
+                    <button
+                      onClick={() => onEditReservation(pendingReservation)}
+                      className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
+                    >
+                      <Edit className="w-3 h-3" /> Modifier
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="text-sm space-y-1">
                 <p><strong>N° :</strong> {pendingReservation.number}</p>
                 <p><strong>Client :</strong> {pendingReservation.customers?.last_name || 'Inconnu'} {pendingReservation.customers?.first_name || ''}</p>
@@ -650,7 +642,6 @@ const applyCurrentRate = async (res: any) => {
               </button>
             )}
 
-            {/* 🔓 NOUVEAU : Bouton Forcer la libération pour OUT_OF_ORDER */}
             {room.status === 'OUT_OF_ORDER' && (
               <div className="space-y-3">
                 <div className="text-center text-red-600 py-3 bg-red-50 rounded-lg border border-red-200">
@@ -685,7 +676,21 @@ const applyCurrentRate = async (res: any) => {
             )}
           </div>
 
-          <button onClick={onClose} className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg">Fermer</button>
+          {/* ✅ NOUVEAU : Bouton Maintenance bien positionné en bas */}
+          {onMaintenance && (
+            <div className="pt-2 border-t border-slate-200 mt-2">
+              <button 
+                onClick={() => onMaintenance(room.id)} 
+                className="w-full flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg transition-colors"
+              >
+                <Wrench className="w-5 h-5" /> Demander une maintenance
+              </button>
+            </div>
+          )}
+
+          <button onClick={onClose} className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg">
+            Fermer
+          </button>
         </div>
       </div>
 
@@ -698,15 +703,15 @@ const applyCurrentRate = async (res: any) => {
           onSuccess={() => { setShowCheckout(false); onSuccess(); onClose(); }}
         />
       )}
-      {/* ✅ NOUVEAU : Modal de visualisation du folio (sans check-out) */}
-{showFolio && currentStay && (
-  <FolioModal
-    siteId={siteId}
-    stay={currentStay}
-    isOpen={showFolio}
-    onClose={() => setShowFolio(false)}
-  />
-)}
+      
+      {showFolio && currentStay && (
+        <FolioModal
+          siteId={siteId}
+          stay={currentStay}
+          isOpen={showFolio}
+          onClose={() => setShowFolio(false)}
+        />
+      )}
     </div>
   );
 }

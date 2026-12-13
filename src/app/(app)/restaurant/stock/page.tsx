@@ -366,15 +366,15 @@ export default function StockPage() {
       
       if (error) throw error;
 
-      const formattedItems = (data || []).map(item => ({
-        ...item,
-        quantity: item.current_stock || 0,
-        unit: item.unit || 'unité',
-        purchase_unit: item.purchase_unit || 'unité',
-        conversion_factor: item.conversion_factor || 1,
-        min_threshold: item.min_threshold || 0,
-        unit_cost: item.last_purchase_price || item.unit_cost || 0
-      }));
+    const formattedItems = (data || []).map(item => ({
+  ...item,
+  quantity: item.current_stock || 0,
+  unit: item.unit || 'unité',
+  purchase_unit: item.purchase_unit || 'unité',
+  conversion_factor: item.conversion_factor || 1,
+  min_threshold: item.min_stock ?? 0,    // ✅ LIT LA BONNE COLONNE
+  unit_cost: item.last_purchase_price || item.unit_cost || 0
+}));
       
       setItems(formattedItems);
     } catch (error) {

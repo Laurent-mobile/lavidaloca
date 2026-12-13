@@ -498,7 +498,7 @@ export default function MaintenancePage() {
   };
 
   return (
-    <RequirePermission perm="orders">
+    <RequirePermission perm="maintenance">
     <div className="p-6 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">

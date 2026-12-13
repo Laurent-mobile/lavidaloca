@@ -96,10 +96,6 @@ const getDestination = (item: { name?: string; category?: string; destination?: 
   return 'KITCHEN';
 };
 
-
-// ============================================================
-// ✅ RÈGLE MÉTIER : Whisky + 4 sucreries automatiques
-// ============================================================
 const WHISKY_KEYWORDS = [
   'whisky', 'jack daniel', 'hennessy', 'vodka',
   'martini', 'ricard', 'maud', 'baileys',
@@ -118,7 +114,6 @@ const isWhiskyName = (name: string) => {
   return WHISKY_KEYWORDS.some(k => n.includes(k));
 };
 
-// ✅ La fonction reçoit maintenant l'ID du menu "Sucreries offertes"
 const applyWhiskyRule = (items: any[], sucreMenuId: string | null): any[] => {
   const whiskyItems = items.filter(i => isWhiskyName(i.item_name || i.name));
   const totalWhiskyQty = whiskyItems.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
@@ -140,7 +135,6 @@ const applyWhiskyRule = (items: any[], sucreMenuId: string | null): any[] => {
     total_price: 0,
     destination: 'BAR',
     is_free: true,
-    // ✅ L'ID réel du menu → déclenche la fiche technique → déstocke le stock
     id: sucreMenuId || 'sucre-offert',
     menuItemId: sucreMenuId || null,
   }];
@@ -200,7 +194,6 @@ export default function CommandesPage() {
 
   useEffect(() => {
   if (siteId) {
-    // ✅ CHARGEMENT PARALLÈLE DE TOUTES LES DONNÉES
     Promise.all([
       loadOrders(),
       loadTables(),
@@ -214,20 +207,15 @@ export default function CommandesPage() {
   }
 }, [siteId, editingOrderId]);
 
-    // Ajoutez ce useEffect juste après vos autres useEffect existants
   useEffect(() => {
     const handlePaymentCompleted = () => {
-      console.log('💰 Paiement détecté, rechargement des commandes...');
-      loadOrders(); // Recharge la liste complète
+      loadOrders();
     };
-
     window.addEventListener('payment-completed', handlePaymentCompleted);
-    
-    // Nettoyage lors du démontage du composant
     return () => {
       window.removeEventListener('payment-completed', handlePaymentCompleted);
     };
-  }, []); // Le tableau vide [] assure que l'écouteur n'est ajouté qu'une seule fois
+  }, []);
 
   const loadEmployees = async () => {
     try {
@@ -250,7 +238,6 @@ export default function CommandesPage() {
         .order('number', { ascending: true });
 
       if (error) {
-        console.error('Erreur chargement chambres occupées:', error);
         setOccupiedRooms([]);
         return;
       }
@@ -267,22 +254,23 @@ export default function CommandesPage() {
 
       setOccupiedRooms(formatted);
     } catch (error) {
-      console.error('Erreur chargement chambres occupées:', error);
       setOccupiedRooms([]);
     }
   };
-const loadHotelInfo = async () => {
-  try {
-    const { data } = await supabase
-      .from('sites')
-      .select('name, phone, email, address')
-      .eq('id', siteId)
-      .maybeSingle();
-    if (data) setHotelInfo(data);
-  } catch (err) {
-    console.error('Erreur chargement hôtel:', err);
-  }
-};
+
+  const loadHotelInfo = async () => {
+    try {
+      const { data } = await supabase
+        .from('sites')
+        .select('name, phone, email, address')
+        .eq('id', siteId)
+        .maybeSingle();
+      if (data) setHotelInfo(data);
+    } catch (err) {
+      console.error('Erreur chargement hôtel:', err);
+    }
+  };
+
   const loadOrders = async () => {
     setLoading(true);
     try {
@@ -332,148 +320,122 @@ const loadHotelInfo = async () => {
     }
   };
 
+  const loadMenu = async () => {
+    try {
+      const [menuRes, recipesRes, stockRes] = await Promise.all([
+        supabase.from('restaurant_items')
+          .select(`id, name, restaurant_categories(name), price, destination, is_available, sale_type, servings_per_bottle, current_servings`)
+          .eq('site_id', siteId)
+          .eq('is_available', true)
+          .order('name'),
+        supabase.from('item_recipes')
+          .select('menu_item_id, stock_item_id, quantity')
+          .eq('site_id', siteId),
+        supabase.from('stock_items')
+          .select('id, name, current_stock, unit')
+          .eq('site_id', siteId)
+      ]);
 
-const loadMenu = async () => {
-  try {
-    // ✅ 3 REQUÊTES PARALLÈLES AU LIEU DE 3 SÉQUENTIELLES
-    const [menuRes, recipesRes, stockRes] = await Promise.all([
-      supabase.from('restaurant_items')
-        .select(`id, name, restaurant_categories(name), price, destination, is_available, sale_type, servings_per_bottle, current_servings`)
-        .eq('site_id', siteId)
-        .eq('is_available', true)
-        .order('name'),
-      supabase.from('item_recipes')
-        .select('menu_item_id, stock_item_id, quantity')
-        .eq('site_id', siteId),
-      supabase.from('stock_items')
-        .select('id, name, current_stock, unit')
-        .eq('site_id', siteId)
-    ]);
+      const menuData = menuRes.data || [];
+      if (menuData.length === 0) { setMenuItems([]); return; }
 
-    const menuData = menuRes.data || [];
-    if (menuData.length === 0) { setMenuItems([]); return; }
+      const stockMap = new Map();
+      (stockRes.data || []).forEach(stock => {
+        stockMap.set(stock.id, { current_stock: Number(stock.current_stock) || 0, unit: stock.unit });
+      });
 
-    const stockMap = new Map();
-    (stockRes.data || []).forEach(stock => {
-      stockMap.set(stock.id, { current_stock: Number(stock.current_stock) || 0, unit: stock.unit });
-    });
+      const menuItemsWithStock = menuData.map(menuItem => {
+        const itemRecipes = (recipesRes.data || []).filter(r => r.menu_item_id === menuItem.id);
 
-    const menuItemsWithStock = menuData.map(menuItem => {
-      const itemRecipes = (recipesRes.data || []).filter(r => r.menu_item_id === menuItem.id);
-      
-      if (itemRecipes.length === 0) {
-        return {
-          id: menuItem.id,
-          name: menuItem.name,
-          category: (menuItem as any).restaurant_categories?.name || 'Autres',
-          price: menuItem.price,
-          destination: menuItem.destination || undefined,
-          stock: 0,
-          stockManaged: true
-        };
-      }
-
-      if (menuItem.sale_type === 'consumption') {
-        const servingsLeft = Number(menuItem.current_servings) || 0;
-        let physicalBottlesAvailable = Infinity;
-        
-        for (const recipe of itemRecipes) {
-          const stockInfo = stockMap.get(recipe.stock_item_id);
-          if (!stockInfo) { physicalBottlesAvailable = 0; break; }
-          const requiredPerBottle = Number(recipe.quantity) || 1;
-          const bottlesFromThisStock = Math.floor(Number(stockInfo.current_stock) / requiredPerBottle);
-          if (bottlesFromThisStock < physicalBottlesAvailable) physicalBottlesAvailable = bottlesFromThisStock;
+        if (itemRecipes.length === 0) {
+          return {
+            id: menuItem.id,
+            name: menuItem.name,
+            category: (menuItem as any).restaurant_categories?.name || 'Autres',
+            price: menuItem.price,
+            destination: menuItem.destination || undefined,
+            stock: 0,
+            stockManaged: true
+          };
         }
 
-        const totalAvailableServings = servingsLeft + (physicalBottlesAvailable * (Number(menuItem.servings_per_bottle) || 1));
-        
+        if (menuItem.sale_type === 'consumption') {
+          const servingsLeft = Number(menuItem.current_servings) || 0;
+          let physicalBottlesAvailable = Infinity;
+
+          for (const recipe of itemRecipes) {
+            const stockInfo = stockMap.get(recipe.stock_item_id);
+            if (!stockInfo) { physicalBottlesAvailable = 0; break; }
+            const requiredPerBottle = Number(recipe.quantity) || 1;
+            const bottlesFromThisStock = Math.floor(Number(stockInfo.current_stock) / requiredPerBottle);
+            if (bottlesFromThisStock < physicalBottlesAvailable) physicalBottlesAvailable = bottlesFromThisStock;
+          }
+
+          const totalAvailableServings = servingsLeft + (physicalBottlesAvailable * (Number(menuItem.servings_per_bottle) || 1));
+
+          return {
+            id: menuItem.id,
+            name: menuItem.name,
+            category: (menuItem as any).restaurant_categories?.name || 'Autres',
+            price: menuItem.price,
+            destination: menuItem.destination || undefined,
+            stock: Math.max(0, totalAvailableServings),
+            stockManaged: true
+          };
+        }
+
+        let maxPossibleStock = Infinity;
+        let hasValidStock = true;
+        for (const recipe of itemRecipes) {
+          const stockInfo = stockMap.get(recipe.stock_item_id);
+          if (!stockInfo) { hasValidStock = false; break; }
+          const requiredQty = Number(recipe.quantity) || 1;
+          const possibleWithThisIngredient = Math.floor(Number(stockInfo.current_stock) / requiredQty);
+          if (possibleWithThisIngredient < maxPossibleStock) maxPossibleStock = possibleWithThisIngredient;
+        }
+
         return {
           id: menuItem.id,
           name: menuItem.name,
           category: (menuItem as any).restaurant_categories?.name || 'Autres',
           price: menuItem.price,
           destination: menuItem.destination || undefined,
-          stock: Math.max(0, totalAvailableServings),
+          stock: hasValidStock ? Math.max(0, maxPossibleStock) : 0,
           stockManaged: true
         };
-      }
+      });
 
-      let maxPossibleStock = Infinity;
-      let hasValidStock = true;
-      for (const recipe of itemRecipes) {
-        const stockInfo = stockMap.get(recipe.stock_item_id);
-        if (!stockInfo) { hasValidStock = false; break; }
-        const requiredQty = Number(recipe.quantity) || 1;
-        const possibleWithThisIngredient = Math.floor(Number(stockInfo.current_stock) / requiredQty);
-        if (possibleWithThisIngredient < maxPossibleStock) maxPossibleStock = possibleWithThisIngredient;
-      }
-
-      return {
-        id: menuItem.id,
-        name: menuItem.name,
-        category: (menuItem as any).restaurant_categories?.name || 'Autres',
-        price: menuItem.price,
-        destination: menuItem.destination || undefined,
-        stock: hasValidStock ? Math.max(0, maxPossibleStock) : 0,
-        stockManaged: true
-      };
-    });
-
-    setMenuItems(menuItemsWithStock);
-    // ✅ Récupérer l'ID de "Sucreries offertes" pour le déstockage automatique
-const sucreItem = menuData.find((m: any) => m.name.toLowerCase().includes('sucre'));
-setSucreMenuId(sucreItem?.id || null);
-  } catch (error) {
-    console.error('Erreur chargement menu:', error);
-  }
-};
-
-const loadSupplements = async () => {
-  try {
-    const { data } = await supabase
-      .from('restaurant_items')
-      .select('id, name, category:restaurant_categories(name), price, destination')
-      .eq('site_id', siteId)
-      .eq('is_available', true)
-      .eq('restaurant_categories.name', 'SUPPLÉMENTS');
-
-    if (data && data.length > 0) {
-      setSupplements(data.map(item => ({
-        id: item.id,
-        name: item.name,
-        category: (item as any).category?.name || 'Suppléments',
-        price: item.price,
-        destination: 'KITCHEN',
-        stock: Infinity,
-        stockManaged: false
-      })));
+      setMenuItems(menuItemsWithStock);
+      const sucreItem = menuData.find((m: any) => m.name.toLowerCase().includes('sucre'));
+      setSucreMenuId(sucreItem?.id || null);
+    } catch (error) {
+      console.error('Erreur chargement menu:', error);
     }
-  } catch (error) {
-    console.error('Erreur chargement suppléments:', error);
-  }
-};
-
-  const openPizzaWithSupplements = (item: MenuItem) => {
-    setSelectedPizza(item);
-    setSelectedSupplements([]);
-    setShowSupplementsModal(true);
   };
 
-  const toggleSupplement = (supplement: MenuItem) => {
-    setSelectedSupplements(prev => {
-      const exists = prev.find(s => s.id === supplement.id);
-      if (exists) return prev.filter(s => s.id !== supplement.id);
-      return [...prev, supplement];
-    });
-  };
+  const loadSupplements = async () => {
+    try {
+      const { data } = await supabase
+        .from('restaurant_items')
+        .select('id, name, category:restaurant_categories(name), price, destination')
+        .eq('site_id', siteId)
+        .eq('is_available', true)
+        .eq('restaurant_categories.name', 'SUPPLÉMENTS');
 
-  const confirmPizzaWithSupplements = () => {
-    if (!selectedPizza) return;
-    addToCart(selectedPizza);
-    selectedSupplements.forEach(sup => addToCart(sup));
-    setShowSupplementsModal(false);
-    setSelectedPizza(null);
-    setSelectedSupplements([]);
+      if (data && data.length > 0) {
+        setSupplements(data.map(item => ({
+          id: item.id,
+          name: item.name,
+          category: (item as any).category?.name || 'Suppléments',
+          price: item.price,
+          destination: 'KITCHEN',
+          stock: Infinity,
+          stockManaged: false
+        })));
+      }
+    } catch (error) {
+      console.error('Erreur chargement suppléments:', error);
+    }
   };
 
   const getStatusConfig = (status: string, currentOrderType?: OrderType) => {
@@ -483,11 +445,8 @@ const loadSupplements = async () => {
           return { label: 'Brouillon (Folio)', badgeColor: 'bg-amber-100 text-amber-800 border-amber-200', cardBg: 'bg-amber-50', cardBorder: 'border-amber-300', icon: Clock, nextStatus: 'SENT' };
         }
         return { label: 'Brouillon', badgeColor: 'bg-slate-100 text-slate-800 border-slate-200', cardBg: 'bg-slate-50', cardBorder: 'border-slate-300', icon: ClipboardList, nextStatus: 'SENT' };
-      
-      // ✅ NOUVEAU : Gestion du statut ROOM_CHARGE
       case 'ROOM_CHARGE':
         return { label: 'Imputé au folio', badgeColor: 'bg-purple-100 text-purple-800 border-purple-200', cardBg: 'bg-purple-50', cardBorder: 'border-purple-300', icon: Bed, nextStatus: null };
-      
       case 'SENT': return { label: 'Envoyée', badgeColor: 'bg-blue-100 text-blue-800 border-blue-200', cardBg: 'bg-blue-50', cardBorder: 'border-blue-300', icon: Truck, nextStatus: 'PREPARING' };
       case 'PREPARING': return { label: 'En prép.', badgeColor: 'bg-amber-100 text-amber-800 border-amber-200', cardBg: 'bg-amber-50', cardBorder: 'border-amber-300', icon: ChefHat, nextStatus: 'READY' };
       case 'READY': return { label: 'Prête', badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200', cardBg: 'bg-emerald-50', cardBorder: 'border-emerald-300', icon: CheckCircle, nextStatus: 'SERVED' };
@@ -572,41 +531,39 @@ const loadSupplements = async () => {
     }
   };
 
-const addToCart = (item: MenuItem) => {
-  // Vérifier le stock FRAIS depuis menuItems
-  const fresh = menuItems.find(m =>
-    m.id === (item as any).menuItemId ||
-    m.id === item.id ||
-    m.name.toLowerCase() === item.name.toLowerCase()
-  ) || item;
+  const addToCart = (item: MenuItem) => {
+    const fresh = menuItems.find(m =>
+      m.id === (item as any).menuItemId ||
+      m.id === item.id ||
+      m.name.toLowerCase() === item.name.toLowerCase()
+    ) || item;
 
-  // ✅ BLOQUER SI STOCK À 0 (Rupture OU Fiche technique manquante)
-  if (fresh.stock <= 0) {
-    alert(`⚠️ Indisponible : ${fresh.name}\n(Veuillez définir sa fiche technique dans la Gestion du Menu)`);
-    return;
-  }
+    if (fresh.stock <= 0) {
+      alert(`⚠️ Indisponible : ${fresh.name}\n(Veuillez définir sa fiche technique dans la Gestion du Menu)`);
+      return;
+    }
 
-  setCart(prev => {
-    const existingIndex = prev.findIndex(i => {
-      if (item.id && i.menuItemId && i.menuItemId === item.id) return true;
-      if (item.id && i.id === item.id) return true;
-      return i.name.toLowerCase() === item.name.toLowerCase();
+    setCart(prev => {
+      const existingIndex = prev.findIndex(i => {
+        if (item.id && i.menuItemId && i.menuItemId === item.id) return true;
+        if (item.id && i.id === item.id) return true;
+        return i.name.toLowerCase() === item.name.toLowerCase();
+      });
+      const currentQty = existingIndex >= 0 ? prev[existingIndex].quantity : 0;
+
+      if (currentQty + 1 > fresh.stock) {
+        alert(`⚠️ Stock insuffisant pour : ${fresh.name}\nDisponible : ${fresh.stock}`);
+        return prev;
+      }
+
+      if (existingIndex >= 0) {
+        const newCart = [...prev];
+        newCart[existingIndex] = { ...newCart[existingIndex], quantity: newCart[existingIndex].quantity + 1 };
+        return newCart;
+      }
+      return [...prev, { ...item, quantity: 1, menuItemId: item.id }];
     });
-    const currentQty = existingIndex >= 0 ? prev[existingIndex].quantity : 0;
-
-    if (currentQty + 1 > fresh.stock) {
-      alert(`⚠️ Stock insuffisant pour : ${fresh.name}\nDisponible : ${fresh.stock}`);
-      return prev;
-    }
-
-    if (existingIndex >= 0) {
-      const newCart = [...prev];
-      newCart[existingIndex] = { ...newCart[existingIndex], quantity: newCart[existingIndex].quantity + 1 };
-      return newCart;
-    }
-    return [...prev, { ...item, quantity: 1, menuItemId: item.id }];
-  });
-};
+  };
 
   const removeFromCart = (itemId: string) => {
     setCart(prev => {
@@ -618,15 +575,15 @@ const addToCart = (item: MenuItem) => {
 
   const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const categories = ['ALL', ...Array.from(new Set(menuItems.map(i => i.category)))];
-  // ✅ NOUVEAU : Panier avec règle whisky appliquée (feedback visuel immédiat)
-const cartWithRule = useMemo(
-  () => applyWhiskyRule(cart, sucreMenuId),
-  [cart, sucreMenuId]
-);
-const totalAmountWithRule = useMemo(
-  () => cartWithRule.reduce((sum, item) => sum + (Number(item.price ?? item.unit_price ?? 0) * Number(item.quantity || 0)), 0),
-  [cartWithRule]
-);
+
+  const cartWithRule = useMemo(
+    () => applyWhiskyRule(cart, sucreMenuId),
+    [cart, sucreMenuId]
+  );
+  const totalAmountWithRule = useMemo(
+    () => cartWithRule.reduce((sum, item) => sum + (Number(item.price ?? item.unit_price ?? 0) * Number(item.quantity || 0)), 0),
+    [cartWithRule]
+  );
 
   const filteredItems = useMemo(() => {
     let items = activeCategory === 'ALL' ? menuItems : menuItems.filter(i => i.category === activeCategory);
@@ -648,18 +605,18 @@ const totalAmountWithRule = useMemo(
     setSelectedRoomId(order.room_id || '');
     setSelectedServerId(order.server_id || '');
 
-  const cartItems = order.restaurant_order_items?.map(item => ({
-  orderItemId: item.id,
-  menuItemId: (item as any).menu_item_id || '',
-  id: item.id,
-  name: item.item_name,
-  category: '',
-  price: item.unit_price,
-  quantity: item.quantity,
-  destination: item.destination,
-  stock: Infinity,
-  stockManaged: false
-})) || [];
+    const cartItems = order.restaurant_order_items?.map(item => ({
+      orderItemId: item.id,
+      menuItemId: (item as any).menu_item_id || '',
+      id: item.id,
+      name: item.item_name,
+      category: '',
+      price: item.unit_price,
+      quantity: item.quantity,
+      destination: item.destination,
+      stock: Infinity,
+      stockManaged: false
+    })) || [];
 
     setCart(cartItems);
     setOriginalItems(order.restaurant_order_items || []);
@@ -678,60 +635,84 @@ const totalAmountWithRule = useMemo(
       const { data: { user } } = await supabase.auth.getUser();
 
       if (editingOrderId) {
+        // --- LOGIQUE DE MISE À JOUR ---
         const newItems: CartItem[] = [];
         const updatedItems: CartItem[] = [];
+
+        // ✅ 1. Identifier correctement les nouveaux et les modifiés
         cart.forEach(cartItem => {
-          const original = originalItems.find(orig => orig.id === cartItem.orderItemId || ((orig as any).menu_item_id === cartItem.menuItemId && cartItem.menuItemId) || orig.item_name.toLowerCase() === cartItem.name.toLowerCase());
-          if (!original) newItems.push(cartItem);
-          else if (original.quantity !== cartItem.quantity || original.unit_price !== cartItem.price) updatedItems.push(cartItem);
+          // On cherche l'article original correspondant dans la commande existante
+          const original = originalItems.find(orig => 
+            orig.id === cartItem.orderItemId || 
+            ((orig as any).menu_item_id === cartItem.menuItemId && cartItem.menuItemId)
+          );
+
+          if (!original) {
+            // L'article n'existait pas dans la commande originale -> C'est un NOUVEAU
+            newItems.push(cartItem);
+          } else if (original.quantity !== cartItem.quantity || original.unit_price !== cartItem.price) {
+            // L'article existait mais la quantité ou le prix a changé -> MODIFIÉ
+            updatedItems.push(cartItem);
+          }
         });
 
+        // ✅ 2. Insérer UNIQUEMENT les nouveaux articles en base
         if (newItems.length > 0) {
-          // ✅ Appliquer la règle Whisky + 4 sucreries
-// ✅ Appliquer la règle Whisky + 4 sucreries
-const cartWithRule = applyWhiskyRule(cart.map(item => ({
-  item_name: item.name,
-  name: item.name,
-  quantity: item.quantity,
-  unit_price: item.price,
-  total_price: item.quantity * item.price,
-  destination: getDestination(item),
-  id: item.id,
-  menuItemId: item.menuItemId,
-})), sucreMenuId);  // ✅ Ajout du 2e argument
+          const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
+            item_name: item.name,
+            name: item.name,
+            quantity: item.quantity,
+            unit_price: item.price,
+            total_price: item.quantity * item.price,
+            destination: getDestination(item),
+            id: item.id,
+            menuItemId: item.menuItemId,
+          })), sucreMenuId);
 
-const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
-  cartWithRule.map(item => ({
-    order_id: editingOrderId,  // ✅ Utiliser editingOrderId
-    menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
-      ? item.menuItemId
-      : null,
-    item_name: item.item_name || item.name,
-    quantity: item.quantity,
-    unit_price: item.unit_price,
-    total_price: item.total_price,
-    status: 'PENDING',
-    destination: item.destination || getDestination({ name: item.item_name || item.name }),
-  }))
-);
-
-if (itemsError) throw itemsError;
+          const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
+            itemsToInsert.map(item => ({
+              order_id: editingOrderId,
+              menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+                ? item.menuItemId
+                : null,
+              item_name: item.item_name || item.name,
+              quantity: item.quantity,
+              unit_price: item.unit_price,
+              total_price: item.total_price,
+              status: 'PENDING',
+              destination: item.destination || getDestination({ name: item.item_name || item.name }),
+            }))
+          );
+          if (itemsError) throw itemsError;
         }
+
+        // ✅ 3. Mettre à jour les articles modifiés
         for (const item of updatedItems) {
-          await supabase.from('restaurant_order_items').update({ quantity: item.quantity, total_price: item.quantity * item.price }).eq('id', item.orderItemId);
+          await supabase.from('restaurant_order_items').update({ 
+            quantity: item.quantity, 
+            total_price: item.quantity * item.price 
+          }).eq('id', item.orderItemId);
         }
 
+        // ✅ 4. Recalculer et mettre à jour le total de la commande
         const newTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
         await supabase.from('restaurant_orders').update({ total_amount: newTotal, status: 'SENT' }).eq('id', editingOrderId);
 
+        // ✅ 5. Imprimer les bons UNIQUEMENT pour les nouveaux et les modifiés
         const kitchenItemsToPrint = [...newItems.filter(i => getDestination(i) === 'KITCHEN'), ...updatedItems.filter(i => getDestination(i) === 'KITCHEN')];
         const barItemsToPrint = [...newItems.filter(i => getDestination(i) === 'BAR'), ...updatedItems.filter(i => getDestination(i) === 'BAR')];
 
         if (kitchenItemsToPrint.length > 0 || barItemsToPrint.length > 0) {
+          // On construit un objet "ordre temporaire" qui ne contient QUE les articles à imprimer
           const tempOrder: RestaurantOrder = {
-            id: editingOrderId, order_number: orders.find(o => o.id === editingOrderId)?.order_number || '',
-            table_id: selectedTableId || null, room_id: selectedRoomId || null, order_type: orderType, status: 'SENT',
-            total_amount: newTotal, created_at: new Date().toISOString(),
+            id: editingOrderId, 
+            order_number: orders.find(o => o.id === editingOrderId)?.order_number || '',
+            table_id: selectedTableId || null, 
+            room_id: selectedRoomId || null, 
+            order_type: orderType, 
+            status: 'SENT',
+            total_amount: newTotal, 
+            created_at: new Date().toISOString(),
             restaurant_tables: tables.find(t => t.id === selectedTableId) ? { number: tables.find(t => t.id === selectedTableId)!.number } : null,
             rooms: rooms.find(r => r.id === selectedRoomId) ? { number: rooms.find(r => r.id === selectedRoomId)!.number } : null,
             restaurant_order_items: [
@@ -741,11 +722,12 @@ if (itemsError) throw itemsError;
           };
           if (kitchenItemsToPrint.length > 0) setTimeout(() => handlePrintKitchenBond(tempOrder), 0);
           if (barItemsToPrint.length > 0) setTimeout(() => handlePrintBarBond(tempOrder), 300);
-          alert('✅ Commande mise à jour et bons imprimés !');
+          alert('✅ Commande mise à jour et bons imprimés (uniquement nouveaux articles) !');
         } else {
-          alert('✅ Commande mise à jour avec succès !');
+          alert('✅ Commande mise à jour avec succès (aucun nouvel article à imprimer) !');
         }
       } else {
+        // --- LOGIQUE DE CRÉATION (PREMIÈRE FOIS) ---
         const orderNumber = `CMD-${Date.now().toString().slice(-6)}`;
         const orderData: any = {
           site_id: siteId,
@@ -771,39 +753,36 @@ if (itemsError) throw itemsError;
         const { data: order, error: orderError } = await supabase.from('restaurant_orders').insert(orderData).select('id').single();
         if (orderError) throw orderError;
 
-      // ✅ Appliquer la règle Whisky + 4 sucreries
-const itemsToInsert = applyWhiskyRule(cart.map(item => ({
-  item_name: item.name,
-  name: item.name,
-  quantity: item.quantity,
-  unit_price: item.price,
-  total_price: item.quantity * item.price,
-  destination: getDestination(item),
-  menuItemId: item.menuItemId,
-  id: item.id,
-})), sucreMenuId);  // ✅ Passer sucreMenuId
+        const itemsToInsert = applyWhiskyRule(cart.map(item => ({
+          item_name: item.name,
+          name: item.name,
+          quantity: item.quantity,
+          unit_price: item.price,
+          total_price: item.quantity * item.price,
+          destination: getDestination(item),
+          menuItemId: item.menuItemId,
+          id: item.id,
+        })), sucreMenuId);
 
-const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
-  itemsToInsert.map(item => ({
-    order_id: order.id,
-    // ⚠️ menu_item_id doit être null pour les articles offerts (pas d'UUID invalide)
-    menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
-      ? item.menuItemId
-      : null,
-    item_name: item.item_name || item.name,
-    quantity: item.quantity,
-    unit_price: item.unit_price,
-    total_price: item.total_price,
-    status: 'PENDING',
-    destination: item.destination || 'BAR',
-  }))
-);
+        const { error: itemsError } = await supabase.from('restaurant_order_items').insert(
+          itemsToInsert.map(item => ({
+            order_id: order.id,
+            menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+              ? item.menuItemId
+              : null,
+            item_name: item.item_name || item.name,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            total_price: item.total_price,
+            status: 'PENDING',
+            destination: item.destination || 'BAR',
+          }))
+        );
 
-if (itemsError) throw itemsError;
+        if (itemsError) throw itemsError;
 
-// ✅ Recalculer le total avec la règle
-const finalTotal = itemsToInsert.reduce((sum, item) => sum + (Number(item.unit_price || 0) * Number(item.quantity || 0)), 0);
-await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq('id', order.id);
+        const finalTotal = itemsToInsert.reduce((sum, item) => sum + (Number(item.unit_price || 0) * Number(item.quantity || 0)), 0);
+        await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq('id', order.id);
 
         if (orderType === 'DINE_IN' && selectedTableId) {
           await supabase.from('restaurant_tables').update({ status: 'OCCUPIED' }).eq('id', selectedTableId);
@@ -867,46 +846,53 @@ await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq
     if (orderType === 'ROOM_SERVICE' && !selectedRoomId) { alert('Sélectionnez une chambre.'); return; }
     if (!selectedServerId) { alert('Sélectionnez un serveur.'); return; }
     
-    // ✅ NOUVEAU : Confirmation explicite pour l'impression des bons
-    if (!confirm('Valider cette commande, IMPRIMER les bons cuisine/bar et envoyer à la caisse ?')) return;
+    // ✅ MODIFICATION : Confirmation sans mention d'impression
+    if (!confirm('Valider cette commande et l\'envoyer à la caisse ?')) return;
 
     setIsSubmittingOrder(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      let finalOrder: RestaurantOrder | null = null;
 
       if (editingOrderId) {
-        // --- LOGIQUE DE MISE À JOUR ---
-        const newItems = cart.filter(item => !originalItems.find(orig => orig.id === item.orderItemId || ((orig as any).menu_item_id === item.menuItemId && item.menuItemId)));
+        // --- LOGIQUE DE MISE À JOUR POUR LA CAISSE ---
+        // ✅ 1. On cherche les articles qui ne sont PAS dans originalItems
+        const newItems = cart.filter(item => 
+          !originalItems.find(orig => 
+            orig.id === item.orderItemId || 
+            ((orig as any).menu_item_id === item.menuItemId && item.menuItemId)
+          )
+        );
         
         if (newItems.length > 0) {
- const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
-  item_name: item.name,
-  name: item.name,
-  quantity: item.quantity,
-  unit_price: item.price,
-  total_price: item.quantity * item.price,
-  destination: getDestination(item),
-  menuItemId: item.menuItemId,
-  id: item.id,
-})), sucreMenuId);  // ✅ Ajout du 2e argument
+          const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
+            item_name: item.name,
+            name: item.name,
+            quantity: item.quantity,
+            unit_price: item.price,
+            total_price: item.quantity * item.price,
+            destination: getDestination(item),
+            menuItemId: item.menuItemId,
+            id: item.id,
+          })), sucreMenuId);
 
-  await supabase.from('restaurant_order_items').insert(
-    itemsToInsert.map(item => ({
-      order_id: editingOrderId,
-      menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
-        ? item.menuItemId
-        : null,
-      item_name: item.item_name || item.name,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      total_price: item.total_price,
-      status: 'PENDING',
-      destination: item.destination || 'BAR',
-    }))
-  );
-}
+          const { error: insertError } = await supabase.from('restaurant_order_items').insert(
+            itemsToInsert.map(item => ({
+              order_id: editingOrderId,
+              menu_item_id: item.menuItemId && !String(item.menuItemId).startsWith('sucre')
+                ? item.menuItemId
+                : null,
+              item_name: item.item_name || item.name,
+              quantity: item.quantity,
+              unit_price: item.unit_price,
+              total_price: item.total_price,
+              status: 'PENDING',
+              destination: item.destination || 'BAR',
+            }))
+          );
+          if (insertError) throw insertError;
+        }
 
+        // ✅ 2. Mettre à jour le total et le statut
         const currentOrder = orders.find(o => o.id === editingOrderId);
         const currentTotal = currentOrder?.total_amount || 0;
         const addedTotal = newItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -916,14 +902,11 @@ await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq
           status: 'SERVED' 
         }).eq('id', editingOrderId);
 
-        // Reconstruction de l'objet ordre complet pour l'impression
-        finalOrder = {
-          ...currentOrder!,
-          restaurant_order_items: [...(currentOrder?.restaurant_order_items || []), ...newItems] as any
-        };
+        // ✅ On ne réimprime PAS les bons ici.
+        alert('✅ Commande mise à jour et envoyée à la caisse. (Pas de réimpression de bons).');
 
       } else {
-        // --- LOGIQUE DE CRÉATION ---
+        // --- LOGIQUE DE CRÉATION POUR LA CAISSE ---
         const orderNumber = `CMD-${Date.now().toString().slice(-6)}`;
         const orderData: any = {
           site_id: siteId, order_type: orderType, order_number: orderNumber, status: 'SERVED',
@@ -944,52 +927,33 @@ await supabase.from('restaurant_orders').update({ total_amount: finalTotal }).eq
         
         if (orderError) throw orderError;
 
-        // ✅ Appliquer la règle Whisky + 4 sucreries
-const cartWithRule = applyWhiskyRule(cart.map(item => ({
-  item_name: item.name,
-  name: item.name,
-  quantity: item.quantity,
-  unit_price: item.price,
-  total_price: item.quantity * item.price,
-  destination: getDestination(item),
-  id: item.id,
-  menuItemId: item.menuItemId,
-})), sucreMenuId);  // ✅
+        const cartWithRule = applyWhiskyRule(cart.map(item => ({
+          item_name: item.name,
+          name: item.name,
+          quantity: item.quantity,
+          unit_price: item.price,
+          total_price: item.quantity * item.price,
+          destination: getDestination(item),
+          id: item.id,
+          menuItemId: item.menuItemId,
+        })), sucreMenuId);
 
-await supabase.from('restaurant_order_items').insert(cartWithRule.map(item => ({
-  order_id: order.id, 
-  menu_item_id: item.menuItemId || item.id, 
-  item_name: item.item_name || item.name,
-  quantity: item.quantity, 
-  unit_price: item.unit_price, 
-  total_price: item.total_price,
-  status: 'PENDING', 
-  destination: item.destination || getDestination({ name: item.item_name || item.name })
-})));
+        await supabase.from('restaurant_order_items').insert(cartWithRule.map(item => ({
+          order_id: order.id, 
+          menu_item_id: item.menuItemId || item.id, 
+          item_name: item.item_name || item.name,
+          quantity: item.quantity, 
+          unit_price: item.unit_price, 
+          total_price: item.total_price,
+          status: 'PENDING', 
+          destination: item.destination || getDestination({ name: item.item_name || item.name })
+        })));
 
         if (orderType === 'DINE_IN' && selectedTableId) {
           await supabase.from('restaurant_tables').update({ status: 'OCCUPIED' }).eq('id', selectedTableId);
         }
-        
-        // On récupère l'ordre complet fraîchement créé
-        finalOrder = order;
-      }
 
-      // ✅ IMPRESSION DES BONS AVANT DE QUITTER LA FONCTION
-      if (finalOrder) {
-        const kitchenItems = finalOrder.restaurant_order_items?.filter(i => i.destination === 'KITCHEN') || [];
-        const barItems = finalOrder.restaurant_order_items?.filter(i => i.destination === 'BAR') || [];
-
-        if (kitchenItems.length > 0) {
-          setTimeout(() => handlePrintKitchenBond(finalOrder!), 100);
-        }
-        if (barItems.length > 0) {
-          setTimeout(() => handlePrintBarBond(finalOrder!), 400);
-        }
-        
-        alert('✅ Commande validée, bons imprimés et envoyée à la caisse !');
-      } else {
-        alert('✅ Commande validée et envoyée à la caisse !');
+        alert('✅ Commande validée et envoyée à la caisse ! Les bons ne sont pas réimprimés.');
       }
 
       // Reset du formulaire
@@ -1012,18 +976,17 @@ await supabase.from('restaurant_order_items').insert(cartWithRule.map(item => ({
     return '-';
   };
 
-const handlePrintTicket = (order: RestaurantOrder) => {
-  const printWindow = window.open('', '_blank', 'width=400,height=600');
-  if (!printWindow) { alert('Autorisez les popups.'); return; }
-  const items = order.restaurant_order_items || [];
-  
-  // ✅ Récupération dynamique du nom de l'hôtel
-  const hotelName = hotelInfo?.name || 'HAPPINESS';
-  const hotelPhone = hotelInfo?.phone || '';
-  const hotelEmail = hotelInfo?.email || '';
-  const hotelAddress = hotelInfo?.address || '';
-  
-  printWindow.document.write(`<!DOCTYPE html>
+  const handlePrintTicket = (order: RestaurantOrder) => {
+    const printWindow = window.open('', '_blank', 'width=400,height=600');
+    if (!printWindow) { alert('Autorisez les popups.'); return; }
+    const items = order.restaurant_order_items || [];
+    
+    const hotelName = hotelInfo?.name || 'HAPPINESS';
+    const hotelPhone = hotelInfo?.phone || '';
+    const hotelEmail = hotelInfo?.email || '';
+    const hotelAddress = hotelInfo?.address || '';
+    
+    printWindow.document.write(`<!DOCTYPE html>
 <html>
 <head>
   <title>Ticket ${order.order_number}</title>
@@ -1073,10 +1036,61 @@ const handlePrintTicket = (order: RestaurantOrder) => {
   const handlePrintKitchenBond = (order: RestaurantOrder) => {
     const items = (order.restaurant_order_items || []).filter(i => i.destination === 'KITCHEN');
     if (items.length === 0) { alert('Aucun article de cuisine.'); return; }
-    const printWindow = window.open('', '_blank', 'width=600,height=700');
+    const printWindow = window.open('', '_blank', 'width=400,height=600');
     if (!printWindow) { alert('Autorisez les popups.'); return; }
     const location = getLocationLabel(order).toUpperCase();
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>Bon Cuisine ${order.order_number}</title><style>body{font-family:'Arial',sans-serif;padding:20px;max-width:500px;margin:0 auto;}.header{background:#1e40af;color:white;padding:15px;text-align:center;border-radius:8px;margin-bottom:20px;}.header h1{margin:0;font-size:24px;}.header p{margin:5px 0 0;font-size:14px;opacity:0.9;}.info{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;}.info-box{background:#f3f4f6;padding:10px;border-radius:6px;}.info-box label{font-size:11px;color:#6b7280;display:block;}.info-box strong{font-size:16px;color:#1f2937;}.location{background:#fef3c7;border:2px solid #f59e0b;padding:15px;text-align:center;border-radius:8px;margin-bottom:20px;}.location strong{font-size:28px;color:#92400e;}.items{border:2px solid #1e40af;border-radius:8px;overflow:hidden;margin-bottom:20px;}.item{display:flex;justify-content:space-between;padding:12px 15px;border-bottom:1px solid #e5e7eb;}.item:last-child{border-bottom:none;}.item-name{font-weight:bold;font-size:14px;color:#1f2937;}.item-qty{background:#1e40af;color:white;padding:4px 12px;border-radius:20px;font-weight:bold;font-size:16px;}.footer{text-align:center;color:#6b7280;font-size:12px;margin-top:20px;}.timestamp{font-size:11px;color:#9ca3af;text-align:center;margin-top:10px;}@media print{body{padding:10px;}}</style></head><body><div class="header"><h1>👨‍🍳 BON DE CUISINE</h1><p>LA VIDA-LOCA Restaurant</p></div><div class="location"><strong>${location}</strong></div><div class="info"><div class="info-box"><label>N° Commande</label><strong>${order.order_number}</strong></div><div class="info-box"><label>Heure</label><strong>${new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</strong></div><div class="info-box"><label>Type</label><strong>${getOrderTypeIcon(order.order_type || 'DINE_IN')} ${getOrderTypeLabel(order.order_type || 'DINE_IN')}</strong></div><div class="info-box"><label>Articles</label><strong>${items.length}</strong></div></div><div class="items">${items.map(i => `<div class="item"><span class="item-name">${i.item_name}</span><span class="item-qty">x${i.quantity}</span></div>`).join('')}</div><div class="footer"><p><strong>⚠️ À préparer immédiatement</strong></p><p class="timestamp">Imprimé le ${new Date().toLocaleString('fr-FR')}</p></div></body></html>`);
+    
+    // ✅ DESIGN SIMPLIFIÉ (Noir & Blanc, sans cadre ni couleur)
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Bon Cuisine ${order.order_number}</title>
+        <style>
+          body { font-family: 'Courier New', monospace; padding: 10px; max-width: 300px; margin: 0 auto; color: #000; }
+          .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; }
+          .header h1 { font-size: 16px; margin: 0; font-weight: bold; text-transform: uppercase; }
+          .info { margin: 10px 0; font-size: 12px; }
+          .info div { display: flex; justify-content: space-between; margin: 2px 0; }
+          .location { text-align: center; font-size: 20px; font-weight: bold; margin: 15px 0; padding: 10px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+          .items { margin-top: 15px; }
+          .item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted #ccc; font-size: 14px; }
+          .item-name { font-weight: bold; }
+          .item-qty { font-weight: bold; }
+          .footer { text-align: center; margin-top: 20px; font-size: 10px; color: #555; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>BON DE CUISINE</h1>
+          <p>LA VIDA-LOCA Restaurant</p>
+        </div>
+        
+        <div class="location">${location}</div>
+        
+        <div class="info">
+          <div><span>N°:</span><span>${order.order_number}</span></div>
+          <div><span>Heure:</span><span>${new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>
+          <div><span>Type:</span><span>${getOrderTypeLabel(order.order_type || 'DINE_IN')}</span></div>
+          <div><span>Articles:</span><span>${items.length}</span></div>
+        </div>
+
+        <div class="items">
+          ${items.map(i => `
+            <div class="item">
+              <span class="item-name">${i.item_name}</span>
+              <span class="item-qty">x ${i.quantity}</span>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="footer">
+          <p>⚠️ À préparer immédiatement</p>
+          <p>Imprimé le ${new Date().toLocaleString('fr-FR')}</p>
+        </div>
+      </body>
+      </html>
+    `);
     printWindow.document.close();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
   };
@@ -1084,10 +1098,61 @@ const handlePrintTicket = (order: RestaurantOrder) => {
   const handlePrintBarBond = (order: RestaurantOrder) => {
     const items = (order.restaurant_order_items || []).filter(i => i.destination === 'BAR');
     if (items.length === 0) { alert('Aucun article de bar.'); return; }
-    const printWindow = window.open('', '_blank', 'width=600,height=700');
+    const printWindow = window.open('', '_blank', 'width=400,height=600');
     if (!printWindow) { alert('Autorisez les popups.'); return; }
     const location = getLocationLabel(order).toUpperCase();
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>Bon Bar ${order.order_number}</title><style>body{font-family:'Arial',sans-serif;padding:20px;max-width:500px;margin:0 auto;}.header{background:#7c2d12;color:white;padding:15px;text-align:center;border-radius:8px;margin-bottom:20px;}.header h1{margin:0;font-size:24px;}.header p{margin:5px 0 0;font-size:14px;opacity:0.9;}.info{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;}.info-box{background:#f3f4f6;padding:10px;border-radius:6px;}.info-box label{font-size:11px;color:#6b7280;display:block;}.info-box strong{font-size:16px;color:#1f2937;}.location{background:#fef3c7;border:2px solid #f59e0b;padding:15px;text-align:center;border-radius:8px;margin-bottom:20px;}.location strong{font-size:28px;color:#92400e;}.items{border:2px solid #7c2d12;border-radius:8px;overflow:hidden;margin-bottom:20px;}.item{display:flex;justify-content:space-between;padding:12px 15px;border-bottom:1px solid #e5e7eb;}.item:last-child{border-bottom:none;}.item-name{font-weight:bold;font-size:14px;color:#1f2937;}.item-qty{background:#7c2d12;color:white;padding:4px 12px;border-radius:20px;font-weight:bold;font-size:16px;}.footer{text-align:center;color:#6b7280;font-size:12px;margin-top:20px;}.timestamp{font-size:11px;color:#9ca3af;text-align:center;margin-top:10px;}@media print{body{padding:10px;}}</style></head><body><div class="header"><h1>🍹 BON DE BAR</h1><p>Gentlemen Lounge</p></div><div class="location"><strong>${location}</strong></div><div class="info"><div class="info-box"><label>N° Commande</label><strong>${order.order_number}</strong></div><div class="info-box"><label>Heure</label><strong>${new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</strong></div><div class="info-box"><label>Type</label><strong>${getOrderTypeIcon(order.order_type || 'DINE_IN')} ${getOrderTypeLabel(order.order_type || 'DINE_IN')}</strong></div><div class="info-box"><label>Articles</label><strong>${items.length}</strong></div></div><div class="items">${items.map(i => `<div class="item"><span class="item-name">${i.item_name}</span><span class="item-qty">x${i.quantity}</span></div>`).join('')}</div><div class="footer"><p><strong>⚠️ À préparer immédiatement</strong></p><p class="timestamp">Imprimé le ${new Date().toLocaleString('fr-FR')}</p></div></body></html>`);
+    
+    // ✅ DESIGN SIMPLIFIÉ (Noir & Blanc, sans cadre ni couleur)
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Bon Bar ${order.order_number}</title>
+        <style>
+          body { font-family: 'Courier New', monospace; padding: 10px; max-width: 300px; margin: 0 auto; color: #000; }
+          .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; }
+          .header h1 { font-size: 16px; margin: 0; font-weight: bold; text-transform: uppercase; }
+          .info { margin: 10px 0; font-size: 12px; }
+          .info div { display: flex; justify-content: space-between; margin: 2px 0; }
+          .location { text-align: center; font-size: 20px; font-weight: bold; margin: 15px 0; padding: 10px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+          .items { margin-top: 15px; }
+          .item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted #ccc; font-size: 14px; }
+          .item-name { font-weight: bold; }
+          .item-qty { font-weight: bold; }
+          .footer { text-align: center; margin-top: 20px; font-size: 10px; color: #555; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>BON DE BAR</h1>
+          <p>LA VIDA-LOCA Lounge</p>
+        </div>
+        
+        <div class="location">${location}</div>
+        
+        <div class="info">
+          <div><span>N°:</span><span>${order.order_number}</span></div>
+          <div><span>Heure:</span><span>${new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>
+          <div><span>Type:</span><span>${getOrderTypeLabel(order.order_type || 'DINE_IN')}</span></div>
+          <div><span>Articles:</span><span>${items.length}</span></div>
+        </div>
+
+        <div class="items">
+          ${items.map(i => `
+            <div class="item">
+              <span class="item-name">${i.item_name}</span>
+              <span class="item-qty">x ${i.quantity}</span>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="footer">
+          <p>⚠️ À préparer immédiatement</p>
+          <p>Imprimé le ${new Date().toLocaleString('fr-FR')}</p>
+        </div>
+      </body>
+      </html>
+    `);
     printWindow.document.close();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
   };
@@ -1717,4 +1782,3 @@ const handlePrintTicket = (order: RestaurantOrder) => {
     </div>
   );
 }
-

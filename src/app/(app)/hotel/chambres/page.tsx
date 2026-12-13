@@ -1,5 +1,5 @@
-﻿'use client';
-
+﻿//src/app/(app)/hotel/chambres/page.tsx
+'use client';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation'; 
 import { createClient } from '@/lib/supabase/client';
@@ -58,8 +58,9 @@ export default function ChambresPage() {
   const [todayResMap, setTodayResMap] = useState<Map<string, any>>(new Map());
   const [futureResMap, setFutureResMap] = useState<Map<string, any>>(new Map());
   const [selectedReservation, setSelectedReservation] = useState<any>(null);
-const [editingReservation, setEditingReservation] = useState<any>(null); // ✅ NOUVEAU : réservation en cours de modification
+  const [editingReservation, setEditingReservation] = useState<any>(null); // ✅ NOUVEAU : réservation en cours de modification
   const [syncing, setSyncing] = useState(false);
+  const [maintenanceFromRoom, setMaintenanceFromRoom] = useState<string | undefined>();
 
   useEffect(() => {
     if (profileSiteId) loadData();
@@ -606,6 +607,12 @@ const cancelReservation = async (res: any) => {
           setEditingReservation(res);
           setIsModalOpen(true);
         }}
+        // ✅ NOUVEAU : Callback pour ouvrir la maintenance depuis le modal
+  onMaintenance={(roomId: string) => {
+    setIsRoomModalOpen(false);
+    setMaintenanceRoomId(roomId);
+    setIsMaintenanceOpen(true);
+  }}
       />
       <WaitlistModal 
         siteId={profileSiteId} 

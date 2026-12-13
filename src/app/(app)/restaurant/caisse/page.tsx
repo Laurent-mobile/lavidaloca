@@ -631,11 +631,12 @@ const printTicket = (order: Order, payData: any) => {
   const label = METHODS.find(m => m.key === payData.method)?.label || payData.method;
   
   const isCash = payData.method === 'CASH';
+  const isRoomCharge = payData.method === 'ROOM_CHARGE'; // ✅ Détection du paiement sur folio
   const receivedAmount = isCash ? (payData.received || payData.total) : payData.total;
   const changeAmount = isCash ? (payData.change || 0) : 0;
 
   // Détection du type de commande
-  const isRoomService = order.order_type === 'ROOM_SERVICE' || payData.method === 'ROOM_CHARGE';
+  const isRoomService = order.order_type === 'ROOM_SERVICE' || isRoomCharge;
   const isTakeaway = order.order_type === 'TAKEAWAY';
   const isDelivery = order.order_type === 'DELIVERY';
   
@@ -646,6 +647,20 @@ const printTicket = (order: Order, payData: any) => {
   if (isRoomService) orderTypeBanner = `<div class="highlight">🛏️ COMMANDE CHAMBRE</div>`;
   else if (isTakeaway) orderTypeBanner = `<div class="highlight">🥡 À EMPORTER</div>`;
   else if (isDelivery) orderTypeBanner = `<div class="highlight">🛵 LIVRAISON</div>`;
+
+  // ✅ NOUVEAU : Statut du paiement
+  let paymentStatus = '';
+  if (isRoomCharge) {
+    paymentStatus = `<div class="row" style="color: #7c3aed; font-weight: bold; margin-top: 5px;">
+      <span>Paiement</span>
+      <span>📌 Imputé au folio</span>
+    </div>`;
+  } else {
+    paymentStatus = `<div class="row" style="color: #059669; font-weight: bold; margin-top: 5px;">
+      <span>Paiement</span>
+      <span>✅ Payé sur place</span>
+    </div>`;
+  }
 
   w.document.write(`<!DOCTYPE html><html><head><title>Ticket ${payData.order_number}</title>
     <style>
@@ -664,13 +679,11 @@ const printTicket = (order: Order, payData: any) => {
     </div>
     <div class="line"></div>
     
-    <!-- Bandeau du type de commande -->
     ${orderTypeBanner}
     
     <div class="row"><span>Commande</span><b>${payData.order_number}</b></div>
     <div class="row"><span>Date</span><span>${new Date().toLocaleString('fr-FR')}</span></div>
     
-    <!-- Affichage du numéro de chambre UNIQUEMENT si Room Service -->
     ${isRoomService && roomNumber !== '—' ? `<div class="row"><span>Chambre</span><b>${roomNumber}</b></div>` : ''}
     
     <div class="line"></div>
@@ -678,12 +691,19 @@ const printTicket = (order: Order, payData: any) => {
     <div class="line"></div>
     <div class="row total"><span>TOTAL</span><span>${money(payData.total)} fcfa</span></div>
     
+    <!-- Ligne de paiement (Espèces, Carte, etc.) -->
+    ${!isRoomCharge ? `
     <div class="row">
       <span>${label}</span>
       <span>${money(receivedAmount)} fcfa</span>
     </div>
+    ` : ''}
     
     ${isCash && changeAmount > 0 ? `<div class="row"><span>Rendu monnaie</span><b>${money(changeAmount)} fcfa</b></div>` : ''}
+    
+    <!-- ✅ NOUVEAU : Statut du paiement (Sur place ou Folio) -->
+    <div class="line"></div>
+    ${paymentStatus}
     
     <div class="line"></div>
     <p class="c">Merci de votre visite !<br>Embrace happiness...</p>
