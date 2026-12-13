@@ -437,6 +437,33 @@ export default function CommandesPage() {
       console.error('Erreur chargement suppléments:', error);
     }
   };
+  // ✅ NOUVEAU : Fonctions pour gérer la sélection des suppléments (Pizzas)
+  const toggleSupplement = (supplement: MenuItem) => {
+    setSelectedSupplements(prev => {
+      const exists = prev.find(s => s.id === supplement.id);
+      if (exists) {
+        // Si déjà sélectionné, on le retire
+        return prev.filter(s => s.id !== supplement.id);
+      }
+      // Sinon, on l'ajoute
+      return [...prev, supplement];
+    });
+  };
+
+  const confirmPizzaWithSupplements = () => {
+    if (!selectedPizza) return;
+    
+    // 1. Ajouter la pizza au panier
+    addToCart(selectedPizza);
+    
+    // 2. Ajouter chaque supplément sélectionné au panier
+    selectedSupplements.forEach(sup => addToCart(sup));
+    
+    // 3. Fermer et réinitialiser la modale
+    setShowSupplementsModal(false);
+    setSelectedPizza(null);
+    setSelectedSupplements([]);
+  };
 
   const getStatusConfig = (status: string, currentOrderType?: OrderType) => {
     switch (status) {
