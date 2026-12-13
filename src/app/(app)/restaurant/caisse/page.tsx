@@ -593,14 +593,11 @@ const handlePrintClosingReport = () => {
     if (method === 'CASH' && (Number(received) || 0) < total) {
       setError('Le montant reçu est inférieur au total.'); return;
     }
-        if (method === 'ROOM_CHARGE') {
+            if (method === 'ROOM_CHARGE') {
       if (!selectedStayId) {
         setError('Veuillez sélectionner la chambre à facturer.'); return;
       }
-      if (selected.order_type !== 'ROOM_SERVICE') {
-        setError('⚠️ Le mode "Chambre" est réservé aux commandes Room Service.\nPour cette commande, utilisez Espèces, Carte ou Mobile Money.');
-        return;
-      }
+      // ✅ On autorise désormais n'importe quelle commande à être imputée au folio
     }
 
     setBusy(true); setError(''); setSuccess('');
@@ -612,7 +609,7 @@ const handlePrintClosingReport = () => {
     if (e) { setError(e.message); setBusy(false); return; }
 
     setSuccess(`✅ Payé — ${data.order_number} · Rendu monnaie : ${money(data.change)} fcfa`);
-    printTicket(selected, data);
+    printTicket(selected, data, selectedStayId, activeStays);
 
     if (selected.table_id) {
       await supabase.from('restaurant_tables').update({ status: 'AVAILABLE' }).eq('id', selected.table_id);
@@ -625,35 +622,55 @@ const handlePrintClosingReport = () => {
     setBusy(false);
   };
 
-const printTicket = (order: Order, payData: any) => {
+const printTicket = (order: Order, payData: any, stayId?: string, staysList?: any[]) => {
   const w = window.open('', '_blank', 'width=400,height=650');
   if (!w) return;
   const label = METHODS.find(m => m.key === payData.method)?.label || payData.method;
   
   const isCash = payData.method === 'CASH';
-  const isRoomCharge = payData.method === 'ROOM_CHARGE'; // ✅ Détection du paiement sur folio
+  const isRoomCharge = payData.method === 'ROOM_CHARGE';
   const receivedAmount = isCash ? (payData.received || payData.total) : payData.total;
   const changeAmount = isCash ? (payData.change || 0) : 0;
 
-  // Détection du type de commande
-  const isRoomService = order.order_type === 'ROOM_SERVICE' || isRoomCharge;
-  const isTakeaway = order.order_type === 'TAKEAWAY';
-  const isDelivery = order.order_type === 'DELIVERY';
-  
-  const roomNumber = order.rooms?.number || order.stay_id || '—';
+  // Type de commande d'origine
+  const originalType = order.order_type || 'DINE_IN';
+  const isRoomService = originalType === 'ROOM_SERVICE';
+  const isTakeaway = originalType === 'TAKEAWAY';
+  const isDelivery = originalType === 'DELIVERY';
 
-  // Génération du bandeau de type de commande
+  // ✅ Récupération du numéro de chambre
+  let chargedRoomNumber = '—';
+  if (isRoomCharge) {
+    // 1. Si la commande a déjà un room_id associé
+    if (order.rooms?.number) {
+      chargedRoomNumber = order.rooms.number;
+    } 
+    // 2. Sinon, on cherche dans la liste des séjours actifs via le stayId passé en paramètre
+    else if (stayId && staysList) {
+      const stay = staysList.find((s: any) => s.id === stayId);
+      if (stay && stay.rooms?.number) {
+        chargedRoomNumber = stay.rooms.number;
+      }
+    }
+  } else {
+    chargedRoomNumber = order.rooms?.number || '—';
+  }
+
+  // Bandeau
   let orderTypeBanner = '';
-  if (isRoomService) orderTypeBanner = `<div class="highlight">🛏️ COMMANDE CHAMBRE</div>`;
+  if (isRoomService) orderTypeBanner = `<div class="highlight">🛏️ SERVICE EN CHAMBRE</div>`;
   else if (isTakeaway) orderTypeBanner = `<div class="highlight">🥡 À EMPORTER</div>`;
   else if (isDelivery) orderTypeBanner = `<div class="highlight">🛵 LIVRAISON</div>`;
+  else if (originalType === 'DINE_IN') {
+    orderTypeBanner = `<div class="highlight">🍽️ SUR PLACE (Table ${order.restaurant_tables?.number || '-'})</div>`;
+  }
 
-  // ✅ NOUVEAU : Statut du paiement
+  // Statut de paiement
   let paymentStatus = '';
   if (isRoomCharge) {
     paymentStatus = `<div class="row" style="color: #7c3aed; font-weight: bold; margin-top: 5px;">
       <span>Paiement</span>
-      <span>📌 Imputé au folio</span>
+      <span>📌 Imputé à la Ch. ${chargedRoomNumber}</span>
     </div>`;
   } else {
     paymentStatus = `<div class="row" style="color: #059669; font-weight: bold; margin-top: 5px;">
@@ -670,7 +687,7 @@ const printTicket = (order: Order, payData: any) => {
       .line{border-top:1px dashed #000;margin:10px 0;} 
       .row{display:flex;justify-content:space-between;}
       .total{font-size:16px;font-weight:bold;} 
-      .highlight { background: #f3f4f6; padding: 4px; border-radius: 4px; text-align: center; font-weight: bold; margin: 5px 0; }
+      .highlight { background: #f3f4f6; padding: 4px; border-radius: 4px; text-align: center; font-weight: bold; margin: 5px 0; font-size: 11px;}
     </style></head><body>
     <div class="c">
       <img src="/logo.png" style="max-width:120px;margin-bottom:8px;">
@@ -684,14 +701,11 @@ const printTicket = (order: Order, payData: any) => {
     <div class="row"><span>Commande</span><b>${payData.order_number}</b></div>
     <div class="row"><span>Date</span><span>${new Date().toLocaleString('fr-FR')}</span></div>
     
-    ${isRoomService && roomNumber !== '—' ? `<div class="row"><span>Chambre</span><b>${roomNumber}</b></div>` : ''}
-    
     <div class="line"></div>
     ${(order.restaurant_order_items || []).map((i: any) => `<div class="row"><span>${i.item_name} x${i.quantity}</span><span>${money(i.total_price)} fcfa</span></div>`).join('')}
     <div class="line"></div>
     <div class="row total"><span>TOTAL</span><span>${money(payData.total)} fcfa</span></div>
     
-    <!-- Ligne de paiement (Espèces, Carte, etc.) -->
     ${!isRoomCharge ? `
     <div class="row">
       <span>${label}</span>
@@ -701,7 +715,6 @@ const printTicket = (order: Order, payData: any) => {
     
     ${isCash && changeAmount > 0 ? `<div class="row"><span>Rendu monnaie</span><b>${money(changeAmount)} fcfa</b></div>` : ''}
     
-    <!-- ✅ NOUVEAU : Statut du paiement (Sur place ou Folio) -->
     <div class="line"></div>
     ${paymentStatus}
     
