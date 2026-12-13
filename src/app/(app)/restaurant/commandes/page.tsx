@@ -437,15 +437,14 @@ export default function CommandesPage() {
       console.error('Erreur chargement suppléments:', error);
     }
   };
-  // ✅ NOUVEAU : Fonctions pour gérer la sélection des suppléments (Pizzas)
+
+  // ✅ Fonctions de gestion des suppléments (placées correctement à l'intérieur du composant)
   const toggleSupplement = (supplement: MenuItem) => {
     setSelectedSupplements(prev => {
       const exists = prev.find(s => s.id === supplement.id);
       if (exists) {
-        // Si déjà sélectionné, on le retire
         return prev.filter(s => s.id !== supplement.id);
       }
-      // Sinon, on l'ajoute
       return [...prev, supplement];
     });
   };
@@ -453,13 +452,9 @@ export default function CommandesPage() {
   const confirmPizzaWithSupplements = () => {
     if (!selectedPizza) return;
     
-    // 1. Ajouter la pizza au panier
     addToCart(selectedPizza);
-    
-    // 2. Ajouter chaque supplément sélectionné au panier
     selectedSupplements.forEach(sup => addToCart(sup));
     
-    // 3. Fermer et réinitialiser la modale
     setShowSupplementsModal(false);
     setSelectedPizza(null);
     setSelectedSupplements([]);
@@ -666,24 +661,19 @@ export default function CommandesPage() {
         const newItems: CartItem[] = [];
         const updatedItems: CartItem[] = [];
 
-        // ✅ 1. Identifier correctement les nouveaux et les modifiés
         cart.forEach(cartItem => {
-          // On cherche l'article original correspondant dans la commande existante
           const original = originalItems.find(orig => 
             orig.id === cartItem.orderItemId || 
             ((orig as any).menu_item_id === cartItem.menuItemId && cartItem.menuItemId)
           );
 
           if (!original) {
-            // L'article n'existait pas dans la commande originale -> C'est un NOUVEAU
             newItems.push(cartItem);
           } else if (original.quantity !== cartItem.quantity || original.unit_price !== cartItem.price) {
-            // L'article existait mais la quantité ou le prix a changé -> MODIFIÉ
             updatedItems.push(cartItem);
           }
         });
 
-        // ✅ 2. Insérer UNIQUEMENT les nouveaux articles en base
         if (newItems.length > 0) {
           const itemsToInsert = applyWhiskyRule(newItems.map(item => ({
             item_name: item.name,
@@ -713,7 +703,6 @@ export default function CommandesPage() {
           if (itemsError) throw itemsError;
         }
 
-        // ✅ 3. Mettre à jour les articles modifiés
         for (const item of updatedItems) {
           await supabase.from('restaurant_order_items').update({ 
             quantity: item.quantity, 
@@ -721,16 +710,13 @@ export default function CommandesPage() {
           }).eq('id', item.orderItemId);
         }
 
-        // ✅ 4. Recalculer et mettre à jour le total de la commande
         const newTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
         await supabase.from('restaurant_orders').update({ total_amount: newTotal, status: 'SENT' }).eq('id', editingOrderId);
 
-        // ✅ 5. Imprimer les bons UNIQUEMENT pour les nouveaux et les modifiés
         const kitchenItemsToPrint = [...newItems.filter(i => getDestination(i) === 'KITCHEN'), ...updatedItems.filter(i => getDestination(i) === 'KITCHEN')];
         const barItemsToPrint = [...newItems.filter(i => getDestination(i) === 'BAR'), ...updatedItems.filter(i => getDestination(i) === 'BAR')];
 
         if (kitchenItemsToPrint.length > 0 || barItemsToPrint.length > 0) {
-          // On construit un objet "ordre temporaire" qui ne contient QUE les articles à imprimer
           const tempOrder: RestaurantOrder = {
             id: editingOrderId, 
             order_number: orders.find(o => o.id === editingOrderId)?.order_number || '',
@@ -873,7 +859,6 @@ export default function CommandesPage() {
     if (orderType === 'ROOM_SERVICE' && !selectedRoomId) { alert('Sélectionnez une chambre.'); return; }
     if (!selectedServerId) { alert('Sélectionnez un serveur.'); return; }
     
-    // ✅ MODIFICATION : Confirmation sans mention d'impression
     if (!confirm('Valider cette commande et l\'envoyer à la caisse ?')) return;
 
     setIsSubmittingOrder(true);
@@ -881,8 +866,6 @@ export default function CommandesPage() {
       const { data: { user } } = await supabase.auth.getUser();
 
       if (editingOrderId) {
-        // --- LOGIQUE DE MISE À JOUR POUR LA CAISSE ---
-        // ✅ 1. On cherche les articles qui ne sont PAS dans originalItems
         const newItems = cart.filter(item => 
           !originalItems.find(orig => 
             orig.id === item.orderItemId || 
@@ -919,7 +902,6 @@ export default function CommandesPage() {
           if (insertError) throw insertError;
         }
 
-        // ✅ 2. Mettre à jour le total et le statut
         const currentOrder = orders.find(o => o.id === editingOrderId);
         const currentTotal = currentOrder?.total_amount || 0;
         const addedTotal = newItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -929,11 +911,9 @@ export default function CommandesPage() {
           status: 'SERVED' 
         }).eq('id', editingOrderId);
 
-        // ✅ On ne réimprime PAS les bons ici.
         alert('✅ Commande mise à jour et envoyée à la caisse. (Pas de réimpression de bons).');
 
       } else {
-        // --- LOGIQUE DE CRÉATION POUR LA CAISSE ---
         const orderNumber = `CMD-${Date.now().toString().slice(-6)}`;
         const orderData: any = {
           site_id: siteId, order_type: orderType, order_number: orderNumber, status: 'SERVED',
@@ -983,7 +963,6 @@ export default function CommandesPage() {
         alert('✅ Commande validée et envoyée à la caisse ! Les bons ne sont pas réimprimés.');
       }
 
-      // Reset du formulaire
       setCart([]); setSelectedTableId(''); setSelectedRoomId(''); setSelectedServerId('');
       setEditingOrderId(null); setOriginalItems([]); setActiveTab('list'); setItemSearch('');
       loadOrders(); loadTables();
@@ -1067,7 +1046,6 @@ export default function CommandesPage() {
     if (!printWindow) { alert('Autorisez les popups.'); return; }
     const location = getLocationLabel(order).toUpperCase();
     
-    // ✅ DESIGN SIMPLIFIÉ (Noir & Blanc, sans cadre ni couleur)
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
@@ -1129,7 +1107,6 @@ export default function CommandesPage() {
     if (!printWindow) { alert('Autorisez les popups.'); return; }
     const location = getLocationLabel(order).toUpperCase();
     
-    // ✅ DESIGN SIMPLIFIÉ (Noir & Blanc, sans cadre ni couleur)
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
