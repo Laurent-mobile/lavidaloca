@@ -356,6 +356,13 @@ const loadAll = async () => {
     return float + inCash - expenses;
   }, [session, sessionPayments, cashExpenses]);
 
+const roomChargeTotal = useMemo(() => {
+  // On additionne les paiements de type 'ROOM_CHARGE' de la session en cours
+  return sessionPayments
+    .filter(p => p.method === 'ROOM_CHARGE')
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+}, [sessionPayments]);
+
 const closeSession = async () => {
   if (!session) return;
   if (!confirm('Clôturer cette session de caisse ?')) return;
@@ -1006,7 +1013,7 @@ const getOrderTypeLabel = (type?: string) => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
               <div className="text-sm text-emerald-700 mb-2">Ventes Totales</div>
               <div className="text-2xl font-bold text-emerald-900">
@@ -1026,6 +1033,20 @@ const getOrderTypeLabel = (type?: string) => {
                 {sessionPayments.filter(p => p.method === 'CASH').reduce((sum, p) => sum + Number(p.amount), 0).toLocaleString('fr-FR')} f CFA
               </div>
             </div>
+
+             {/* ✅ NOUVELLE CARTE : Room Charge */}
+  <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
+    <div className="text-sm text-purple-700 mb-2 flex items-center gap-1">
+      <Hotel className="w-3 h-3" />
+      Imputé aux chambres
+    </div>
+    <div className="text-2xl font-bold text-purple-900">
+      {roomChargeTotal.toLocaleString('fr-FR')} f CFA
+    </div>
+    <div className="text-xs text-purple-700 mt-2">
+      {sessionPayments.filter(p => p.method === 'ROOM_CHARGE').length} commande(s)
+    </div>
+  </div>
 
             <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
               <div className="text-sm text-purple-700 mb-2 flex items-center gap-1">
@@ -1068,6 +1089,13 @@ const getOrderTypeLabel = (type?: string) => {
                   <span>- Dépenses:</span>
                   <span>-{cashExpenses.reduce((sum, e) => sum + Number(e.amount), 0).toLocaleString('fr-FR')} f CFA</span>
                 </div>
+                <div className="flex justify-between text-amber-700 font-semibold border-t border-amber-200 pt-1 mt-1">
+  <span>Solde en tiroir :</span>
+  <span>{money(expectedCash)} f CFA</span>
+</div>
+<div className="flex justify-between text-purple-600 text-[10px] mt-1">
+  <span>(hors {money(roomChargeTotal)} f CFA sur folio)</span>
+</div>
               </div>
             </div>
           </div>
