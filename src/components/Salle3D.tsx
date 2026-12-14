@@ -10,8 +10,9 @@ interface RestaurantTable {
   number: string;
   capacity: number;
   zone_id: string;
-  status: string; // ✅ string au lieu du union strict
-  restaurant_zones?: { name: string; color?: string };
+  status: string;
+  // ✅ On accepte n'importe quel objet qui a au moins name (et color optionnel)
+  restaurant_zones?: { name?: string; color?: string } | null;
 }
 
 interface Props {

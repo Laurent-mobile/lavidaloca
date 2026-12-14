@@ -21,9 +21,14 @@ interface RestaurantTable {
   number: string;
   capacity: number;
   zone_id: string;
-  // ✅ On accepte n'importe quelle chaîne, comme la base de données
   status: string;
-  restaurant_zones?: Zone;
+  restaurant_zones?: { 
+    id?: string; 
+    name?: string; 
+    description?: string; 
+    color?: string; 
+    is_active?: boolean;
+  } | null;
 }
 
 const ZONE_ICONS: Record<string, string> = {
