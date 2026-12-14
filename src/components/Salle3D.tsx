@@ -4,12 +4,13 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Text, Box, Plane } from '@react-three/drei';
 import { useMemo } from 'react';
 
+
 interface RestaurantTable {
   id: string;
   number: string;
   capacity: number;
   zone_id: string;
-  status: string;
+  status: string; // ✅ string au lieu du union strict
   restaurant_zones?: { name: string; color?: string };
 }
 

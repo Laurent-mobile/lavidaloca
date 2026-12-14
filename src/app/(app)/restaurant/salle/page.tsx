@@ -21,7 +21,8 @@ interface RestaurantTable {
   number: string;
   capacity: number;
   zone_id: string;
-  status: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'DIRTY' | 'OUT_OF_ORDER';
+  // ✅ On accepte n'importe quelle chaîne, comme la base de données
+  status: string;
   restaurant_zones?: Zone;
 }
 
