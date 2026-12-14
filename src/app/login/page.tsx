@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ChefHat } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -13,170 +13,193 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-const handleLogin = async (e: React.FormEvent) => {
-  e.preventDefault();
-  setLoading(true);
-  setError("");
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
 
-  // 1. Authenticate user
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-  if (authError) {
-    setError(authError.message);
-    setLoading(false);
-    return;
-  }
-
-  if (authData.user) {
-    // 2. Fetch user profile
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role, site_id, sites(id)")
-      .eq("id", authData.user.id)
-      .single();
-
-    if (profileError || !profile) {
-      setError("Profil utilisateur introuvable. Contactez l'administrateur.");
+    if (authError) {
+      setError(authError.message);
       setLoading(false);
       return;
     }
 
-    // 3. ✅ NOUVEAU : Enregistrer la connexion dans les logs
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token && profile.site_id) {
-        await supabase.rpc('log_activity', {
-          p_site_id: profile.site_id,
-          p_action_type: 'LOGIN',
-          p_entity_type: 'AUTH',
-          p_description: `Connexion réussie de ${email}`,
-          p_metadata: {
-            email: email,
-            role: profile.role,
-            user_agent: navigator.userAgent,
-          }
-        });
+    if (authData.user) {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, site_id, sites(id)")
+        .eq("id", authData.user.id)
+        .single();
+
+      if (profileError || !profile) {
+        setError("Profil utilisateur introuvable. Contactez l'administrateur.");
+        setLoading(false);
+        return;
       }
-    } catch (logErr) {
-      // Ne pas bloquer la connexion si le log échoue
-      console.warn('Impossible d\'enregistrer le log de connexion:', logErr);
-    }
 
-    const role = profile.role?.toUpperCase();
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token && profile.site_id) {
+          await supabase.rpc('log_activity', {
+            p_site_id: profile.site_id,
+            p_action_type: 'LOGIN',
+            p_entity_type: 'AUTH',
+            p_description: `Connexion réussie de ${email}`,
+            p_metadata: {
+              email: email,
+              role: profile.role,
+              user_agent: navigator.userAgent,
+            }
+          });
+        }
+      } catch (logErr) {
+        console.warn('Impossible d\'enregistrer le log de connexion:', logErr);
+      }
 
-    // 4. Role-based redirection
-    if (
-      role === "RESTAURANT_CASHIER" ||
-      role === "SERVER" ||
-      role === "CHEF" ||
-      role === "RESTAURANT_MANAGER"
-    ) {
-      router.push("/restaurant");
-    } else {
-      router.push("/");
+      const role = profile.role?.toUpperCase();
+
+      if (
+        role === "RESTAURANT_CASHIER" ||
+        role === "SERVER" ||
+        role === "CHEF" ||
+        role === "RESTAURANT_MANAGER"
+      ) {
+        router.push("/restaurant");
+      } else {
+        router.push("/");
+      }
+      
+      router.refresh();
     }
-    
-    router.refresh();
-  }
-};
+  };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-900 via-purple-900 to-indigo-900 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
-        <div className="flex flex-col items-center mb-6">
-          <img src="/logo.png" alt="Logo LA VIDA-LOCA" className="w-18 h-18 object-contain mb-2" />
-          <h1 className="text-2xl font-bold text-slate-900">LA VIDA-LOCA</h1>
-          <p className="text-sm text-slate-500 text-center">
-            Connexion à l'espace de gestion<br/>Hôtel & Restaurant
-          </p>
-        </div>
+    <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden">
+      {/* ✅ FOND ANIMÉ AVEC BLOBS COLORÉS */}
+      <div className="absolute inset-0 bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-950" />
+      
+      {/* Blob 1 - violet */}
+      <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full bg-purple-600/40 blur-[120px] animate-pulse" />
+      
+      {/* Blob 2 - indigo */}
+      <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] rounded-full bg-indigo-600/40 blur-[120px] animate-pulse" style={{ animationDelay: '1s' }} />
+      
+      {/* Blob 3 - cyan */}
+      <div className="absolute top-[40%] right-[10%] w-[400px] h-[400px] rounded-full bg-cyan-500/20 blur-[120px] animate-pulse" style={{ animationDelay: '2s' }} />
+      
+      {/* Blob 4 - rose */}
+      <div className="absolute bottom-[10%] left-[10%] w-[350px] h-[350px] rounded-full bg-pink-500/20 blur-[120px] animate-pulse" style={{ animationDelay: '1.5s' }} />
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Email
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-3 w-5 h-5 text-slate-400" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-                placeholder="votre@email.com"
-                required
+      {/* ✅ CARTE GLASSMORPHISM */}
+      <div className="relative w-full max-w-md">
+        {/* Halo lumineux derrière la carte */}
+        <div className="absolute -inset-1 bg-gradient-to-r from-purple-600 via-pink-500 to-indigo-600 rounded-3xl opacity-30 blur-2xl" />
+        
+        <div className="relative bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl shadow-2xl p-8">
+          {/* Effet de reflet en haut de la carte */}
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+          
+          <div className="flex flex-col items-center mb-8">
+            <div className="relative mb-4">
+              {/* Halo autour du logo */}
+              <div className="absolute -inset-2 bg-gradient-to-r from-yellow-400 to-pink-500 rounded-full opacity-50 blur-xl" />
+              <img 
+                src="/logo.png" 
+                alt="Logo LA VIDA-LOCA" 
+                className="relative w-20 h-20 object-contain rounded-full bg-white/10 p-2 backdrop-blur-sm border border-white/20" 
               />
             </div>
+            <h1 className="text-3xl font-bold text-white tracking-tight">LA VIDA-LOCA</h1>
+            <p className="text-sm text-white/70 text-center mt-2">
+              Connexion à l'espace de gestion<br/>Hôtel & Restaurant
+            </p>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Mot de passe
-            </label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-3 w-5 h-5 text-slate-400" />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-                placeholder="••••••••"
-                required
-              />
+          <form onSubmit={handleLogin} className="space-y-5">
+            <div>
+              <label className="block text-sm font-medium text-white/80 mb-2">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/50" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-purple-400/50 focus:bg-white/15 transition-all backdrop-blur-sm"
+                  placeholder="votre@email.com"
+                  required
+                />
+              </div>
             </div>
-          </div>
 
-          {error && (
-            <div className="bg-red-50 text-red-700 text-sm p-3 rounded-lg border border-red-200 flex items-start gap-2">
-              <span className="mt-0.5">⚠️</span>
-              <span>{error}</span>
+            <div>
+              <label className="block text-sm font-medium text-white/80 mb-2">
+                Mot de passe
+              </label>
+              <div className="relative">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/50" />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-12 pr-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-purple-400/50 focus:bg-white/15 transition-all backdrop-blur-sm"
+                  placeholder="••••••••"
+                  required
+                />
+              </div>
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Connexion en cours...
-              </>
-            ) : (
-              "Se connecter"
+            {error && (
+              <div className="bg-red-500/20 backdrop-blur-sm border border-red-400/30 text-red-200 text-sm p-3 rounded-xl flex items-start gap-2">
+                <span className="mt-0.5">⚠️</span>
+                <span>{error}</span>
+              </div>
             )}
-          </button>
-        </form>
 
-        {/* 
-<div className="mt-6 p-4 bg-slate-50 rounded-lg text-xs text-slate-600 border border-slate-200">
-  <p className="font-semibold mb-2 flex items-center gap-2">
-    <Lock className="w-3 h-3" /> Comptes de test :
-  </p>
-  <div className="space-y-1.5">
-    <p className="flex items-center gap-2">
-      <span>👔</span> 
-      <span className="font-medium">Directeur :</span> 
-      <span className="text-slate-800">directeur@vidaloca.bf / Admin1234!</span>
-    </p>
-    <p className="flex items-center gap-2">
-      <span>🛎️</span> 
-      <span className="font-medium">Réception :</span> 
-      <span className="text-slate-800">reception@vidaloca.bf / Recep1234!</span>
-    </p>
-    <p className="flex items-center gap-2 pt-1 border-t border-slate-200 mt-1">
-      <ChefHat className="w-3 h-3 text-amber-600" /> 
-      <span className="font-medium text-amber-700">Restaurant :</span> 
-      <span className="text-slate-800">cashier@vidaloca.bf / Resto1234!</span>
-    </p>
-  </div>
-</div>
-*/}
+            <button
+              type="submit"
+              disabled={loading}
+              className="relative w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-3 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-purple-500/30 overflow-hidden group"
+            >
+              {/* Effet de brillance qui traverse le bouton */}
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
+              
+              {loading ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Connexion en cours...
+                </>
+              ) : (
+                "Se connecter"
+              )}
+            </button>
+          </form>
+
+          {/* Pied de carte décoratif */}
+          <div className="mt-8 pt-6 border-t border-white/10 text-center">
+            <p className="text-xs text-white/50">
+              © 2026 LA VIDA-LOCA · PMS
+            </p>
+          </div>
+        </div>
       </div>
+
+      {/* ✅ STYLES POUR LES ANIMATIONS (à ajouter dans globals.css si non défini) */}
+      <style jsx>{`
+        @keyframes pulse {
+          0%, 100% { transform: scale(1); opacity: 0.4; }
+          50% { transform: scale(1.1); opacity: 0.6; }
+        }
+        .animate-pulse {
+          animation: pulse 4s ease-in-out infinite;
+        }
+      `}</style>
     </div>
   );
 }
