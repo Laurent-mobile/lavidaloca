@@ -4,8 +4,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { 
   LayoutGrid, Search, Plus, X, CheckCircle, AlertCircle, 
-  Users, Edit2, Trash2, Save
+  Users, Edit2, Trash2, Save, Box as BoxIcon
 } from 'lucide-react';
+import Salle3D from '@/components/Salle3D';
 
 interface Zone {
   id: string;
@@ -50,6 +51,9 @@ export default function SallePage() {
   const [zoneFilter, setZoneFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  
+  // ✅ NOUVEAU : Mode de vue (2D ou 3D)
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('3d');
 
   // États CRUD table
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -138,34 +142,59 @@ export default function SallePage() {
     setIsFormOpen(true);
   };
 
-  const handleSaveTable = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.number || !form.zone_id) {
-      alert('Le numéro et la zone sont obligatoires.');
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      if (editingTable) {
-        const { error } = await supabase.from('restaurant_tables')
-          .update({ number: form.number, capacity: form.capacity, zone_id: form.zone_id })
-          .eq('id', editingTable.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('restaurant_tables')
-          .insert({ site_id: siteId, number: form.number, capacity: form.capacity, zone_id: form.zone_id, status: 'AVAILABLE' });
-        if (error) throw error;
+const handleSaveTable = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!form.number || !form.zone_id) {
+    alert('Le numéro et la zone sont obligatoires.');
+    return;
+  }
+  setIsSubmitting(true);
+  try {
+    if (editingTable) {
+      const { error } = await supabase.from('restaurant_tables')
+        .update({ number: form.number, capacity: form.capacity, zone_id: form.zone_id })
+        .eq('id', editingTable.id);
+      if (error) throw error;
+    } else {
+      // ✅ Vérification anti-doublon AVANT l'insertion
+      const { data: existing } = await supabase
+        .from('restaurant_tables')
+        .select('id')
+        .eq('site_id', siteId)
+        .eq('number', form.number.trim())
+        .maybeSingle();
+
+      if (existing) {
+        alert(`⛔ La table "${form.number}" existe déjà.\n\nChoisissez un autre numéro.`);
+        setIsSubmitting(false);
+        return;
       }
-      setIsFormOpen(false);
-      loadTables();
-      alert('✅ Table enregistrée !');
-    } catch (error: any) {
-      console.error('Erreur:', error);
-      alert('Erreur : ' + error.message);
-    } finally {
-      setIsSubmitting(false);
+
+      const { error } = await supabase.from('restaurant_tables')
+        .insert({
+          site_id: siteId,
+          number: form.number.trim(),
+          capacity: form.capacity,
+          zone_id: form.zone_id,
+          status: 'AVAILABLE'
+        });
+      if (error) throw error;
     }
-  };
+    setIsFormOpen(false);
+    loadTables();
+    alert('✅ Table enregistrée !');
+  } catch (error: any) {
+    console.error('Erreur:', error);
+    // ✅ Gestion de l'erreur 23505 (duplicate key)
+    if (error.code === '23505' || error.message?.includes('duplicate key')) {
+      alert(`⛔ Le numéro de table "${form.number}" est déjà utilisé.\n\nChoisissez un autre numéro.`);
+    } else {
+      alert('Erreur : ' + error.message);
+    }
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   const openDeleteModal = (table: RestaurantTable) => {
     setTableToDelete(table);
@@ -212,13 +241,36 @@ export default function SallePage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Gérez vos tables, zones et leur organisation.</p>
         </div>
-        <button 
-          onClick={openCreateForm}
-          className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
-        >
-          <Plus className="w-5 h-5" />
-          Nouvelle Table
-        </button>
+        
+        {/* ✅ NOUVEAU : Sélecteur 2D / 3D + Bouton Nouvelle Table */}
+        <div className="flex items-center gap-3">
+          <div className="flex bg-slate-100 rounded-lg p-1">
+            <button
+              onClick={() => setViewMode('2d')}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                viewMode === '2d' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" /> 2D
+            </button>
+            <button
+              onClick={() => setViewMode('3d')}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                viewMode === '3d' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <BoxIcon className="w-4 h-4" /> 3D
+            </button>
+          </div>
+          
+          <button 
+            onClick={openCreateForm}
+            className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"
+          >
+            <Plus className="w-5 h-5" />
+            Nouvelle Table
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -263,6 +315,7 @@ export default function SallePage() {
         </select>
       </div>
 
+      {/* ✅ Rendu conditionnel 2D / 3D */}
       {loading ? (
         <div className="flex items-center justify-center h-64">
           <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
@@ -273,6 +326,13 @@ export default function SallePage() {
           <h3 className="text-lg font-medium text-slate-900">Aucune table trouvée</h3>
           <p className="text-slate-500 text-sm">Cliquez sur "Nouvelle Table" pour commencer.</p>
         </div>
+      ) : viewMode === '3d' ? (
+        <Salle3D 
+          tables={filteredTables} 
+          onSelectTable={(table) => {
+            if (table.status !== 'OCCUPIED') openEditForm(table);
+          }} 
+        />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
           {filteredTables.map((table) => {
