@@ -574,7 +574,130 @@ export default function MaintenancePage() {
           </select>
         </div>
       )}
+{activeTab === 'equipment' && (
+  <div className="space-y-3">
+    {equipment.length === 0 ? (
+      <div className="text-center py-12 bg-slate-50 rounded-lg">
+        <Settings className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+        <p className="text-sm text-slate-500">Aucun équipement enregistré</p>
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        {equipment.map(eq => (
+          <div key={eq.id} className="bg-white border border-slate-200 rounded-lg p-4">
+            <div className="flex justify-between items-start mb-2">
+              <div>
+                <h4 className="font-bold text-slate-900">{eq.name}</h4>
+                <span className="text-xs text-slate-500">
+                  {equipmentCategories.find(c => c.id === eq.category)?.icon}{' '}
+                  {equipmentCategories.find(c => c.id === eq.category)?.label || eq.category}
+                </span>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingEquipment(eq);
+                  setEquipmentForm({
+                    name: eq.name, category: eq.category, location: eq.location || '',
+                    brand: eq.brand || '', model: eq.model || '', serial_number: eq.serial_number || '',
+                    installation_date: eq.installation_date || '', warranty_expiry: eq.warranty_expiry || '',
+                    notes: eq.notes || '',
+                  });
+                  setShowEquipmentForm(true);
+                }}
+                className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"
+              >
+                <Edit className="w-4 h-4" />
+              </button>
+            </div>
+            {eq.location && <p className="text-xs text-slate-600">📍 {eq.location}</p>}
+            {eq.brand && <p className="text-xs text-slate-500">Marque : {eq.brand}</p>}
+            {eq.model && <p className="text-xs text-slate-500">Modèle : {eq.model}</p>}
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+)}
 
+{activeTab === 'preventive' && (
+  <div className="space-y-3">
+    {preventiveTasks.length === 0 ? (
+      <div className="text-center py-12 bg-slate-50 rounded-lg">
+        <Shield className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+        <p className="text-sm text-slate-500">Aucune tâche préventive planifiée</p>
+      </div>
+    ) : (
+      <div className="space-y-2">
+        {preventiveTasks.map(task => {
+          const freqLabels: Record<string, string> = {
+            WEEKLY: 'Hebdomadaire', MONTHLY: 'Mensuelle', QUARTERLY: 'Trimestrielle',
+            SEMI_ANNUAL: 'Semestrielle', ANNUAL: 'Annuelle',
+          };
+          const nextDate = new Date(task.next_date);
+          const isOverdue = nextDate < new Date();
+          return (
+            <div key={task.id} className="bg-white border border-slate-200 rounded-lg p-4 flex justify-between items-center">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-bold text-slate-900">{task.title}</span>
+                  <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800">{freqLabels[task.frequency] || task.frequency}</span>
+                  {isOverdue && <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-800">⏰ En retard</span>}
+                </div>
+                {task.description && <p className="text-xs text-slate-600">{task.description}</p>}
+                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                  {task.equipment && <span>⚙️ {task.equipment.name}</span>}
+                  <span>📅 Prochaine : {nextDate.toLocaleDateString('fr-FR')}</span>
+                  {task.assigned_to && <span>👷 {task.assigned_to}</span>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+)}
+
+{activeTab === 'history' && (
+  <div className="space-y-3">
+    {(() => {
+      const historyRequests = requests.filter(r => ['COMPLETED', 'CANCELLED'].includes(r.status));
+      if (historyRequests.length === 0) {
+        return (
+          <div className="text-center py-12 bg-slate-50 rounded-lg">
+            <History className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+            <p className="text-sm text-slate-500">Aucune maintenance clôturée</p>
+          </div>
+        );
+      }
+      return historyRequests.map(req => {
+        const status = statusConfig[req.status as keyof typeof statusConfig];
+        const priority = priorities.find(p => p.id === req.priority);
+        const type = maintenanceTypes.find(t => t.id === req.type);
+        const selectedRoom = rooms.find(r => r.id === req.room_id);
+        return (
+          <div key={req.id} className="bg-white border border-slate-200 rounded-lg p-4 opacity-90">
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <span className="font-bold text-slate-900">{req.title}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded font-medium ${type?.color}`}>{type?.icon} {type?.label}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded font-medium ${status?.color}`}>{status?.icon} {status?.label}</span>
+                </div>
+                <p className="text-xs text-slate-600">{req.description}</p>
+                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                  {selectedRoom && <span>🚪 Ch. {selectedRoom.number}</span>}
+                  {req.completed_at && <span>✅ Terminée le {new Date(req.completed_at).toLocaleDateString('fr-FR')}</span>}
+                  {req.actual_cost > 0 && <span>💰 {Number(req.actual_cost).toLocaleString('fr-FR')} FCFA</span>}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      });
+    })()}
+  </div>
+)}
       {/* Liste des demandes */}
       {activeTab === 'requests' && (
         <div>
