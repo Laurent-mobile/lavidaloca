@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
-import { Palmtree, Lock, Mail, ChefHat } from "lucide-react";
+import { Lock, Mail, ChefHat } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -87,7 +87,7 @@ const handleLogin = async (e: React.FormEvent) => {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-900 via-purple-900 to-indigo-900 p-4">
       <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <Palmtree className="w-12 h-12 text-yellow-500 mb-2" />
+          <img src="/logo.png" alt="Logo LA VIDA-LOCA" className="w-18 h-18 object-contain mb-2" />
           <h1 className="text-2xl font-bold text-slate-900">LA VIDA-LOCA</h1>
           <p className="text-sm text-slate-500 text-center">
             Connexion à l'espace de gestion<br/>Hôtel & Restaurant
