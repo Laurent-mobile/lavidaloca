@@ -152,28 +152,30 @@ const handleLogin = async (e: React.FormEvent) => {
           </button>
         </form>
 
-        <div className="mt-6 p-4 bg-slate-50 rounded-lg text-xs text-slate-600 border border-slate-200">
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            <Lock className="w-3 h-3" /> Comptes de test :
-          </p>
-          <div className="space-y-1.5">
-            <p className="flex items-center gap-2">
-              <span>👔</span> 
-              <span className="font-medium">Directeur :</span> 
-              <span className="text-slate-800">directeur@vidaloca.bf / Admin1234!</span>
-            </p>
-            <p className="flex items-center gap-2">
-              <span>🛎️</span> 
-              <span className="font-medium">Réception :</span> 
-              <span className="text-slate-800">reception@vidaloca.bf / Recep1234!</span>
-            </p>
-            <p className="flex items-center gap-2 pt-1 border-t border-slate-200 mt-1">
-              <ChefHat className="w-3 h-3 text-amber-600" /> 
-              <span className="font-medium text-amber-700">Restaurant :</span> 
-              <span className="text-slate-800">cashier@vidaloca.bf / Resto1234!</span>
-            </p>
-          </div>
-        </div>
+        {/* 
+<div className="mt-6 p-4 bg-slate-50 rounded-lg text-xs text-slate-600 border border-slate-200">
+  <p className="font-semibold mb-2 flex items-center gap-2">
+    <Lock className="w-3 h-3" /> Comptes de test :
+  </p>
+  <div className="space-y-1.5">
+    <p className="flex items-center gap-2">
+      <span>👔</span> 
+      <span className="font-medium">Directeur :</span> 
+      <span className="text-slate-800">directeur@vidaloca.bf / Admin1234!</span>
+    </p>
+    <p className="flex items-center gap-2">
+      <span>🛎️</span> 
+      <span className="font-medium">Réception :</span> 
+      <span className="text-slate-800">reception@vidaloca.bf / Recep1234!</span>
+    </p>
+    <p className="flex items-center gap-2 pt-1 border-t border-slate-200 mt-1">
+      <ChefHat className="w-3 h-3 text-amber-600" /> 
+      <span className="font-medium text-amber-700">Restaurant :</span> 
+      <span className="text-slate-800">cashier@vidaloca.bf / Resto1234!</span>
+    </p>
+  </div>
+</div>
+*/}
       </div>
     </div>
   );
