@@ -14,7 +14,7 @@ import {
   Palette, Sparkles, Layers, LayoutTemplate
 } from 'lucide-react';
 import RequirePermission from '@/components/RequirePermission';
-import { useTheme } from '@/components/ThemeProvider';
+import { useTheme, type Theme } from '@/components/ThemeProvider';
 
 export default function ParametresPage() {
   const supabase = createClient();
