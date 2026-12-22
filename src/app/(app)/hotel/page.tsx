@@ -1,3 +1,4 @@
+//src/app/(app)/hotel/page.tsx
 'use client';
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -20,16 +21,12 @@ const STATUS_CFG: Record<string, { label: string; color: string; icon: any }> = 
   DIRTY: { label: 'À nettoyer', color: 'bg-orange-100 text-orange-800 border-orange-200', icon: Wrench },
   OUT_OF_ORDER: { label: 'Hors service', color: 'bg-red-100 text-red-800 border-red-200', icon: AlertTriangle },
 };
-// ✅ Helper pour formater les dates en français
+
 const formatDateFR = (dateStr: string | Date | null | undefined): string => {
   if (!dateStr) return '—';
   const date = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
   if (isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('fr-FR', { 
-    day: '2-digit', 
-    month: 'short', 
-    year: 'numeric' 
-  });
+  return date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 export default function HotelDashboardPage() {
@@ -42,53 +39,38 @@ export default function HotelDashboardPage() {
   const [departures, setDepartures] = useState<any[]>([]);
   const [maintenance, setMaintenance] = useState<any[]>([]);
   const [reservations, setReservations] = useState<any[]>([]);
-
-  // ✅ NOUVEAU : États pour la période
   const [period, setPeriod] = useState<Period>('today');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
 
-  // Calcul des dates en fonction de la période
   const getDateRange = () => {
     const now = new Date();
     let start = new Date();
     let end = new Date();
-
     switch (period) {
       case 'today':
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        break;
-      case 'week':
+        start.setHours(0, 0, 0, 0); end.setHours(23, 59, 59, 999); break;
+      case 'week': {
         const day = now.getDay();
         const diffToMonday = day === 0 ? -6 : 1 - day;
-        start = new Date(now);
-        start.setDate(now.getDate() + diffToMonday);
-        start.setHours(0, 0, 0, 0);
-        end = new Date(start);
-        end.setDate(start.getDate() + 6);
-        end.setHours(23, 59, 59, 999);
+        start = new Date(now); start.setDate(now.getDate() + diffToMonday); start.setHours(0, 0, 0, 0);
+        end = new Date(start); end.setDate(start.getDate() + 6); end.setHours(23, 59, 59, 999);
         break;
+      }
       case 'month':
         start = new Date(now.getFullYear(), now.getMonth(), 1);
-        end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-        break;
+        end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999); break;
       case 'year':
         start = new Date(now.getFullYear(), 0, 1);
-        end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
-        break;
+        end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999); break;
       case 'custom':
         if (customStart && customEnd) {
-          start = new Date(customStart);
-          end = new Date(customEnd);
-          end.setHours(23, 59, 59, 999);
+          start = new Date(customStart); end = new Date(customEnd); end.setHours(23, 59, 59, 999);
         } else {
-          start.setHours(0, 0, 0, 0);
-          end.setHours(23, 59, 59, 999);
+          start.setHours(0, 0, 0, 0); end.setHours(23, 59, 59, 999);
         }
         break;
     }
-
     return {
       start: start.toISOString().split('T')[0],
       end: end.toISOString().split('T')[0],
@@ -100,58 +82,25 @@ export default function HotelDashboardPage() {
   const load = async () => {
     if (!siteId) return;
     setLoading(true);
-    const { start, end, startISO, endISO } = getDateRange();
-
+    const { start, end } = getDateRange();
     try {
       const [roomsRes, staysRes, arrivalsRes, departuresRes, reservationsRes] = await Promise.all([
-        supabase
-          .from('rooms')
+        supabase.from('rooms')
           .select('id, number, floor, status, category_id, room_categories(code, name, base_price)')
-          .eq('site_id', siteId)
-          .order('number'),
-
-        supabase
-          .from('stays')
-          .select(`
-            id, room_id, check_in_at, check_out_at, folio_balance, nightly_rate, status,
-            rooms(number), customers(first_name, last_name), reservations(number, check_out_date, total_amount)
-          `)
-          .eq('status', 'IN_HOUSE')
-          .order('check_in_at', { ascending: false }),
-
-        // Arrivées sur la période
-        supabase
-          .from('reservations')
-          .select(`
-            id, number, check_in_date, check_out_date, status, adults, children, nightly_rate, total_amount,
-            customers(first_name, last_name, phone), rooms(number), room_categories(code, name)
-          `)
-          .eq('site_id', siteId)
-          .gte('check_in_date', start)
-          .lte('check_in_date', end)
-          .in('status', ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'])
-          .order('check_in_date'),
-
-        // Départs sur la période
-        supabase
-          .from('reservations')
-          .select(`
-            id, number, check_in_date, check_out_date, status, total_amount, nightly_rate,
-            customers(first_name, last_name), rooms(number), room_categories(code, name)
-          `)
-          .eq('site_id', siteId)
-          .gte('check_out_date', start)
-          .lte('check_out_date', end)
-          .in('status', ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'])
-          .order('check_out_date'),
-
-        // Toutes les réservations de la période pour les stats
-        supabase
-          .from('reservations')
-          .select(`
-            id, number, check_in_date, check_out_date, status, total_amount, nightly_rate, adults, children,
-            customers(first_name, last_name), rooms(number), room_categories(code, name)
-          `)
+          .eq('site_id', siteId).order('number'),
+        supabase.from('stays')
+          .select(`id, room_id, check_in_at, check_out_at, folio_balance, nightly_rate, status, rooms(number), customers(first_name, last_name), reservations(number, check_out_date, total_amount)`)
+          .eq('status', 'IN_HOUSE').order('check_in_at', { ascending: false }),
+        supabase.from('reservations')
+          .select(`id, number, check_in_date, check_out_date, status, adults, children, nightly_rate, total_amount, customers(first_name, last_name, phone), rooms(number), room_categories(code, name)`)
+          .eq('site_id', siteId).gte('check_in_date', start).lte('check_in_date', end)
+          .in('status', ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT']).order('check_in_date'),
+        supabase.from('reservations')
+          .select(`id, number, check_in_date, check_out_date, status, total_amount, nightly_rate, customers(first_name, last_name), rooms(number), room_categories(code, name)`)
+          .eq('site_id', siteId).gte('check_out_date', start).lte('check_out_date', end)
+          .in('status', ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT']).order('check_out_date'),
+        supabase.from('reservations')
+          .select(`id, number, check_in_date, check_out_date, status, total_amount, nightly_rate, adults, children, customers(first_name, last_name), rooms(number), room_categories(code, name)`)
           .eq('site_id', siteId)
           .or(`check_in_date.gte.${start},check_out_date.gte.${start}`)
           .lte('check_in_date', end)
@@ -161,44 +110,18 @@ export default function HotelDashboardPage() {
       const pick = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
 
       setRooms(roomsRes.data || []);
-      setStays((staysRes.data || []).map((s: any) => ({
-        ...s,
-        rooms: pick(s.rooms),
-        customers: pick(s.customers),
-        reservations: pick(s.reservations)
-      })));
-      setArrivals((arrivalsRes.data || []).map((r: any) => ({
-        ...r,
-        customers: pick(r.customers),
-        rooms: pick(r.rooms),
-        room_categories: pick(r.room_categories)
-      })));
-      setDepartures((departuresRes.data || []).map((r: any) => ({
-        ...r,
-        customers: pick(r.customers),
-        rooms: pick(r.rooms),
-        room_categories: pick(r.room_categories)
-      })));
-      setReservations((reservationsRes.data || []).map((r: any) => ({
-        ...r,
-        customers: pick(r.customers),
-        rooms: pick(r.rooms),
-        room_categories: pick(r.room_categories)
-      })));
+      setStays((staysRes.data || []).map((s: any) => ({ ...s, rooms: pick(s.rooms), customers: pick(s.customers), reservations: pick(s.reservations) })));
+      setArrivals((arrivalsRes.data || []).map((r: any) => ({ ...r, customers: pick(r.customers), rooms: pick(r.rooms), room_categories: pick(r.room_categories) })));
+      setDepartures((departuresRes.data || []).map((r: any) => ({ ...r, customers: pick(r.customers), rooms: pick(r.rooms), room_categories: pick(r.room_categories) })));
+      setReservations((reservationsRes.data || []).map((r: any) => ({ ...r, customers: pick(r.customers), rooms: pick(r.rooms), room_categories: pick(r.room_categories) })));
 
-      // Maintenance (table optionnelle)
       try {
-        const { data } = await supabase
-          .from('maintenance_requests')
-          .select('*')
-          .eq('site_id', siteId)
+        const { data } = await supabase.from('maintenance_requests')
+          .select('*').eq('site_id', siteId)
           .in('status', ['OPEN', 'PENDING', 'IN_PROGRESS'])
-          .order('created_at', { ascending: false })
-          .limit(10);
+          .order('created_at', { ascending: false }).limit(10);
         setMaintenance(data || []);
-      } catch {
-        setMaintenance([]);
-      }
+      } catch { setMaintenance([]); }
     } catch (e) {
       console.error('Erreur dashboard hôtel:', e);
     } finally {
@@ -206,11 +129,8 @@ export default function HotelDashboardPage() {
     }
   };
 
-  useEffect(() => {
-    if (siteId) load();
-  }, [siteId, period, customStart, customEnd]);
+  useEffect(() => { if (siteId) load(); }, [siteId, period, customStart, customEnd]);
 
-  // ✅ Stats calculées en fonction de la période
   const stats = useMemo(() => {
     const total = rooms.length;
     const byStatus: Record<string, number> = {};
@@ -218,13 +138,9 @@ export default function HotelDashboardPage() {
     const occupied = byStatus.OCCUPIED || 0;
     const occupancy = total ? Math.round((occupied / total) * 100) : 0;
     const folioTotal = stays.reduce((s, x) => s + Number(x.folio_balance || 0), 0);
-
-    // Revenue sur la période
     const periodRevenue = reservations
       .filter(r => ['CHECKED_OUT', 'CHECKED_IN'].includes(r.status))
       .reduce((sum, r) => sum + Number(r.total_amount || 0), 0);
-
-    // Nombre de nuits vendues sur la période
     const nightsSold = reservations
       .filter(r => ['CHECKED_OUT', 'CHECKED_IN'].includes(r.status))
       .reduce((sum, r) => {
@@ -233,24 +149,11 @@ export default function HotelDashboardPage() {
         ));
         return sum + nights;
       }, 0);
-
-    // Taux d'occupation moyen sur la période
     const periodDays = Math.max(1, Math.ceil(
       (new Date(getDateRange().end).getTime() - new Date(getDateRange().start).getTime()) / 86400000
     ));
     const avgOccupancy = total > 0 ? Math.round((nightsSold / (total * periodDays)) * 100) : 0;
-
-    return {
-      total,
-      byStatus,
-      occupied,
-      occupancy,
-      folioTotal,
-      periodRevenue,
-      nightsSold,
-      avgOccupancy,
-      periodDays
-    };
+    return { total, byStatus, occupied, occupancy, folioTotal, periodRevenue, nightsSold, avgOccupancy, periodDays };
   }, [rooms, stays, reservations]);
 
   const categories = useMemo(() => {
@@ -265,11 +168,7 @@ export default function HotelDashboardPage() {
   }, [rooms]);
 
   const periodLabels: Record<Period, string> = {
-    today: "Aujourd'hui",
-    week: 'Cette semaine',
-    month: 'Ce mois',
-    year: 'Cette année',
-    custom: 'Période personnalisée'
+    today: "Aujourd'hui", week: 'Cette semaine', month: 'Ce mois', year: 'Cette année', custom: 'Période personnalisée'
   };
 
   if (profileLoading || loading) {
@@ -281,19 +180,19 @@ export default function HotelDashboardPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
-      {/* Header avec sélecteur de période */}
+    <div className="p-4 lg:p-6 space-y-6 app-bg">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
             <BedDouble className="w-7 h-7 text-indigo-600" /> Tableau de bord Hôtel
           </h1>
-          <p className="text-sm text-slate-500 mt-1 capitalize">
+          <p className="text-sm app-text-muted mt-1 capitalize">
             {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
         </div>
         <div className="flex gap-2">
-          <button onClick={load} className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 px-3 py-2 rounded-lg text-sm font-medium">
+          <button onClick={load} className="flex items-center gap-2 bg-white border border-[var(--app-border)] hover:bg-slate-50 px-3 py-2 rounded-lg text-sm font-medium text-slate-700">
             <RefreshCw className="w-4 h-4" /> Actualiser
           </button>
           <Link href="/hotel/chambres" className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-sm font-medium">
@@ -302,59 +201,40 @@ export default function HotelDashboardPage() {
         </div>
       </div>
 
-      {/* ✅ NOUVEAU : Sélecteur de période */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      {/* Sélecteur de période */}
+      <div className="app-card-solid p-4">
         <div className="flex flex-col lg:flex-row lg:items-center gap-4">
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-indigo-600" />
-            <span className="font-semibold text-slate-900">Période :</span>
+            <span className="font-semibold app-text">Période :</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {(['today', 'week', 'month', 'year'] as const).map(p => (
-              <button
-                key={p}
-                onClick={() => setPeriod(p)}
+              <button key={p} onClick={() => setPeriod(p)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  period === p
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
+                  period === p ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--app-card-hover)] app-text-secondary hover:bg-[var(--app-border)]'
+                }`}>
                 {periodLabels[p]}
               </button>
             ))}
-            <button
-              onClick={() => setPeriod('custom')}
+            <button onClick={() => setPeriod('custom')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                period === 'custom'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
+                period === 'custom' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--app-card-hover)] app-text-secondary hover:bg-[var(--app-border)]'
+              }`}>
               Personnalisée
             </button>
           </div>
-
           {period === 'custom' && (
             <div className="flex items-center gap-2 ml-auto">
-              <input
-                type="date"
-                value={customStart}
-                onChange={e => setCustomStart(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3 py-2 text-sm"
-              />
-              <span className="text-slate-500">au</span>
-              <input
-                type="date"
-                value={customEnd}
-                onChange={e => setCustomEnd(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3 py-2 text-sm"
-              />
+              <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                className="app-input px-3 py-2 text-sm" />
+              <span className="app-text-muted">au</span>
+              <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                className="app-input px-3 py-2 text-sm" />
             </div>
           )}
-
           {period !== 'custom' && (
-            <div className="ml-auto text-sm text-slate-500">
+            <div className="ml-auto text-sm app-text-muted">
               {getDateRange().start} → {getDateRange().end}
             </div>
           )}
@@ -394,87 +274,87 @@ export default function HotelDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Arrivées sur la période */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {/* Arrivées */}
+        <div className="app-card-solid overflow-hidden">
           <div className="bg-amber-50 px-4 py-3 border-b border-amber-200 flex items-center justify-between">
             <h3 className="font-semibold text-amber-900 text-sm flex items-center gap-2">
               <LogIn className="w-4 h-4" /> Arrivées ({arrivals.length})
             </h3>
             <Link href="/hotel/reservations" className="text-xs text-amber-700 hover:underline">Réservations</Link>
           </div>
-          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+          <div className="divide-y divide-[var(--app-border)] max-h-72 overflow-y-auto">
             {arrivals.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-400">Aucune arrivée sur cette période.</p>
+              <p className="p-6 text-center text-sm app-text-muted">Aucune arrivée sur cette période.</p>
             ) : arrivals.slice(0, 10).map(r => (
               <div key={r.id} className="p-3">
                 <div className="flex items-center justify-between">
-                  <div className="font-medium text-sm text-slate-900">{r.customers?.last_name} {r.customers?.first_name}</div>
+                  <div className="font-medium text-sm app-text">{r.customers?.last_name} {r.customers?.first_name}</div>
                   <span className="text-xs bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-medium">{r.number}</span>
                 </div>
-                <div className="text-xs text-slate-500 mt-1">
-  📅 {formatDateFR(r.check_in_date)} • {r.rooms?.number ? `Ch. ${r.rooms.number}` : r.room_categories?.code || '—'} • {money(r.nightly_rate)} fcfa/nuit
-</div>
+                <div className="text-xs app-text-muted mt-1">
+                  📅 {formatDateFR(r.check_in_date)} • {r.rooms?.number ? `Ch. ${r.rooms.number}` : r.room_categories?.code || '—'} • {money(r.nightly_rate)} fcfa/nuit
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Départs sur la période */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {/* Départs */}
+        <div className="app-card-solid overflow-hidden">
           <div className="bg-rose-50 px-4 py-3 border-b border-rose-200 flex items-center justify-between">
             <h3 className="font-semibold text-rose-900 text-sm flex items-center gap-2">
               <LogOut className="w-4 h-4" /> Départs ({departures.length})
             </h3>
             <Link href="/hotel/caisse" className="text-xs text-rose-700 hover:underline">Caisse hôtel</Link>
           </div>
-          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+          <div className="divide-y divide-[var(--app-border)] max-h-72 overflow-y-auto">
             {departures.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-400">Aucun départ sur cette période.</p>
+              <p className="p-6 text-center text-sm app-text-muted">Aucun départ sur cette période.</p>
             ) : departures.slice(0, 10).map(r => (
               <div key={r.id} className="p-3">
                 <div className="flex items-center justify-between">
-                  <div className="font-medium text-sm text-slate-900">{r.customers?.last_name} {r.customers?.first_name}</div>
+                  <div className="font-medium text-sm app-text">{r.customers?.last_name} {r.customers?.first_name}</div>
                   <span className="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-medium">{r.rooms?.number ? `Ch. ${r.rooms.number}` : '—'}</span>
                 </div>
-                <div className="text-xs text-slate-500 mt-1">
-  📅 {formatDateFR(r.check_out_date)} • Total : {money(r.total_amount)} fcfa
-</div>
+                <div className="text-xs app-text-muted mt-1">
+                  📅 {formatDateFR(r.check_out_date)} • Total : {money(r.total_amount)} fcfa
+                </div>
               </div>
             ))}
           </div>
         </div>
 
         {/* Séjours en cours */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="app-card-solid overflow-hidden">
           <div className="bg-blue-50 px-4 py-3 border-b border-blue-200 flex items-center justify-between">
             <h3 className="font-semibold text-blue-900 text-sm flex items-center gap-2">
               <Users className="w-4 h-4" /> Séjours en cours ({stays.length})
             </h3>
             <span className="text-xs text-blue-700">Folios : {money(stats.folioTotal)} fcfa</span>
           </div>
-          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+          <div className="divide-y divide-[var(--app-border)] max-h-72 overflow-y-auto">
             {stays.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-400">Aucun client en séjour.</p>
+              <p className="p-6 text-center text-sm app-text-muted">Aucun client en séjour.</p>
             ) : stays.slice(0, 10).map(s => (
               <div key={s.id} className="p-3">
                 <div className="flex items-center justify-between">
-                  <div className="font-medium text-sm text-slate-900">Ch. {s.rooms?.number || '—'}</div>
+                  <div className="font-medium text-sm app-text">Ch. {s.rooms?.number || '—'}</div>
                   <span className="text-xs text-blue-700 font-semibold">{money(s.folio_balance)} fcfa</span>
                 </div>
-                <div className="text-xs text-slate-500 mt-1">
-  {s.customers?.last_name} {s.customers?.first_name} • depuis le {formatDateFR(s.check_in_at)}
-</div>
+                <div className="text-xs app-text-muted mt-1">
+                  {s.customers?.last_name} {s.customers?.first_name} • depuis le {formatDateFR(s.check_in_at)}
+                </div>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Occupation par catégorie + statut des chambres */}
+      {/* Occupation par catégorie + statut */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200">
-            <h3 className="font-semibold text-slate-900 text-sm">Occupation par catégorie (actuelle)</h3>
+        <div className="lg:col-span-2 app-card-solid overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--app-border)]">
+            <h3 className="font-semibold app-text text-sm">Occupation par catégorie (actuelle)</h3>
           </div>
           <div className="p-4 space-y-3">
             {categories.map(c => {
@@ -482,22 +362,22 @@ export default function HotelDashboardPage() {
               return (
                 <div key={c.name}>
                   <div className="flex justify-between text-sm mb-1">
-                    <span className="font-medium text-slate-800">{c.code} — {c.name}</span>
-                    <span className="text-slate-600">{c.occupied}/{c.total} • {money(c.price)} fcfa/nuit</span>
+                    <span className="font-medium app-text">{c.code} — {c.name}</span>
+                    <span className="app-text-secondary">{c.occupied}/{c.total} • {money(c.price)} fcfa/nuit</span>
                   </div>
-                  <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-2.5 bg-[var(--app-card-hover)] rounded-full overflow-hidden">
                     <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
             })}
-            {categories.length === 0 && <p className="text-sm text-slate-400 text-center py-6">Aucune chambre configurée.</p>}
+            {categories.length === 0 && <p className="text-sm app-text-muted text-center py-6">Aucune chambre configurée.</p>}
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200">
-            <h3 className="font-semibold text-slate-900 text-sm">État du parc</h3>
+        <div className="app-card-solid overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--app-border)]">
+            <h3 className="font-semibold app-text text-sm">État du parc</h3>
           </div>
           <div className="p-4 space-y-2">
             {Object.entries(STATUS_CFG).map(([key, cfg]) => {
@@ -513,18 +393,18 @@ export default function HotelDashboardPage() {
         </div>
       </div>
 
-      {/* Maintenance ouverte */}
+      {/* Maintenance */}
       {maintenance.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+        <div className="app-card-solid overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--app-border)] flex items-center gap-2">
             <Wrench className="w-4 h-4 text-red-600" />
-            <h3 className="font-semibold text-slate-900 text-sm">Maintenance en cours ({maintenance.length})</h3>
+            <h3 className="font-semibold app-text text-sm">Maintenance en cours ({maintenance.length})</h3>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[var(--app-border)]">
             {maintenance.map(m => (
               <div key={m.id} className="p-3 flex items-center justify-between text-sm">
-                <div className="text-slate-800">{m.description || m.issue || 'Intervention'}</div>
-                <div className="text-xs text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3" /> {formatDateFR(m.created_at)}</div>
+                <div className="app-text">{m.description || m.issue || 'Intervention'}</div>
+                <div className="text-xs app-text-muted flex items-center gap-1"><Clock className="w-3 h-3" /> {formatDateFR(m.created_at)}</div>
               </div>
             ))}
           </div>

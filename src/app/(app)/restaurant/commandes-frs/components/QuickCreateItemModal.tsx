@@ -85,9 +85,9 @@ export default function QuickCreateStockItemModal({ siteId, isOpen, onClose, onS
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[80] p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5" />
             <h3 className="text-lg font-bold">Créer un nouvel article en stock</h3>
@@ -103,14 +103,12 @@ export default function QuickCreateStockItemModal({ siteId, isOpen, onClose, onS
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Nom de l'article *
-            </label>
+            <label className="block text-sm font-medium app-text-secondary mb-1">Nom de l'article *</label>
             <input
               type="text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full border-2 border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-emerald-500"
+              className="w-full app-input px-3 py-2"
               placeholder="Ex: Coca-Cola 33cl, Poulet, Farine..."
               autoFocus
             />
@@ -118,11 +116,11 @@ export default function QuickCreateStockItemModal({ siteId, isOpen, onClose, onS
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Catégorie *</label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Catégorie *</label>
               <select
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                className="w-full app-input px-3 py-2"
               >
                 {CATEGORIES.map(cat => (
                   <option key={cat} value={cat}>{cat}</option>
@@ -130,11 +128,11 @@ export default function QuickCreateStockItemModal({ siteId, isOpen, onClose, onS
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Unité *</label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Unité *</label>
               <select
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                className="w-full app-input px-3 py-2"
               >
                 {UNITS.map(u => (
                   <option key={u} value={u}>{u}</option>
@@ -145,48 +143,42 @@ export default function QuickCreateStockItemModal({ siteId, isOpen, onClose, onS
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Prix d'achat (fcfa) *
-              </label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Prix d'achat (fcfa) *</label>
               <input
                 type="number"
                 value={formData.last_purchase_price}
                 onChange={(e) => setFormData({ ...formData, last_purchase_price: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                className="w-full app-input px-3 py-2"
                 placeholder="Ex: 1500"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Stock initial
-              </label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Stock initial</label>
               <input
                 type="number"
                 value={formData.current_stock}
                 onChange={(e) => setFormData({ ...formData, current_stock: e.target.value })}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                className="w-full app-input px-3 py-2"
                 placeholder="Ex: 50"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Stock minimum (alerte)
-            </label>
+            <label className="block text-sm font-medium app-text-secondary mb-1">Stock minimum (alerte)</label>
             <input
               type="number"
               value={formData.min_stock}
               onChange={(e) => setFormData({ ...formData, min_stock: e.target.value })}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="w-full app-input px-3 py-2"
               placeholder="Ex: 10"
             />
           </div>
 
-          <div className="flex gap-3 pt-4 border-t border-slate-200">
+          <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
             <button
               onClick={onClose}
-              className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
+              className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg"
             >
               Annuler
             </button>

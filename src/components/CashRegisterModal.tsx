@@ -137,12 +137,14 @@ export default function CashRegisterModal({ siteId, isOpen, onClose, onSuccess }
     return all.find(c => c.id === cat)?.icon || '💰';
   };
 
-  if (!isOpen) return null;
+ if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[95vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-4xl max-h-[95vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé emerald conservé */}
+        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <DollarSign className="w-6 h-6" />
             <div>
@@ -151,16 +153,11 @@ export default function CashRegisterModal({ siteId, isOpen, onClose, onSuccess }
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="flex items-center gap-1 bg-white text-emerald-700 hover:bg-emerald-50 text-sm px-3 py-1.5 rounded-lg font-medium"
-            >
-              <Plus className="w-4 h-4" />
-              Nouvelle transaction
+            <button onClick={() => setShowForm(!showForm)}
+              className="flex items-center gap-1 bg-white text-emerald-700 hover:bg-emerald-50 text-sm px-3 py-1.5 rounded-lg font-medium">
+              <Plus className="w-4 h-4" /> Nouvelle transaction
             </button>
-            <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
-              <X className="w-5 h-5" />
-            </button>
+            <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
           </div>
         </div>
 
@@ -169,95 +166,72 @@ export default function CashRegisterModal({ siteId, isOpen, onClose, onSuccess }
             <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-200 text-sm">{error}</div>
           )}
 
-          {/* Résumé du jour */}
+          {/* Résumé */}
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
               <div className="flex items-center gap-2 mb-1">
                 <TrendingUp className="w-5 h-5 text-emerald-700" />
                 <span className="text-xs font-medium text-emerald-700">Encaissements</span>
               </div>
-              <div className="text-2xl font-bold text-emerald-900">
-                {Number(totalIncome).toLocaleString('fr-FR')} F
-              </div>
+              <div className="text-2xl font-bold text-emerald-900">{Number(totalIncome).toLocaleString('fr-FR')} F</div>
             </div>
             <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
               <div className="flex items-center gap-2 mb-1">
                 <TrendingDown className="w-5 h-5 text-red-700" />
                 <span className="text-xs font-medium text-red-700">Décaissements</span>
               </div>
-              <div className="text-2xl font-bold text-red-900">
-                {Number(totalExpense).toLocaleString('fr-FR')} F
-              </div>
+              <div className="text-2xl font-bold text-red-900">{Number(totalExpense).toLocaleString('fr-FR')} F</div>
             </div>
             <div className={`border-2 rounded-lg p-4 ${balance >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-orange-50 border-orange-200'}`}>
               <div className="flex items-center gap-2 mb-1">
                 <DollarSign className={`w-5 h-5 ${balance >= 0 ? 'text-blue-700' : 'text-orange-700'}`} />
                 <span className={`text-xs font-medium ${balance >= 0 ? 'text-blue-700' : 'text-orange-700'}`}>Solde</span>
               </div>
-              <div className={`text-2xl font-bold ${balance >= 0 ? 'text-blue-900' : 'text-orange-900'}`}>
-                {Number(balance).toLocaleString('fr-FR')} F
-              </div>
+              <div className={`text-2xl font-bold ${balance >= 0 ? 'text-blue-900' : 'text-orange-900'}`}>{Number(balance).toLocaleString('fr-FR')} F</div>
             </div>
           </div>
 
           {/* Filtres */}
-          <div className="flex gap-3 items-center bg-slate-50 p-3 rounded-lg">
+          <div className="flex gap-3 items-center bg-[var(--app-card-hover)] p-3 rounded-lg border border-[var(--app-border)]">
             <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-slate-600" />
-              <input
-                type="date"
-                value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)}
-                className="border border-slate-300 rounded px-2 py-1 text-sm"
-              />
+              <Calendar className="w-4 h-4 app-text-secondary" />
+              <input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} className="app-input px-2 py-1 text-sm" />
             </div>
             <div className="flex gap-1">
               {(['ALL', 'INCOME', 'EXPENSE'] as const).map(type => (
-                <button
-                  key={type}
-                  onClick={() => setFilterType(type)}
+                <button key={type} onClick={() => setFilterType(type)}
                   className={`px-3 py-1 rounded text-xs font-medium ${
                     filterType === type
                       ? 'bg-indigo-600 text-white'
-                      : 'bg-white text-slate-700 border border-slate-300'
-                  }`}
-                >
+                      : 'app-card-solid app-text border border-[var(--app-border)]'
+                  }`}>
                   {type === 'ALL' ? 'Tout' : type === 'INCOME' ? 'Recettes' : 'Dépenses'}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-slate-600 ml-auto">
-              {transactions.length} transaction(s)
-            </span>
+            <span className="text-xs app-text-secondary ml-auto">{transactions.length} transaction(s)</span>
           </div>
 
           {/* Formulaire */}
           {showForm && (
-            <form onSubmit={handleSubmit} className="bg-slate-50 p-4 rounded-lg border-2 border-slate-300 space-y-3">
-              <h3 className="font-semibold text-slate-900 flex items-center gap-2">
-                <Plus className="w-4 h-4" />
-                Nouvelle transaction
+            <form onSubmit={handleSubmit} className="bg-[var(--app-card-hover)] p-4 rounded-lg border-2 border-[var(--app-border)] space-y-3">
+              <h3 className="font-semibold app-text flex items-center gap-2">
+                <Plus className="w-4 h-4" /> Nouvelle transaction
               </h3>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Type *</label>
-                  <select
-                    value={form.type}
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Type *</label>
+                  <select value={form.type}
                     onChange={(e) => setForm({ ...form, type: e.target.value as any, category: e.target.value === 'INCOME' ? 'ROOM_PAYMENT' : 'MAINTENANCE' })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                  >
-                    <option value="INCOME"> Encaissement (recette)</option>
+                    className="w-full app-input px-2 py-1.5 text-sm">
+                    <option value="INCOME">Encaissement (recette)</option>
                     <option value="EXPENSE">💸 Décaissement (dépense)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                  <select
-                    value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                  >
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                  <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm">
                     {(form.type === 'INCOME' ? incomeCategories : expenseCategories).map(c => (
                       <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
                     ))}
@@ -267,70 +241,41 @@ export default function CashRegisterModal({ siteId, isOpen, onClose, onSuccess }
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Montant (FCFA) *</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.amount}
-                    onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm font-semibold"
-                    required
-                  />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Montant (FCFA) *</label>
+                  <input type="number" min="1" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm font-semibold" required />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Mode de paiement *</label>
-                  <select
-                    value={form.payment_method}
-                    onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                  >
-                    {paymentMethods.map(m => (
-                      <option key={m.id} value={m.id}>{m.icon} {m.label}</option>
-                    ))}
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Mode de paiement *</label>
+                  <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm">
+                    {paymentMethods.map(m => (<option key={m.id} value={m.id}>{m.icon} {m.label}</option>))}
                   </select>
                 </div>
               </div>
 
               {form.type === 'EXPENSE' && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Fournisseur / Bénéficiaire</label>
-                  <input
-                    type="text"
-                    value={form.provider_name}
-                    onChange={(e) => setForm({ ...form, provider_name: e.target.value })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    placeholder="Nom de l'entreprise ou personne..."
-                  />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Fournisseur / Bénéficiaire</label>
+                  <input type="text" value={form.provider_name} onChange={(e) => setForm({ ...form, provider_name: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" placeholder="Nom de l'entreprise ou personne..." />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Description *</label>
-                <input
-                  type="text"
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                  placeholder="Ex: Facture Clim Plus - Réparation climatiseur..."
-                  required
-                />
+                <label className="block text-xs font-medium app-text-secondary mb-1">Description *</label>
+                <input type="text" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" placeholder="Ex: Facture Clim Plus - Réparation climatiseur..." required />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Notes</label>
-                <textarea
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  rows={1}
-                  className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                />
+                <label className="block text-xs font-medium app-text-secondary mb-1">Notes</label>
+                <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={1} className="w-full app-input px-2 py-1.5 text-sm" />
               </div>
 
               <div className="flex gap-2">
-                <button type="button" onClick={() => setShowForm(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg">
+                <button type="button" onClick={() => setShowForm(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2 rounded-lg">
                   Annuler
                 </button>
-                <button type="submit" disabled={loading} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
+                <button type="submit" disabled={loading}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
                   {loading ? 'Enregistrement...' : '💾 Enregistrer la transaction'}
                 </button>
               </div>
@@ -339,9 +284,9 @@ export default function CashRegisterModal({ siteId, isOpen, onClose, onSuccess }
 
           {/* Liste des transactions */}
           {transactions.length === 0 ? (
-            <div className="text-center py-8 bg-slate-50 rounded-lg">
-              <DollarSign className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm text-slate-500">Aucune transaction pour cette date</p>
+            <div className="text-center py-8 bg-[var(--app-card-hover)] rounded-lg">
+              <DollarSign className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+              <p className="text-sm app-text-muted">Aucune transaction pour cette date</p>
             </div>
           ) : (
             <div className="space-y-2 max-h-96 overflow-y-auto">

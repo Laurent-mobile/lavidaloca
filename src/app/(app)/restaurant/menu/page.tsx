@@ -42,7 +42,6 @@ interface RecipeIngredient {
   unit: string;
 }
 
-// Icônes par catégorie
 const categoryIcons: Record<string, any> = {
   'PLATS PRINCIPAUX': Utensils,
   'PLATS CHAUDS': Utensils,
@@ -104,17 +103,15 @@ export default function MenuManagementPage() {
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
   
-  // États pour le modal Article (Ajout/Modif)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [formData, setFormData] = useState({
     name: '', category_id: '', price: '', description: '', destination: 'KITCHEN', is_available: true,
-    sale_type: 'bottle' as 'bottle' | 'consumption', // ✅
-    servings_per_bottle: 1,                          // ✅
-    current_servings: 0                              // ✅
+    sale_type: 'bottle' as 'bottle' | 'consumption',
+    servings_per_bottle: 1,
+    current_servings: 0
   });
 
-  // États pour le modal Fiche Technique (Recettes)
   const [isRecipeModalOpen, setIsRecipeModalOpen] = useState(false);
   const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(null);
   const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredient[]>([]);
@@ -146,7 +143,7 @@ export default function MenuManagementPage() {
       const { data: catData } = await supabase.from('restaurant_categories').select('id, name, icon').eq('site_id', siteId).eq('is_active', true).order('display_order', { ascending: true });
       setCategories(catData || []);
 
-            const { data: itemData } = await supabase
+      const { data: itemData } = await supabase
         .from('restaurant_items')
         .select(`
           id, name, category_id, price, description, destination, is_available,
@@ -161,7 +158,6 @@ export default function MenuManagementPage() {
         category_name: (item as any).restaurant_categories?.name || 'Non catégorisé',
         price: item.price, description: item.description || '',
         destination: item.destination || 'KITCHEN', is_available: item.is_available,
-        // ✅ Champs consommation (sinon le badge ne s'affiche jamais)
         sale_type: (item as any).sale_type || 'bottle',
         servings_per_bottle: (item as any).servings_per_bottle || 1,
         current_servings: (item as any).current_servings ?? 0,
@@ -183,8 +179,7 @@ export default function MenuManagementPage() {
     }
   };
 
-  // --- Gestion des Articles du Menu ---
-    const openModal = (item: MenuItem | null = null) => {
+  const openModal = (item: MenuItem | null = null) => {
     if (item) {
       setEditingItem(item);
       setFormData({ 
@@ -224,7 +219,6 @@ export default function MenuManagementPage() {
       return; 
     }
     
-    // ✅ VÉRIFICATION ANTI-DOUBLON
     const nomNormalise = formData.name.trim().toLowerCase();
     const doublon = items.find(item => 
       item.name.trim().toLowerCase() === nomNormalise && 
@@ -234,7 +228,7 @@ export default function MenuManagementPage() {
 
     if (doublon) {
       alert(`⛔ DOUBLON DÉTECTÉ !\n\nUn article "${formData.name}" existe déjà dans cette catégorie.\n\nUtilisez la recherche pour le retrouver et le modifier.`);
-      return; // Bloque la création
+      return;
     }
 
     const payload = { 
@@ -249,11 +243,10 @@ export default function MenuManagementPage() {
       servings_per_bottle: formData.servings_per_bottle,
       current_servings: formData.current_servings
     };
-    // Si c'est une nouvelle bouteille à la consommation, on initialise le stock de verres
     if (!editingItem && formData.sale_type === 'consumption') {
       payload.current_servings = formData.servings_per_bottle;
     } else if (editingItem && formData.sale_type === 'consumption') {
-      payload.current_servings = formData.current_servings; // Conserve le stock actuel en modif
+      payload.current_servings = formData.current_servings;
     }
     try {
       if (editingItem) { 
@@ -267,19 +260,17 @@ export default function MenuManagementPage() {
       alert('Erreur : ' + error.message); 
     }
   };
-    // ✅ Réinitialiser une bouteille ET déduire du stock physique
+
   const resetBottle = async (item: MenuItem) => {
     if (!confirm(`Ouvrir une nouvelle bouteille de "${item.name}" ?\nCela déduira 1 bouteille du stock physique et remettra le compteur à ${item.servings_per_bottle} verres.`)) return;
     
     try {
-      // ✅ Récupérer l'utilisateur connecté
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         alert("⚠️ Vous devez être connecté pour effectuer cette action.");
         return;
       }
 
-      // 1. Trouver l'ingrédient lié (la bouteille de stock) via la fiche technique
       const { data: recipes } = await supabase
         .from('item_recipes')
         .select('stock_item_id, quantity')
@@ -295,7 +286,6 @@ export default function MenuManagementPage() {
       const stockItemId = recipes[0].stock_item_id;
       const qtyPerBottle = Number(recipes[0].quantity) || 1;
 
-      // 2. Vérifier qu'il y a assez de stock
       const { data: stockItem } = await supabase
         .from('stock_items')
         .select('current_stock, name')
@@ -307,35 +297,33 @@ export default function MenuManagementPage() {
         return;
       }
 
-      // 3. Déduire la bouteille du stock physique
       await supabase
         .from('stock_items')
         .update({ current_stock: stockItem.current_stock - qtyPerBottle })
         .eq('id', stockItemId);
 
-      // 4. Enregistrer le mouvement de stock avec l'ID utilisateur correct
       await supabase.from('stock_movements').insert({
         site_id: siteId,
         stock_item_id: stockItemId,
         movement_type: 'OUT',
         quantity: qtyPerBottle,
         reason: `Ouverture bouteille: ${item.name}`,
-        performed_by: user.id // ✅ Utilise l'ID de l'utilisateur connecté
+        performed_by: user.id
       });
 
-      // 5. Réinitialiser le compteur de verres de l'article menu
       await supabase
         .from('restaurant_items')
         .update({ current_servings: item.servings_per_bottle })
         .eq('id', item.id);
       
       alert(`✅ Nouvelle bouteille ouverte !\nStock ${stockItem.name} : ${stockItem.current_stock} → ${stockItem.current_stock - qtyPerBottle}`);
-      loadData(); // Recharger l'affichage
+      loadData();
     } catch (error: any) {
       console.error(error);
       alert('Erreur : ' + error.message);
     }
   };
+
   const toggleAvailability = async (item: MenuItem) => {
     try { await supabase.from('restaurant_items').update({ is_available: !item.is_available }).eq('id', item.id); loadData(); } 
     catch (error: any) { alert('Erreur : ' + error.message); }
@@ -345,18 +333,14 @@ export default function MenuManagementPage() {
     if (!confirm(`Supprimer "${itemName}" ?`)) return;
     
     try {
-      // 1. Diagnostic : compter les références dans les commandes
       const { count: orderRefs } = await supabase
         .from('restaurant_order_items')
         .select('*', { count: 'exact', head: true })
         .eq('menu_item_id', id);
 
-      // 2. Nettoyer les fiches techniques
       await supabase.from('item_recipes').delete().eq('menu_item_id', id);
       
-      // 3. Décider de la stratégie
       if (orderRefs && orderRefs > 0) {
-        // ✅ SOFT DELETE : lié à des commandes → on archive
         const { error } = await supabase
           .from('restaurant_items')
           .update({ 
@@ -374,7 +358,6 @@ export default function MenuManagementPage() {
           `💡 Le nom "${itemName}" est maintenant libre pour un nouvel article.`
         );
       } else {
-        // ✅ HARD DELETE : aucune référence → suppression directe
         const { error } = await supabase
           .from('restaurant_items')
           .delete()
@@ -391,7 +374,6 @@ export default function MenuManagementPage() {
     }
   };
 
-  // --- Gestion des Fiches Techniques (Recettes) ---
   const openRecipeModal = async (item: MenuItem) => {
     setSelectedMenuItem(item);
     
@@ -419,56 +401,52 @@ export default function MenuManagementPage() {
     setIsRecipeModalOpen(true);
   };
 
-const addIngredientToRecipe = async () => {
-  if (!selectedStockItem || !recipeQuantity) {
-    alert('Sélectionnez un article et une quantité.');
-    return;
-  }
-
-  try {
-    // ✅ 1. Vérifier si l'ingrédient existe déjà pour ce plat
-    const { data: existing, error: checkError } = await supabase
-      .from('item_recipes')
-      .select('id, quantity')
-      .eq('menu_item_id', selectedMenuItem!.id)
-      .eq('stock_item_id', selectedStockItem)
-      .eq('site_id', siteId)
-      .maybeSingle();
-
-    if (checkError) throw checkError;
-
-    if (existing) {
-      // ✅ 2. Si l'ingrédient existe déjà → METTRE À JOUR la quantité
-      const newQuantity = Number(existing.quantity) + parseFloat(recipeQuantity);
-      const { error: updateError } = await supabase
-        .from('item_recipes')
-        .update({ quantity: newQuantity })
-        .eq('id', existing.id);
-
-      if (updateError) throw updateError;
-      alert(`✅ Quantité de "${stockItems.find(s => s.id === selectedStockItem)?.name}" mise à jour : ${newQuantity}`);
-    } else {
-      // ✅ 3. Si l'ingrédient n'existe pas → INSÉRER une nouvelle ligne
-      const payload = {
-        site_id: siteId,
-        menu_item_id: selectedMenuItem!.id,
-        stock_item_id: selectedStockItem,
-        quantity: parseFloat(recipeQuantity),
-        unit: recipeUnit
-      };
-      const { error: insertError } = await supabase.from('item_recipes').insert(payload);
-      if (insertError) throw insertError;
-      alert(`✅ Ingrédient ajouté avec succès !`);
+  const addIngredientToRecipe = async () => {
+    if (!selectedStockItem || !recipeQuantity) {
+      alert('Sélectionnez un article et une quantité.');
+      return;
     }
 
-    // ✅ 4. Recharger la fiche technique
-    await openRecipeModal(selectedMenuItem!);
-    setSelectedStockItem('');
-    setRecipeQuantity('');
-  } catch (error: any) {
-    alert(`Erreur : ${error.message}`);
-  }
-};
+    try {
+      const { data: existing, error: checkError } = await supabase
+        .from('item_recipes')
+        .select('id, quantity')
+        .eq('menu_item_id', selectedMenuItem!.id)
+        .eq('stock_item_id', selectedStockItem)
+        .eq('site_id', siteId)
+        .maybeSingle();
+
+      if (checkError) throw checkError;
+
+      if (existing) {
+        const newQuantity = Number(existing.quantity) + parseFloat(recipeQuantity);
+        const { error: updateError } = await supabase
+          .from('item_recipes')
+          .update({ quantity: newQuantity })
+          .eq('id', existing.id);
+
+        if (updateError) throw updateError;
+        alert(`✅ Quantité de "${stockItems.find(s => s.id === selectedStockItem)?.name}" mise à jour : ${newQuantity}`);
+      } else {
+        const payload = {
+          site_id: siteId,
+          menu_item_id: selectedMenuItem!.id,
+          stock_item_id: selectedStockItem,
+          quantity: parseFloat(recipeQuantity),
+          unit: recipeUnit
+        };
+        const { error: insertError } = await supabase.from('item_recipes').insert(payload);
+        if (insertError) throw insertError;
+        alert(`✅ Ingrédient ajouté avec succès !`);
+      }
+
+      await openRecipeModal(selectedMenuItem!);
+      setSelectedStockItem('');
+      setRecipeQuantity('');
+    } catch (error: any) {
+      alert(`Erreur : ${error.message}`);
+    }
+  };
 
   const removeIngredientFromRecipe = async (recipeId: string) => {
     if (!confirm('Supprimer cet ingrédient ?')) return;
@@ -484,7 +462,6 @@ const addIngredientToRecipe = async () => {
     return matchesSearch && matchesCategory;
   });
 
-  // Grouper les articles par catégorie
   const itemsByCategory = filteredItems.reduce((acc, item) => {
     const catName = item.category_name || 'Non catégorisé';
     if (!acc[catName]) acc[catName] = [];
@@ -492,24 +469,24 @@ const addIngredientToRecipe = async () => {
     return acc;
   }, {} as Record<string, MenuItem[]>);
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
+  if (loading) return <div className="flex items-center justify-center h-64 app-bg"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
 
   return (
-    <div className="p-4 lg:p-6 h-full space-y-6">
+    <div className="p-4 lg:p-6 h-full space-y-6 app-bg">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><LayoutGrid className="w-7 h-7 text-indigo-600" />Gestion du Menu</h1>
-          <p className="text-sm text-slate-500 mt-1">Gérez vos articles, prix et fiches techniques (ingrédients).</p>
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2"><LayoutGrid className="w-7 h-7 text-indigo-600" />Gestion du Menu</h1>
+          <p className="text-sm app-text-muted mt-1">Gérez vos articles, prix et fiches techniques (ingrédients).</p>
         </div>
         <button onClick={() => openModal()} className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors shadow-sm"><Plus className="w-5 h-5" /> Ajouter un article</button>
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4">
+      <div className="app-card p-4 flex flex-col md:flex-row gap-4">
         <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input type="text" placeholder="Rechercher un article..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 app-text-muted" />
+          <input type="text" placeholder="Rechercher un article..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full app-input pl-10 pr-4 py-2" />
         </div>
-        <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="px-4 py-2 border border-slate-300 rounded-lg bg-white text-sm cursor-pointer min-w-[200px]">
+        <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="app-input px-4 py-2 text-sm cursor-pointer min-w-[200px]">
           <option value="ALL">Toutes les catégories</option>
           {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
         </select>
@@ -518,10 +495,10 @@ const addIngredientToRecipe = async () => {
       {/* Affichage par cartes de catégories */}
       <div className="space-y-6">
         {Object.keys(itemsByCategory).length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-slate-200">
-            <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-lg font-medium text-slate-900">Aucun article trouvé</h3>
-            <p className="text-sm text-slate-500 mt-1">Ajoutez votre premier article ou modifiez votre recherche.</p>
+          <div className="text-center py-16 app-card">
+            <Package className="w-12 h-12 app-text-muted mx-auto mb-3" />
+            <h3 className="text-lg font-medium app-text">Aucun article trouvé</h3>
+            <p className="text-sm app-text-muted mt-1">Ajoutez votre premier article ou modifiez votre recherche.</p>
           </div>
         ) : (
           Object.entries(itemsByCategory).map(([categoryName, categoryItems]) => {
@@ -530,7 +507,7 @@ const addIngredientToRecipe = async () => {
             const availableCount = categoryItems.filter(i => i.is_available).length;
             
             return (
-              <div key={categoryName} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div key={categoryName} className="app-card overflow-hidden">
                 {/* Header de la catégorie */}
                 <div className={`bg-gradient-to-r ${gradient} p-4 text-white`}>
                   <div className="flex items-center justify-between">
@@ -550,12 +527,12 @@ const addIngredientToRecipe = async () => {
                 <div className="p-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                     {categoryItems.map((item) => (
-                      <div key={item.id} className={`border-2 rounded-xl p-4 transition-all hover:shadow-md ${item.is_available ? 'border-slate-200 bg-white' : 'border-red-200 bg-red-50 opacity-75'}`}>
+                      <div key={item.id} className={`border-2 rounded-xl p-4 transition-all hover:shadow-md ${item.is_available ? 'border-[var(--app-border)] app-card' : 'border-red-200 bg-red-50 opacity-75'}`}>
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex-1 min-w-0">
-                            <h4 className="font-semibold text-slate-900 truncate">{item.name}</h4>
+                            <h4 className="font-semibold app-text truncate">{item.name}</h4>
                             {item.description && (
-                              <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description}</p>
+                              <p className="text-xs app-text-muted mt-1 line-clamp-2">{item.description}</p>
                             )}
                           </div>
                           <button
@@ -567,13 +544,12 @@ const addIngredientToRecipe = async () => {
                           </button>
                         </div>
 
-                                                <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center justify-between mb-3">
                           <div className="text-2xl font-bold text-indigo-600">{Number(item.price).toLocaleString('fr-FR')} fcfa</div>
                           <div className="flex flex-col items-end gap-1">
                             <span className={`text-xs px-2 py-1 rounded-full font-medium ${item.destination === 'KITCHEN' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
                               {item.destination === 'KITCHEN' ? '👨‍🍳 Cuisine' : '🍹 Bar'}
                             </span>
-                            {/* ✅ Badge "À la consommation" */}
                             {item.sale_type === 'consumption' && (
                               <span className="text-xs px-2 py-1 rounded-full font-medium bg-purple-100 text-purple-700 flex items-center gap-1">
                                 🥃 {item.current_servings}/{item.servings_per_bottle} verres
@@ -582,7 +558,6 @@ const addIngredientToRecipe = async () => {
                           </div>
                         </div>
 
-                        {/* ✅ Alerte et bouton de réinitialisation si la bouteille est vide */}
                         {item.sale_type === 'consumption' && item.current_servings === 0 && (
                           <div className="mb-3 p-2 bg-red-50 border border-red-200 rounded-lg">
                             <div className="text-xs text-red-700 font-semibold mb-1 flex items-center gap-1">
@@ -597,8 +572,7 @@ const addIngredientToRecipe = async () => {
                           </div>
                         )}
 
-                        {/* Actions */}
-                        <div className="flex gap-1 pt-2 border-t border-slate-100">
+                        <div className="flex gap-1 pt-2 border-t border-[var(--app-border)]">
                           <button
                             onClick={() => openRecipeModal(item)}
                             className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-xs font-medium transition-colors"
@@ -616,12 +590,12 @@ const addIngredientToRecipe = async () => {
                             Modifier
                           </button>
                           <button
-  onClick={() => deleteItem(item.id, item.name)}
-  className="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors"
-  title="Supprimer ou Archiver"
->
-  <Trash2 className="w-3.5 h-3.5" />
-</button>
+                            onClick={() => deleteItem(item.id, item.name)}
+                            className="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors"
+                            title="Supprimer ou Archiver"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -636,33 +610,31 @@ const addIngredientToRecipe = async () => {
       {/* Modal Ajout/Modif Article */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="app-card w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-lg font-bold flex items-center gap-2">{editingItem ? <Edit className="w-5 h-5" /> : <Plus className="w-5 h-5" />}{editingItem ? 'Modifier l\'article' : 'Nouvel article'}</h3>
               <button onClick={closeModal} className="hover:bg-indigo-700 p-1 rounded"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div><label className="block text-sm font-medium text-slate-700 mb-1">Nom *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" /></div>
-                            <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-slate-700 mb-1">Catégorie *</label>
+              <div><label className="block text-sm font-medium app-text-secondary mb-1">Nom *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full app-input px-3 py-2" /></div>
+              <div className="grid grid-cols-2 gap-4">
+                <div><label className="block text-sm font-medium app-text-secondary mb-1">Catégorie *</label>
                   <select required value={formData.category_id} onChange={(e) => {
                     const cat = categories.find(c => c.id === e.target.value);
                     setFormData({...formData, category_id: e.target.value});
-                    // Si on sélectionne une catégorie de spiritueux, on propose "consommation"
                     if (cat?.name.toUpperCase().includes('LIQUEUR') || cat?.name.toUpperCase().includes('SPIRITUEUX')) {
                       setFormData(prev => ({ ...prev, sale_type: 'consumption', servings_per_bottle: 1, current_servings: 1 }));
                     }
-                  }} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                  }} className="w-full app-input px-3 py-2">
                     <option value="">-- Choisir --</option>
                     {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
                   </select>
                 </div>
-                <div><label className="block text-sm font-medium text-slate-700 mb-1">Prix (fcfa) *</label>
-                  <input type="number" required min="0" value={formData.price} onChange={(e) => setFormData({...formData, price: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                <div><label className="block text-sm font-medium app-text-secondary mb-1">Prix (fcfa) *</label>
+                  <input type="number" required min="0" value={formData.price} onChange={(e) => setFormData({...formData, price: e.target.value})} className="w-full app-input px-3 py-2" />
                 </div>
               </div>
 
-              {/* ✅ CHAMPS SPÉCIFIQUES POUR LES BOISSONS À LA CONSOMMATION */}
               {categories.find(c => c.id === formData.category_id)?.name.toUpperCase().includes('LIQUEUR') || 
                categories.find(c => c.id === formData.category_id)?.name.toUpperCase().includes('SPIRITUEUX') ? (
                 <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 space-y-3">
@@ -670,14 +642,14 @@ const addIngredientToRecipe = async () => {
                     <Wine className="w-4 h-4" /> Gestion de la bouteille
                   </h4>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Type de vente</label>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Type de vente</label>
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" onClick={() => setFormData({...formData, sale_type: 'bottle'})} 
-                        className={`p-2 rounded-lg border text-sm font-medium ${formData.sale_type === 'bottle' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white border-slate-300 text-slate-700'}`}>
+                        className={`p-2 rounded-lg border text-sm font-medium ${formData.sale_type === 'bottle' ? 'bg-purple-600 text-white border-purple-600' : 'app-card border-[var(--app-border)] app-text-secondary'}`}>
                         🍾 À la bouteille
                       </button>
                       <button type="button" onClick={() => setFormData({...formData, sale_type: 'consumption'})} 
-                        className={`p-2 rounded-lg border text-sm font-medium ${formData.sale_type === 'consumption' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white border-slate-300 text-slate-700'}`}>
+                        className={`p-2 rounded-lg border text-sm font-medium ${formData.sale_type === 'consumption' ? 'bg-purple-600 text-white border-purple-600' : 'app-card border-[var(--app-border)] app-text-secondary'}`}>
                         🥃 À la consommation
                       </button>
                     </div>
@@ -685,21 +657,20 @@ const addIngredientToRecipe = async () => {
                   
                   {formData.sale_type === 'consumption' && (
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Nombre de verres par bouteille *</label>
+                      <label className="block text-xs font-medium app-text-secondary mb-1">Nombre de verres par bouteille *</label>
                       <input 
                         type="number" 
                         min="1" 
                         value={formData.servings_per_bottle} 
                         onChange={(e) => {
                           const val = parseInt(e.target.value) || 1;
-                          // Si c'est un nouvel article, on initialise le stock au nombre de verres
                           if (!editingItem) {
                             setFormData({...formData, servings_per_bottle: val, current_servings: val});
                           } else {
                             setFormData({...formData, servings_per_bottle: val});
                           }
                         }} 
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2" 
+                        className="w-full app-input px-3 py-2" 
                       />
                       <p className="text-[10px] text-purple-700 mt-1">
                         💡 Le prix défini ci-dessus s'appliquera <strong>par verre</strong>. 
@@ -709,18 +680,26 @@ const addIngredientToRecipe = async () => {
                   )}
                 </div>
               ) : null}
-              <div><label className="block text-sm font-medium text-slate-700 mb-1">Destination *</label><div className="grid grid-cols-2 gap-3"><button type="button" onClick={() => setFormData({...formData, destination: 'KITCHEN'})} className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 ${formData.destination === 'KITCHEN' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200'}`}><Utensils className="w-5 h-5" /> Cuisine</button><button type="button" onClick={() => setFormData({...formData, destination: 'BAR'})} className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 ${formData.destination === 'BAR' ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-slate-200'}`}><Wine className="w-5 h-5" /> Bar</button></div></div>
-              <div><label className="block text-sm font-medium text-slate-700 mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} rows={2} className="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200"><button type="button" onClick={closeModal} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg">Annuler</button><button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2"><Save className="w-4 h-4" />{editingItem ? 'Mettre à jour' : 'Ajouter'}</button></div>
+              <div><label className="block text-sm font-medium app-text-secondary mb-1">Destination *</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button type="button" onClick={() => setFormData({...formData, destination: 'KITCHEN'})} className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 ${formData.destination === 'KITCHEN' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-[var(--app-border)]'}`}><Utensils className="w-5 h-5" /> Cuisine</button>
+                  <button type="button" onClick={() => setFormData({...formData, destination: 'BAR'})} className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 ${formData.destination === 'BAR' ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-[var(--app-border)]'}`}><Wine className="w-5 h-5" /> Bar</button>
+                </div>
+              </div>
+              <div><label className="block text-sm font-medium app-text-secondary mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} rows={2} className="w-full app-input px-3 py-2" /></div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={closeModal} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-2.5">Annuler</button>
+                <button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2"><Save className="w-4 h-4" />{editingItem ? 'Mettre à jour' : 'Ajouter'}</button>
+              </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Modal Fiche Technique (Recettes) */}
+      {/* Modal Fiche Technique */}
       {isRecipeModalOpen && selectedMenuItem && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div className="app-card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <div>
                 <h3 className="text-lg font-bold flex items-center gap-2">📋 Fiche Technique : {selectedMenuItem.name}</h3>
@@ -730,13 +709,13 @@ const addIngredientToRecipe = async () => {
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <h4 className="font-semibold text-slate-900 mb-3">Ingrédients actuels ({recipeIngredients.length})</h4>
-                {recipeIngredients.length === 0 ? (<p className="text-slate-500 text-sm italic">Aucun ingrédient défini. Le stock ne sera pas déduit pour cet article.</p>) : (
+                <h4 className="font-semibold app-text mb-3">Ingrédients actuels ({recipeIngredients.length})</h4>
+                {recipeIngredients.length === 0 ? (<p className="app-text-muted text-sm italic">Aucun ingrédient défini. Le stock ne sera pas déduit pour cet article.</p>) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto">
                     {recipeIngredients.map((recipe) => (
                       <div key={recipe.id} className="flex items-center justify-between bg-purple-50 p-3 rounded-lg border border-purple-200">
                         <div className="flex-1">
-                          <div className="font-medium text-slate-900">{recipe.stock_name || 'Inconnu'}</div>
+                          <div className="font-medium app-text">{recipe.stock_name || 'Inconnu'}</div>
                           <div className="text-sm text-purple-700">{recipe.quantity} {recipe.unit || recipe.stock_unit}</div>
                         </div>
                         <button onClick={() => removeIngredientFromRecipe(recipe.id)} className="text-red-600 hover:text-red-700 p-2"><Trash2 className="w-4 h-4" /></button>
@@ -746,18 +725,34 @@ const addIngredientToRecipe = async () => {
                 )}
               </div>
 
-              <div className="border-t border-slate-200 pt-4">
-                <h4 className="font-semibold text-slate-900 mb-3">➕ Ajouter un ingrédient</h4>
+              <div className="border-t border-[var(--app-border)] pt-4">
+                <h4 className="font-semibold app-text mb-3">➕ Ajouter un ingrédient</h4>
                 <div className="space-y-3">
-                  <div><label className="block text-sm font-medium text-slate-700 mb-1">Article en stock *</label><select value={selectedStockItem} onChange={(e) => setSelectedStockItem(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="">-- Choisir un article --</option>{stockItems.map(item => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}</select></div>
+                  <div><label className="block text-sm font-medium app-text-secondary mb-1">Article en stock *</label>
+                    <select value={selectedStockItem} onChange={(e) => setSelectedStockItem(e.target.value)} className="w-full app-input px-3 py-2">
+                      <option value="">-- Choisir un article --</option>
+                      {stockItems.map(item => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
+                    </select>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div><label className="block text-sm font-medium text-slate-700 mb-1">Quantité consommée *</label><input type="number" step="0.01" min="0" value={recipeQuantity} onChange={(e) => setRecipeQuantity(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Ex: 0.2" /></div>
-                    <div><label className="block text-sm font-medium text-slate-700 mb-1">Unité</label><select value={recipeUnit} onChange={(e) => setRecipeUnit(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="unité">Unité</option><option value="kg">Kilogramme (kg)</option><option value="g">Gramme (g)</option><option value="L">Litre (L)</option><option value="cl">Centilitre (cl)</option><option value="ml">Millilitre (ml)</option></select></div>
+                    <div><label className="block text-sm font-medium app-text-secondary mb-1">Quantité consommée *</label><input type="number" step="0.01" min="0" value={recipeQuantity} onChange={(e) => setRecipeQuantity(e.target.value)} className="w-full app-input px-3 py-2" placeholder="Ex: 0.2" /></div>
+                    <div><label className="block text-sm font-medium app-text-secondary mb-1">Unité</label>
+                      <select value={recipeUnit} onChange={(e) => setRecipeUnit(e.target.value)} className="w-full app-input px-3 py-2">
+                        <option value="unité">Unité</option>
+                        <option value="kg">Kilogramme (kg)</option>
+                        <option value="g">Gramme (g)</option>
+                        <option value="L">Litre (L)</option>
+                        <option value="cl">Centilitre (cl)</option>
+                        <option value="ml">Millilitre (ml)</option>
+                      </select>
+                    </div>
                   </div>
                   <button onClick={addIngredientToRecipe} className="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2"><Plus className="w-4 h-4" />Ajouter l'ingrédient</button>
                 </div>
               </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200"><button onClick={() => setIsRecipeModalOpen(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg">Fermer</button></div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setIsRecipeModalOpen(false)} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-2.5">Fermer</button>
+              </div>
             </div>
           </div>
         </div>

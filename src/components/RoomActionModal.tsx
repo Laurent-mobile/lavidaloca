@@ -461,15 +461,17 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
     DIRTY: 'À nettoyer', OUT_OF_ORDER: 'Hors service',
   };
 
-  const isInconsistent = 
+  const isInconsistent =
     (room.status === 'OCCUPIED' && !currentStay) ||
     (room.status === 'VACANT' && currentStay) ||
     (room.status === 'RESERVED' && currentStay);
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-indigo-900 to-purple-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-indigo-900 to-purple-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div>
             <h2 className="text-xl font-bold">Chambre {room.number}</h2>
             <p className="text-xs text-indigo-200">{room.room_categories?.code} — {statusLabels[room.status] || room.status}</p>
@@ -481,9 +483,17 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
         </div>
 
         <div className="p-6 space-y-4">
-          {error && <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-200 text-sm flex items-start gap-2"><AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /><span>{error}</span></div>}
+          {error && (
+            <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-200 text-sm flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /><span>{error}</span>
+            </div>
+          )}
 
-          {!isOnline && <div className="bg-amber-50 text-amber-900 p-3 rounded-lg border border-amber-200 text-sm">⚠️ Mode hors-ligne. Les actions seront synchronisées automatiquement.</div>}
+          {!isOnline && (
+            <div className="bg-amber-50 text-amber-900 p-3 rounded-lg border border-amber-200 text-sm">
+              ⚠️ Mode hors-ligne. Les actions seront synchronisées automatiquement.
+            </div>
+          )}
 
           {isInconsistent && (
             <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-3 flex items-start gap-2">
@@ -505,22 +515,13 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
                   <span className="font-semibold text-blue-900">Séjour en cours</span>
                 </div>
                 <div className="flex gap-1 flex-wrap">
-                  <button 
-                    onClick={() => setShowFolio(true)} 
-                    className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
-                  >
+                  <button onClick={() => setShowFolio(true)} className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium">
                     <FileText className="w-3 h-3" /> Voir le folio
                   </button>
-                  <button 
-                    onClick={() => setShowExtendForm(!showExtendForm)} 
-                    className="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded font-medium"
-                  >
+                  <button onClick={() => setShowExtendForm(!showExtendForm)} className="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded font-medium">
                     <Clock className="w-3 h-3" /> Prolonger
                   </button>
-                  <button 
-                    onClick={() => setShowCheckout(true)} 
-                    className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2 py-1 rounded font-medium"
-                  >
+                  <button onClick={() => setShowCheckout(true)} className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2 py-1 rounded font-medium">
                     <FileText className="w-3 h-3" /> Check-out
                   </button>
                 </div>
@@ -531,7 +532,7 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
                 <p><strong>Arrivée :</strong> {new Date(currentStay.check_in_at).toLocaleDateString('fr-FR')}</p>
                 {currentStay.reservations?.check_out_date && <p><strong>Départ prévu :</strong> {new Date(currentStay.reservations.check_out_date).toLocaleDateString('fr-FR')}</p>}
                 <p><strong>Tarif/nuit :</strong> {Number(currentStay.nightly_rate).toLocaleString('fr-FR')} fcfa</p>
-                
+
                 {(() => {
                   const nights = computeNights(currentStay);
                   const roomCharge = nights * (Number(currentStay.nightly_rate) || 0);
@@ -556,17 +557,24 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
               </div>
 
               {showExtendForm && (
-                <div className="mt-3 pt-3 border-t border-blue-200 bg-white rounded p-3 space-y-2">
-                  <h4 className="font-semibold text-sm text-slate-800 flex items-center gap-1"><Clock className="w-4 h-4 text-blue-600" /> Prolonger le séjour</h4>
+                <div className="mt-3 pt-3 border-t border-blue-200 app-card-solid rounded p-3 space-y-2">
+                  <h4 className="font-semibold text-sm app-text flex items-center gap-1">
+                    <Clock className="w-4 h-4 text-blue-600" /> Prolonger le séjour
+                  </h4>
                   <div className="flex items-center gap-2">
-                    <label className="text-xs text-slate-600">Nuits supplémentaires :</label>
-                    <input type="number" min="1" max="30" value={extendNights} onChange={(e) => setExtendNights(Number(e.target.value))} className="w-16 border border-slate-300 rounded px-2 py-1 text-sm" />
-                    <span className="text-xs text-slate-600">= <strong className="text-blue-700">{Number(extendNights * currentStay.nightly_rate).toLocaleString('fr-FR')} fcfa</strong></span>
+                    <label className="text-xs app-text-secondary">Nuits supplémentaires :</label>
+                    <input type="number" min="1" max="30" value={extendNights} onChange={(e) => setExtendNights(Number(e.target.value))} className="w-16 app-input px-2 py-1 text-sm" />
+                    <span className="text-xs app-text-secondary">= <strong className="text-blue-700">{Number(extendNights * currentStay.nightly_rate).toLocaleString('fr-FR')} fcfa</strong></span>
                   </div>
-                  <input type="text" value={extendNote} onChange={(e) => setExtendNote(e.target.value)} placeholder="Motif (optionnel)..." className="w-full border border-slate-300 rounded px-2 py-1 text-xs" />
+                  <input type="text" value={extendNote} onChange={(e) => setExtendNote(e.target.value)} placeholder="Motif (optionnel)..." className="w-full app-input px-2 py-1 text-xs" />
                   <div className="flex gap-2">
-                    <button onClick={handleExtendStay} disabled={loading || extendNights < 1} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">{loading ? '...' : '✅ Confirmer la prolongation'}</button>
-                    <button onClick={() => setShowExtendForm(false)} className="px-3 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold py-1.5 rounded">Annuler</button>
+                    <button onClick={handleExtendStay} disabled={loading || extendNights < 1} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">
+                      {loading ? '...' : '✅ Confirmer la prolongation'}
+                    </button>
+                    <button onClick={() => setShowExtendForm(false)}
+                      className="px-3 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] text-xs font-semibold py-1.5 rounded">
+                      Annuler
+                    </button>
                   </div>
                 </div>
               )}
@@ -582,20 +590,14 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
                 </div>
                 <div className="flex items-center gap-1">
                   {Number(pendingReservation.nightly_rate) !== Number(room?.room_categories?.base_price || 0) && (
-                    <button
-                      onClick={() => applyCurrentRate(pendingReservation)}
-                      disabled={loading}
+                    <button onClick={() => applyCurrentRate(pendingReservation)} disabled={loading}
                       className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 rounded font-medium disabled:opacity-50"
-                      title="Le tarif de la réservation diffère du prix actuel de la catégorie"
-                    >
+                      title="Le tarif de la réservation diffère du prix actuel de la catégorie">
                       ↑ Tarif actuel ({Number(room?.room_categories?.base_price || 0).toLocaleString('fr-FR')})
                     </button>
                   )}
                   {onEditReservation && (
-                    <button
-                      onClick={() => onEditReservation(pendingReservation)}
-                      className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium"
-                    >
+                    <button onClick={() => onEditReservation(pendingReservation)} className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-2 py-1 rounded font-medium">
                       <Edit className="w-3 h-3" /> Modifier
                     </button>
                   )}
@@ -632,7 +634,7 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
 
             {(room.status === 'VACANT' || room.status === 'RESERVED') && currentStay && (
               <button onClick={handleForceOccupy} disabled={loading} className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">
-                <AlertCircle className="w-5 h-5" />  Synchroniser : marquer Occupée
+                <AlertCircle className="w-5 h-5" /> Synchroniser : marquer Occupée
               </button>
             )}
 
@@ -652,65 +654,49 @@ export default function RoomActionModal({ siteId, room, reservation, isOpen, onC
                       Motif : {room.out_of_order_reason}
                     </p>
                   )}
-                  <p className="text-xs text-slate-500 mt-2">
+                  <p className="text-xs app-text-muted mt-2">
                     Aucune demande de maintenance active n'est associée à cette chambre.
                   </p>
                 </div>
-                
-                <button 
-                  onClick={handleForceVacant} 
-                  disabled={loading}
-                  className="w-full flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg disabled:opacity-50 transition-colors"
-                >
-                  <Unlock className="w-5 h-5" />
-                  {loading ? 'Traitement...' : ' Forcer la libération (Marquer Libre)'}
+                <button onClick={handleForceVacant} disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg disabled:opacity-50 transition-colors">
+                  <Unlock className="w-5 h-5" /> {loading ? 'Traitement...' : 'Forcer la libération (Marquer Libre)'}
                 </button>
               </div>
             )}
 
             {room.status === 'VACANT' && !pendingReservation && !currentStay && (
-              <div className="text-center text-slate-500 py-4 bg-slate-50 rounded-lg">
-                <Bed className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+              <div className="text-center app-text-muted py-4 bg-[var(--app-card-hover)] rounded-lg">
+                <Bed className="w-8 h-8 mx-auto mb-2 app-text-muted" />
                 <p>Chambre libre sans réservation en attente.</p>
               </div>
             )}
           </div>
 
-          {/* ✅ NOUVEAU : Bouton Maintenance bien positionné en bas */}
           {onMaintenance && (
-            <div className="pt-2 border-t border-slate-200 mt-2">
-              <button 
-                onClick={() => onMaintenance(room.id)} 
-                className="w-full flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg transition-colors"
-              >
+            <div className="pt-2 border-t border-[var(--app-border)] mt-2">
+              <button onClick={() => onMaintenance(room.id)}
+                className="w-full flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg transition-colors">
                 <Wrench className="w-5 h-5" /> Demander une maintenance
               </button>
             </div>
           )}
 
-          <button onClick={onClose} className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg">
+          <button onClick={onClose}
+            className="w-full bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2 rounded-lg">
             Fermer
           </button>
         </div>
       </div>
 
       {showCheckout && currentStay && (
-        <CheckoutModal
-          siteId={siteId}
-          stay={currentStay}
-          isOpen={showCheckout}
+        <CheckoutModal siteId={siteId} stay={currentStay} isOpen={showCheckout}
           onClose={() => setShowCheckout(false)}
-          onSuccess={() => { setShowCheckout(false); onSuccess(); onClose(); }}
-        />
+          onSuccess={() => { setShowCheckout(false); onSuccess(); onClose(); }} />
       )}
-      
+
       {showFolio && currentStay && (
-        <FolioModal
-          siteId={siteId}
-          stay={currentStay}
-          isOpen={showFolio}
-          onClose={() => setShowFolio(false)}
-        />
+        <FolioModal siteId={siteId} stay={currentStay} isOpen={showFolio} onClose={() => setShowFolio(false)} />
       )}
     </div>
   );

@@ -297,9 +297,11 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-indigo-900 to-purple-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-indigo-900 to-purple-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Clock className="w-6 h-6" />
             <h2 className="text-xl font-bold">Liste d'attente</h2>
@@ -323,9 +325,10 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
             </div>
           )}
 
+          {/* Liste en attente */}
           {waitlist.length > 0 && (
             <div>
-              <h3 className="font-semibold text-slate-800 mb-2 flex items-center gap-2">
+              <h3 className="font-semibold app-text mb-2 flex items-center gap-2">
                 <Clock className="w-4 h-4" /> En attente ({waitlist.length})
               </h3>
               <div className="space-y-2 max-h-72 overflow-y-auto">
@@ -334,11 +337,11 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
                   const compatible = vacantFor(item);
                   const isActive = active?.item.id === item.id;
                   return (
-                    <div key={item.id} className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
+                    <div key={item.id} className="bg-[var(--app-card-hover)] p-3 rounded-lg border border-[var(--app-border)] space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-sm">
+                            <span className="font-semibold text-sm app-text">
                               {item.customers?.last_name} {item.customers?.first_name}
                             </span>
                             {item.customers?.is_vip && <span className="text-xs">⭐</span>}
@@ -347,7 +350,7 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
                               {item.room_categories?.code} • {money(item.room_categories?.base_price)} fcfa/nuit
                             </span>
                           </div>
-                          <div className="text-xs text-slate-600 mt-1">
+                          <div className="text-xs app-text-secondary mt-1">
                             📞 {item.customers?.phone || '—'} • 📅 {item.check_in_date} → {item.check_out_date} •
                             👥 {item.adults || 1} ad.{(item.children || 0) > 0 ? ` + ${item.children} enf.` : ''}
                           </div>
@@ -356,20 +359,14 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
                           )}
                         </div>
                         <div className="flex items-center gap-1 flex-shrink-0">
-                          <button
-                            onClick={() => { setActive({ item, mode: 'reservation' }); setRoomId(''); }}
-                            disabled={!isOnline}
+                          <button onClick={() => { setActive({ item, mode: 'reservation' }); setRoomId(''); }} disabled={!isOnline}
                             className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-semibold px-2 py-1.5 rounded"
-                            title="Créer une réservation confirmée"
-                          >
+                            title="Créer une réservation confirmée">
                             <CalendarCheck className="w-3.5 h-3.5" /> Résa
                           </button>
-                          <button
-                            onClick={() => { setActive({ item, mode: 'checkin' }); setRoomId(''); }}
-                            disabled={!isOnline || compatible.length === 0}
+                          <button onClick={() => { setActive({ item, mode: 'checkin' }); setRoomId(''); }} disabled={!isOnline || compatible.length === 0}
                             className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold px-2 py-1.5 rounded"
-                            title={compatible.length === 0 ? 'Aucune chambre libre' : 'Check-in immédiat'}
-                          >
+                            title={compatible.length === 0 ? 'Aucune chambre libre' : 'Check-in immédiat'}>
                             <LogIn className="w-3.5 h-3.5" /> Check-in
                           </button>
                           <button onClick={() => handleCancel(item.id)} className="ml-1 text-red-600 hover:text-red-800 p-1" title="Annuler">
@@ -378,47 +375,40 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
                         </div>
                       </div>
 
-                    
-{isActive && active && (
-  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-    <div className="text-sm font-semibold text-slate-800">
-      {active.mode === 'checkin'
-        ? `🔑 Check-in immédiat — ${item.customers?.last_name} ${item.customers?.first_name}`
-        : `📅 Réservation — ${item.customers?.last_name} ${item.customers?.first_name}`}
-    </div>
-    <div>
-      <label className="block text-xs font-medium text-slate-600 mb-1">
-        <BedDouble className="w-3.5 h-3.5 inline mr-1" />
-        Chambre {active.mode === 'checkin' ? '*' : '(optionnelle)'}
-      </label>
-      <select
-        value={roomId}
-        onChange={e => setRoomId(e.target.value)}
-        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"
-      >
-        <option value="">-- Aucune / à assigner --</option>
-        {(active.mode === 'checkin' ? compatible : rooms.filter(r => r.status === 'VACANT')).map(r => (
-          <option key={r.id} value={r.id}>
-            Ch. {r.number} • É{r.floor} • {r.room_categories?.code} • {money(r.room_categories?.base_price)} fcfa/nuit
-          </option>
-        ))}
-      </select>
-    </div>
-    <div className="flex gap-2">
-      <button
-        onClick={confirmConvert}
-        disabled={converting || (active.mode === 'checkin' && !roomId)}
-        className="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white font-semibold py-2 rounded-lg text-sm flex items-center justify-center gap-2"
-      >
-        {converting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-        Confirmer
-      </button>
-      <button onClick={() => { setActive(null); setRoomId(''); }} className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded-lg text-sm">
-        Annuler
-      </button>
-    </div>
-  </div>
-)}
+                      {isActive && active && (
+                        <div className="app-card-solid border border-[var(--app-border)] rounded-lg p-3 space-y-2">
+                          <div className="text-sm font-semibold app-text">
+                            {active.mode === 'checkin'
+                              ? `🔑 Check-in immédiat — ${item.customers?.last_name} ${item.customers?.first_name}`
+                              : `📅 Réservation — ${item.customers?.last_name} ${item.customers?.first_name}`}
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium app-text-secondary mb-1">
+                              <BedDouble className="w-3.5 h-3.5 inline mr-1" />
+                              Chambre {active.mode === 'checkin' ? '*' : '(optionnelle)'}
+                            </label>
+                            <select value={roomId} onChange={e => setRoomId(e.target.value)} className="w-full app-input px-2 py-1.5 text-sm">
+                              <option value="">-- Aucune / à assigner --</option>
+                              {(active.mode === 'checkin' ? compatible : rooms.filter(r => r.status === 'VACANT')).map(r => (
+                                <option key={r.id} value={r.id}>
+                                  Ch. {r.number} • É{r.floor} • {r.room_categories?.code} • {money(r.room_categories?.base_price)} fcfa/nuit
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex gap-2">
+                            <button onClick={confirmConvert} disabled={converting || (active.mode === 'checkin' && !roomId)}
+                              className="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white font-semibold py-2 rounded-lg text-sm flex items-center justify-center gap-2">
+                              {converting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                              Confirmer
+                            </button>
+                            <button onClick={() => { setActive(null); setRoomId(''); }}
+                              className="px-4 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2 rounded-lg text-sm">
+                              Annuler
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -427,81 +417,82 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
           )}
 
           {waitlist.length === 0 && (
-            <div className="text-center py-6 bg-slate-50 rounded-lg">
-              <Clock className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm text-slate-500">Aucun client en attente</p>
+            <div className="text-center py-6 bg-[var(--app-card-hover)] rounded-lg">
+              <Clock className="w-8 h-8 mx-auto mb-2 app-text-muted" />
+              <p className="text-sm app-text-muted">Aucun client en attente</p>
             </div>
           )}
 
-          <div className="border-t border-slate-200 pt-4">
-            <h3 className="font-semibold text-slate-800 mb-3 flex items-center gap-2">
+          {/* Formulaire d'ajout */}
+          <div className="border-t border-[var(--app-border)] pt-4">
+            <h3 className="font-semibold app-text mb-3 flex items-center gap-2">
               <UserPlus className="w-4 h-4" /> Ajouter à la liste d'attente
             </h3>
 
             <form onSubmit={handleSubmit} className="space-y-3">
+              {/* Client */}
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium app-text-secondary mb-1">
                   <User className="w-3 h-3 inline mr-1" />Client *
                 </label>
                 {!showNewCustomerForm ? (
                   <div className="flex gap-2">
-                    <select
-                      value={form.customer_id}
-                      onChange={(e) => setForm({ ...form, customer_id: e.target.value })}
-                      className="flex-1 border border-slate-300 rounded px-2 py-1.5 text-sm"
-                      required
-                    >
+                    <select value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} className="flex-1 app-input px-2 py-1.5 text-sm" required>
                       <option value="">-- Sélectionner un client --</option>
                       {customers.map(c => (
                         <option key={c.id} value={c.id}>{c.last_name} {c.first_name} {c.is_vip ? '⭐' : ''}</option>
                       ))}
                     </select>
-                    <button type="button" onClick={() => setShowNewCustomerForm(true)} className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-medium">
+                    <button type="button" onClick={() => setShowNewCustomerForm(true)}
+                      className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-medium">
                       <UserPlus className="w-3 h-3" /> Nouveau
                     </button>
                   </div>
                 ) : (
                   <div className="border border-emerald-200 rounded-lg p-3 bg-emerald-50 space-y-2">
                     <div className="flex items-center justify-between">
-                      <h4 className="font-semibold text-emerald-900 text-sm flex items-center gap-1"><UserPlus className="w-3 h-3" /> Nouveau client</h4>
+                      <h4 className="font-semibold text-emerald-900 text-sm flex items-center gap-1">
+                        <UserPlus className="w-3 h-3" /> Nouveau client
+                      </h4>
                       <button type="button" onClick={() => setShowNewCustomerForm(false)} className="text-xs text-emerald-700 hover:text-emerald-900 flex items-center gap-1">
                         <ArrowLeft className="w-3 h-3" /> Retour
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">Type</label>
-                        <select value={newCustomer.type} onChange={(e) => setNewCustomer({ ...newCustomer, type: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs">
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">Type</label>
+                        <select value={newCustomer.type} onChange={(e) => setNewCustomer({ ...newCustomer, type: e.target.value })} className="w-full app-input px-2 py-1 text-xs">
                           <option value="IND">Individuel</option>
                           <option value="ENT">Entreprise</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">Nationalité</label>
-                        <input type="text" value={newCustomer.nationality} onChange={(e) => setNewCustomer({ ...newCustomer, nationality: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs" placeholder="BF" />
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">Nationalité</label>
+                        <input type="text" value={newCustomer.nationality} onChange={(e) => setNewCustomer({ ...newCustomer, nationality: e.target.value })} className="w-full app-input px-2 py-1 text-xs" placeholder="BF" />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">Nom *</label>
-                        <input type="text" value={newCustomer.last_name} onChange={(e) => setNewCustomer({ ...newCustomer, last_name: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs" required />
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">Nom *</label>
+                        <input type="text" value={newCustomer.last_name} onChange={(e) => setNewCustomer({ ...newCustomer, last_name: e.target.value })} className="w-full app-input px-2 py-1 text-xs" required />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">Prénom</label>
-                        <input type="text" value={newCustomer.first_name} onChange={(e) => setNewCustomer({ ...newCustomer, first_name: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs" />
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">Prénom</label>
+                        <input type="text" value={newCustomer.first_name} onChange={(e) => setNewCustomer({ ...newCustomer, first_name: e.target.value })} className="w-full app-input px-2 py-1 text-xs" />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">Téléphone</label>
-                        <input type="tel" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs" placeholder="+226 ..." />
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">Téléphone</label>
+                        <input type="tel" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} className="w-full app-input px-2 py-1 text-xs" placeholder="+226 ..." />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-0.5">N° Pièce d'identité</label>
-                        <input type="text" value={newCustomer.id_number} onChange={(e) => setNewCustomer({ ...newCustomer, id_number: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1 text-xs" placeholder="CNI, Passeport..." />
+                        <label className="block text-xs font-medium app-text-secondary mb-0.5">N° Pièce d'identité</label>
+                        <input type="text" value={newCustomer.id_number} onChange={(e) => setNewCustomer({ ...newCustomer, id_number: e.target.value })} className="w-full app-input px-2 py-1 text-xs" placeholder="CNI, Passeport..." />
                       </div>
                     </div>
-                    <button type="button" onClick={handleCreateCustomer} disabled={loading} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">
+                    <button type="button" onClick={handleCreateCustomer} disabled={loading}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">
                       {loading ? 'Création...' : '✅ Créer et sélectionner ce client'}
                     </button>
                   </div>
@@ -510,15 +501,15 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                  <select value={form.room_category_id} onChange={(e) => setForm({ ...form, room_category_id: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" required>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                  <select value={form.room_category_id} onChange={(e) => setForm({ ...form, room_category_id: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" required>
                     <option value="">-- Catégorie --</option>
                     {categories.map(c => <option key={c.id} value={c.id}>{c.code} - {c.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Priorité</label>
-                  <select value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm">
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Priorité</label>
+                  <select value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm">
                     <option value="0">Normal</option>
                     <option value="1">VIP</option>
                     <option value="2">Urgent</option>
@@ -528,36 +519,35 @@ export default function WaitlistModal({ siteId, isOpen, onClose, onSuccess, pref
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Arrivée souhaitée</label>
-                  <input type="date" value={form.check_in_date} onChange={(e) => setForm({ ...form, check_in_date: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Arrivée souhaitée</label>
+                  <input type="date" value={form.check_in_date} onChange={(e) => setForm({ ...form, check_in_date: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Départ souhaité</label>
-                  <input type="date" value={form.check_out_date} onChange={(e) => setForm({ ...form, check_out_date: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Départ souhaité</label>
+                  <input type="date" value={form.check_out_date} onChange={(e) => setForm({ ...form, check_out_date: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Adultes</label>
-                  <input type="number" min="1" value={form.adults} onChange={(e) => setForm({ ...form, adults: Number(e.target.value) })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Adultes</label>
+                  <input type="number" min="1" value={form.adults} onChange={(e) => setForm({ ...form, adults: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Enfants</label>
-                  <input type="number" min="0" value={form.children} onChange={(e) => setForm({ ...form, children: Number(e.target.value) })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Enfants</label>
+                  <input type="number" min="0" value={form.children} onChange={(e) => setForm({ ...form, children: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Notes</label>
-                <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" placeholder="Ex: Client fidèle, préfère étage élevé..." />
+                <label className="block text-xs font-medium app-text-secondary mb-1">Notes</label>
+                <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full app-input px-2 py-1.5 text-sm" placeholder="Ex: Client fidèle, préfère étage élevé..." />
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className={`w-full font-semibold py-2 rounded-lg disabled:opacity-50 text-white ${isOnline ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'}`}
-              >
+              <button type="submit" disabled={loading}
+                className={`w-full font-semibold py-2 rounded-lg disabled:opacity-50 text-white ${
+                  isOnline ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'
+                }`}>
                 {loading ? 'Ajout...' : isOnline ? "➕ Ajouter à la liste d'attente" : '💾 Sauvegarder hors-ligne'}
               </button>
             </form>

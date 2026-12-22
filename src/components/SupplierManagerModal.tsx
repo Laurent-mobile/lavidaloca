@@ -47,45 +47,55 @@ export default function SupplierManagerModal({ siteId, isOpen, onClose, onSucces
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-amber-600 to-orange-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <div className="bg-gradient-to-r from-amber-600 to-orange-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Truck className="w-6 h-6" />
             <h2 className="text-xl font-bold">Fournisseurs</h2>
           </div>
-          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         <div className="p-6 space-y-6">
-          <form onSubmit={handleAdd} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
-            <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Plus className="w-4 h-4" /> Ajouter un fournisseur</h3>
+          <form onSubmit={handleAdd} className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)] space-y-3">
+            <h3 className="font-semibold app-text flex items-center gap-2">
+              <Plus className="w-4 h-4" /> Ajouter un fournisseur
+            </h3>
             <div className="grid grid-cols-2 gap-3">
-              <input type="text" placeholder="Nom de l'entreprise" value={newSup.name} onChange={e => setNewSup({...newSup, name: e.target.value})} className="border border-slate-300 rounded px-2 py-1.5 text-sm" required />
-              <input type="text" placeholder="Nom du contact" value={newSup.contact_name} onChange={e => setNewSup({...newSup, contact_name: e.target.value})} className="border border-slate-300 rounded px-2 py-1.5 text-sm" />
+              <input type="text" placeholder="Nom de l'entreprise" value={newSup.name} onChange={e => setNewSup({...newSup, name: e.target.value})} className="app-input px-2 py-1.5 text-sm" required />
+              <input type="text" placeholder="Nom du contact" value={newSup.contact_name} onChange={e => setNewSup({...newSup, contact_name: e.target.value})} className="app-input px-2 py-1.5 text-sm" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <input type="text" placeholder="Téléphone" value={newSup.phone} onChange={e => setNewSup({...newSup, phone: e.target.value})} className="border border-slate-300 rounded px-2 py-1.5 text-sm" />
-              <select value={newSup.category} onChange={e => setNewSup({...newSup, category: e.target.value})} className="border border-slate-300 rounded px-2 py-1.5 text-sm">
+              <input type="text" placeholder="Téléphone" value={newSup.phone} onChange={e => setNewSup({...newSup, phone: e.target.value})} className="app-input px-2 py-1.5 text-sm" />
+              <select value={newSup.category} onChange={e => setNewSup({...newSup, category: e.target.value})} className="app-input px-2 py-1.5 text-sm">
                 <option value="FOOD">🥩 Nourriture</option>
                 <option value="BEVERAGE">🍹 Boissons</option>
                 <option value="SUPPLIES">🧴 Fournitures</option>
                 <option value="EQUIPMENT">⚙️ Équipement</option>
               </select>
             </div>
-            <button type="submit" disabled={loading} className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">Ajouter le fournisseur</button>
+            <button type="submit" disabled={loading} className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
+              Ajouter le fournisseur
+            </button>
           </form>
 
           <div>
-            <h3 className="font-semibold text-slate-900 mb-3 flex items-center gap-2"><Package className="w-4 h-4" /> Liste des fournisseurs ({suppliers.length})</h3>
+            <h3 className="font-semibold app-text mb-3 flex items-center gap-2">
+              <Package className="w-4 h-4" /> Liste des fournisseurs ({suppliers.length})
+            </h3>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {suppliers.map(sup => (
-                <div key={sup.id} className="flex items-center justify-between bg-white border border-slate-200 rounded p-3">
+                <div key={sup.id} className="flex items-center justify-between app-card-solid border border-[var(--app-border)] rounded p-3">
                   <div>
-                    <div className="font-medium text-sm">{sup.name}</div>
-                    <div className="text-xs text-slate-500">{sup.category} • Contact: {sup.contact_name || 'N/A'} • {sup.phone || 'N/A'}</div>
+                    <div className="font-medium text-sm app-text">{sup.name}</div>
+                    <div className="text-xs app-text-muted">{sup.category} • Contact: {sup.contact_name || 'N/A'} • {sup.phone || 'N/A'}</div>
                   </div>
-                  <div className="text-xs bg-slate-100 px-2 py-1 rounded">{sup.is_active ? '✅ Actif' : '❌ Inactif'}</div>
+                  <div className="text-xs bg-[var(--app-card-hover)] app-text border border-[var(--app-border)] px-2 py-1 rounded">
+                    {sup.is_active ? '✅ Actif' : '❌ Inactif'}
+                  </div>
                 </div>
               ))}
             </div>

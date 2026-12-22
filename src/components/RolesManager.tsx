@@ -302,7 +302,7 @@ export default function RolesManager() {
   const usersOfRole = (id: string) => profiles.filter(p => p.role_id === id).length;
   const unlinked = profiles.filter(p => !p.role_id).length;
 
-  if (permLoading) return <div className="p-6 text-slate-500 text-sm">Chargement des permissions…</div>;
+  if (permLoading) return <div className="p-6 app-text-muted text-sm">Chargement des permissions…</div>;
   if (!has('settings')) return (
     <div className="p-6 text-red-700 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl">
       <Lock className="w-5 h-5 flex-shrink-0" /> Accès refusé : permission « Paramètres » requise.
@@ -317,6 +317,7 @@ export default function RolesManager() {
         </div>
       )}
 
+      {/* Barre badges + actions */}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full font-medium border ${
           source === 'database' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -328,10 +329,14 @@ export default function RolesManager() {
             : source === 'superadmin' ? 'Accès total (Direction)'
             : 'Profil par défaut (aucune permission en base)'}
         </span>
-        <button onClick={() => { bootstrap(); refreshOwnPerms(); }} className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-slate-300 text-slate-600 hover:bg-slate-50">
+        <button onClick={() => { bootstrap(); refreshOwnPerms(); }}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]">
           <RefreshCw className="w-3.5 h-3.5" /> Recharger
         </button>
-        <button onClick={() => setShowJournal(v => !v)} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${showJournal ? 'bg-slate-900 text-green-400 border-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+        <button onClick={() => setShowJournal(v => !v)}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${
+            showJournal ? 'bg-slate-900 text-green-400 border-slate-900' : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
+          }`}>
           <Terminal className="w-3.5 h-3.5" /> Journal
         </button>
       </div>
@@ -352,7 +357,7 @@ export default function RolesManager() {
       )}
 
       {unlinked > 0 && (
-        <div className="bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-xl p-3 text-sm app-text flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <span><b>{unlinked}</b> utilisateur(s) sans rôle appliqué : leur menu retombe sur le profil par défaut.</span>
           <button onClick={() => setTab('users')} className="flex items-center gap-1 bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">
             <Users className="w-3.5 h-3.5" /> Attribuer les rôles
@@ -360,63 +365,96 @@ export default function RolesManager() {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-slate-200">
-        <button onClick={() => setTab('roles')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${tab === 'roles' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-500 hover:text-slate-800'}`}>
+      {/* Onglets */}
+      <div className="flex gap-2 border-b border-[var(--app-border)]">
+        <button onClick={() => setTab('roles')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
+            tab === 'roles' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+          }`}>
           <ShieldCheck className="w-4 h-4" /> Rôles & permissions ({roles.length})
         </button>
-        <button onClick={() => setTab('users')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${tab === 'users' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-500 hover:text-slate-800'}`}>
+        <button onClick={() => setTab('users')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
+            tab === 'users' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+          }`}>
           <Users className="w-4 h-4" /> Utilisateurs ({profiles.length})
         </button>
       </div>
 
       {loadingData ? (
-        <div className="p-8 text-center text-slate-500 text-sm flex items-center justify-center gap-2">
+        <div className="p-8 text-center app-text-muted text-sm flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin" /> Chargement…
         </div>
       ) : tab === 'roles' ? (
         <div className="grid lg:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          {/* Panneau gauche : liste des rôles */}
+          <div className="app-card-solid p-4 space-y-3">
             <div className="flex gap-2">
-              <input placeholder="CODE" value={newRole.code} onChange={e => setNewRole({ ...newRole, code: e.target.value.toUpperCase() })} className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm w-28 focus:ring-2 focus:ring-indigo-500 outline-none" />
-              <input placeholder="Nom du rôle" value={newRole.name} onChange={e => setNewRole({ ...newRole, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') createRole(); }} className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm flex-1 focus:ring-2 focus:ring-indigo-500 outline-none" />
-              <button onClick={createRole} disabled={busy} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3 rounded-lg" title="Créer le rôle"><Plus className="w-4 h-4" /></button>
+              <input placeholder="CODE" value={newRole.code} onChange={e => setNewRole({ ...newRole, code: e.target.value.toUpperCase() })}
+                className="app-input px-2 py-1.5 text-sm w-28" />
+              <input placeholder="Nom du rôle" value={newRole.name} onChange={e => setNewRole({ ...newRole, name: e.target.value })}
+                onKeyDown={e => { if (e.key === 'Enter') createRole(); }}
+                className="app-input px-2 py-1.5 text-sm flex-1" />
+              <button onClick={createRole} disabled={busy} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3 rounded-lg" title="Créer le rôle">
+                <Plus className="w-4 h-4" />
+              </button>
             </div>
             <div className="space-y-1 max-h-[460px] overflow-y-auto pr-1">
               {roles.map(r => (
-                <div key={r.id} onClick={() => selectRole(r)} className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${selectedRole?.id === r.id ? 'bg-indigo-50 border border-indigo-300' : 'border border-transparent hover:bg-slate-50'}`}>
+                <div key={r.id} onClick={() => selectRole(r)}
+                  className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
+                    selectedRole?.id === r.id ? 'bg-indigo-50 border border-indigo-300' : 'border border-transparent hover:bg-[var(--app-card-hover)]'
+                  }`}>
                   <div className="min-w-0">
-                    <div className="font-medium text-sm text-slate-900 truncate">{r.name}</div>
-                    <div className="text-xs text-slate-400">{r.code}{r.is_system && ' • système'} • {usersOfRole(r.id)} utilisateur(s)</div>
+                    <div className="font-medium text-sm app-text truncate">{r.name}</div>
+                    <div className="text-xs app-text-muted">{r.code}{r.is_system && ' • système'} • {usersOfRole(r.id)} utilisateur(s)</div>
                   </div>
                   {!r.is_system && (
-                    <button onClick={e => { e.stopPropagation(); deleteRole(r); }} className="text-red-500 hover:text-red-700 p-1" title="Supprimer"><Trash2 className="w-4 h-4" /></button>
+                    <button onClick={e => { e.stopPropagation(); deleteRole(r); }} className="text-red-500 hover:text-red-700 p-1" title="Supprimer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
               ))}
-              {roles.length === 0 && <p className="text-sm text-slate-500 p-2">Aucun rôle.</p>}
+              {roles.length === 0 && <p className="text-sm app-text-muted p-2">Aucun rôle.</p>}
             </div>
           </div>
 
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-4">
+          {/* Panneau droit : permissions du rôle */}
+          <div className="lg:col-span-2 app-card-solid p-4">
             {!selectedRole ? (
-              <div className="text-slate-500 text-sm flex items-center gap-2 p-4"><ShieldCheck className="w-5 h-5" /> Sélectionnez un rôle pour éditer ses permissions.</div>
+              <div className="app-text-muted text-sm flex items-center gap-2 p-4">
+                <ShieldCheck className="w-5 h-5" /> Sélectionnez un rôle pour éditer ses permissions.
+              </div>
             ) : (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-bold text-slate-900">Permissions de « {selectedRole.name} »</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                    <h3 className="font-bold app-text">Permissions de « {selectedRole.name} »</h3>
+                    <p className="text-[11px] app-text-muted mt-0.5 flex items-center gap-1">
                       {dbGrantCount === 0
                         ? <><AlertTriangle className="w-3 h-3 text-amber-500" /> Aucune permission en base → profil par défaut utilisé</>
                         : <><Database className="w-3 h-3 text-emerald-600" /> {dbGrantCount} module(s) accordé(s) en base</>}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500">{granted.size} / {matrix.length}</span>
-                    <button onClick={() => selectRole(selectedRole)} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded font-medium" title="Relire depuis la base"><RefreshCw className="w-3.5 h-3.5" /></button>
-                    <button onClick={applyDefaults} disabled={busy} className="flex items-center gap-1 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded font-medium disabled:opacity-50"><Sparkles className="w-3.5 h-3.5" /> Profil par défaut</button>
-                    <button onClick={() => replaceGrants(matrix.map(m => m.code), 'Tous les modules accordés.')} disabled={busy} className="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2 py-1 rounded font-medium disabled:opacity-50">Tout accorder</button>
-                    <button onClick={() => { if (confirm('Retirer toutes les permissions ?')) replaceGrants([], 'Permissions retirées.'); }} disabled={busy} className="text-xs bg-red-50 hover:bg-red-100 text-red-700 px-2 py-1 rounded font-medium disabled:opacity-50">Tout retirer</button>
+                    <span className="text-xs app-text-muted">{granted.size} / {matrix.length}</span>
+                    <button onClick={() => selectRole(selectedRole)}
+                      className="text-xs bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] px-2 py-1 rounded font-medium" title="Relire depuis la base">
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={applyDefaults} disabled={busy}
+                      className="flex items-center gap-1 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded font-medium disabled:opacity-50">
+                      <Sparkles className="w-3.5 h-3.5" /> Profil par défaut
+                    </button>
+                    <button onClick={() => replaceGrants(matrix.map(m => m.code), 'Tous les modules accordés.')} disabled={busy}
+                      className="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2 py-1 rounded font-medium disabled:opacity-50">
+                      Tout accorder
+                    </button>
+                    <button onClick={() => { if (confirm('Retirer toutes les permissions ?')) replaceGrants([], 'Permissions retirées.'); }} disabled={busy}
+                      className="text-xs bg-red-50 hover:bg-red-100 text-red-700 px-2 py-1 rounded font-medium disabled:opacity-50">
+                      Tout retirer
+                    </button>
                   </div>
                 </div>
 
@@ -427,9 +465,8 @@ export default function RolesManager() {
                   return (
                     <div key={section}>
                       <div className="flex items-center justify-between mb-1">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{SECTION_LABELS[section]}</div>
-                        <button
-                          onClick={() => {
+                        <div className="text-xs font-semibold uppercase tracking-wide app-text-secondary">{SECTION_LABELS[section]}</div>
+                        <button onClick={() => {
                             const codes = rows.map(r => r.code);
                             const next = new Set(granted);
                             if (allChecked) codes.forEach(c => next.delete(c));
@@ -437,8 +474,7 @@ export default function RolesManager() {
                             replaceGrants(Array.from(next), allChecked ? `Section ${SECTION_LABELS[section]} retirée.` : `Section ${SECTION_LABELS[section]} accordée.`);
                           }}
                           disabled={busy}
-                          className="text-[10px] font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
-                        >
+                          className="text-[10px] font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-50">
                           {allChecked ? 'Tout décocher' : 'Tout cocher'}
                         </button>
                       </div>
@@ -446,11 +482,14 @@ export default function RolesManager() {
                         {rows.map(p => {
                           const checked = granted.has(p.code);
                           return (
-                            <label key={p.code} className={`flex items-center gap-2 text-sm p-1.5 rounded-lg cursor-pointer transition-colors ${checked ? 'bg-emerald-50 text-emerald-900' : 'hover:bg-slate-50 text-slate-700'}`}>
+                            <label key={p.code}
+                              className={`flex items-center gap-2 text-sm p-1.5 rounded-lg cursor-pointer transition-colors ${
+                                checked ? 'bg-emerald-50 text-emerald-900' : 'hover:bg-[var(--app-card-hover)] app-text'
+                              }`}>
                               <input type="checkbox" checked={checked} disabled={savingPerm === p.code || busy} onChange={() => togglePerm(p.code)} className="w-4 h-4 accent-emerald-600" />
                               <span className="flex-1">{p.label}</span>
                               {savingPerm === p.code
-                                ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-400" />
+                                ? <RefreshCw className="w-3.5 h-3.5 animate-spin app-text-muted" />
                                 : checked && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                             </label>
                           );
@@ -464,15 +503,17 @@ export default function RolesManager() {
           </div>
         </div>
       ) : (
+        /* Onglet utilisateurs */
         <div className="space-y-3">
           <div className="relative max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Rechercher un utilisateur…" className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+            <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Rechercher un utilisateur…"
+              className="w-full app-input pl-9 pr-3 py-2 text-sm" />
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="app-card-solid overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead className="bg-[var(--app-card-hover)] text-xs uppercase app-text-secondary">
                   <tr>
                     <th className="px-4 py-3 text-left">Utilisateur</th>
                     <th className="px-4 py-3 text-left">Rôle déclaré</th>
@@ -481,36 +522,43 @@ export default function RolesManager() {
                     <th className="px-4 py-3 text-center">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {filteredProfiles.map(u => {
                     const applied = roles.find(r => r.id === u.role_id);
                     const canonical = normalizeRole(applied?.code || u.role);
                     return (
-                      <tr key={u.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-medium text-slate-900">{displayName(u)}</td>
-                        <td className="px-4 py-3 text-slate-500">
+                      <tr key={u.id} className="hover:bg-[var(--app-card-hover)] transition-colors">
+                        <td className="px-4 py-3 font-medium app-text">{displayName(u)}</td>
+                        <td className="px-4 py-3 app-text-secondary">
                           {u.role || '—'}
-                          {canonical && <div className="text-[10px] text-slate-400">→ {canonical}</div>}
+                          {canonical && <div className="text-[10px] app-text-muted">→ {canonical}</div>}
                         </td>
                         <td className="px-4 py-3">
-                          <select value={u.role_id || ''} disabled={savingUser === u.id} onChange={e => assignRole(u.id, e.target.value)} className={`border rounded-lg px-2 py-1 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50 ${!u.role_id ? 'border-amber-400 text-amber-700' : 'border-slate-300'}`}>
+                          <select value={u.role_id || ''} disabled={savingUser === u.id} onChange={e => assignRole(u.id, e.target.value)}
+                            className={`app-input px-2 py-1 text-sm disabled:opacity-50 ${!u.role_id ? 'border-amber-400 text-amber-700' : ''}`}>
                             <option value="">— Aucun —</option>
                             {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                           </select>
-                          {applied && <div className="text-[10px] text-slate-400 mt-1">{applied.code}</div>}
+                          {applied && <div className="text-[10px] app-text-muted mt-1">{applied.code}</div>}
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${u.is_active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>{u.is_active !== false ? 'Actif' : 'Inactif'}</span>
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${u.is_active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                            {u.is_active !== false ? 'Actif' : 'Inactif'}
+                          </span>
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <button onClick={() => toggleActive(u)} disabled={savingUser === u.id} className={`p-1.5 rounded-lg disabled:opacity-50 ${u.is_active !== false ? 'text-red-600 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50'}`} title={u.is_active !== false ? 'Désactiver' : 'Réactiver'}>
+                          <button onClick={() => toggleActive(u)} disabled={savingUser === u.id}
+                            className={`p-1.5 rounded-lg disabled:opacity-50 ${u.is_active !== false ? 'text-red-600 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50'}`}
+                            title={u.is_active !== false ? 'Désactiver' : 'Réactiver'}>
                             {u.is_active !== false ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                           </button>
                         </td>
                       </tr>
                     );
                   })}
-                  {filteredProfiles.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Aucun utilisateur trouvé.</td></tr>}
+                  {filteredProfiles.length === 0 && (
+                    <tr><td colSpan={5} className="px-4 py-8 text-center app-text-muted">Aucun utilisateur trouvé.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

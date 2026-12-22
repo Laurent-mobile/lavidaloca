@@ -314,21 +314,17 @@ export default function SupplierReceptionModal({ siteId, orderId, isOpen, onClos
   }, 0);
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div>
             <h3 className="text-xl font-bold">Réception de Commande</h3>
             <p className="text-sm text-emerald-100">{orderInfo?.suppliers?.name} • {orderInfo?.order_number}</p>
           </div>
           <div className="flex items-center gap-2">
             {receptions.length > 0 && (
-              <button
-                onClick={() => setShowHistory(!showHistory)}
-                className="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg flex items-center gap-2 text-sm"
-              >
-                <History className="w-4 h-4" />
-                Historique ({receptions.length})
+              <button onClick={() => setShowHistory(!showHistory)} className="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg flex items-center gap-2 text-sm">
+                <History className="w-4 h-4" /> Historique ({receptions.length})
               </button>
             )}
             <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
@@ -338,40 +334,40 @@ export default function SupplierReceptionModal({ siteId, orderId, isOpen, onClos
         </div>
 
         <div className="p-6 space-y-4">
-          {/* Résumé de la commande */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
+          {/* Résumé commande */}
+          <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-lg p-4">
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <div className="text-xs text-slate-500 mb-1">Total commandé</div>
-                <div className="text-lg font-bold text-slate-900">{orderItems.reduce((sum, i) => sum + i.quantity, 0)} articles</div>
+                <div className="text-xs app-text-muted mb-1">Total commandé</div>
+                <div className="text-lg font-bold app-text">{orderItems.reduce((sum, i) => sum + i.quantity, 0)} articles</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500 mb-1">Déjà reçu</div>
+                <div className="text-xs app-text-muted mb-1">Déjà reçu</div>
                 <div className="text-lg font-bold text-emerald-600">{orderItems.reduce((sum, i) => sum + i.received_quantity, 0)} articles</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500 mb-1">Reste à recevoir</div>
+                <div className="text-xs app-text-muted mb-1">Reste à recevoir</div>
                 <div className="text-lg font-bold text-amber-600">{totalRemaining} articles</div>
               </div>
             </div>
           </div>
 
-          {/* Historique des réceptions */}
+          {/* Historique réceptions */}
           {showHistory && receptions.length > 0 && (
-            <div className="border border-indigo-200 rounded-lg overflow-hidden">
-              <div className="bg-indigo-50 px-4 py-3 flex items-center gap-2">
+            <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
+              <div className="bg-[var(--app-card-hover)] px-4 py-3 flex items-center gap-2">
                 <History className="w-5 h-5 text-indigo-600" />
-                <h4 className="font-semibold text-indigo-900">Historique des réceptions ({receptions.length})</h4>
+                <h4 className="font-semibold app-text">Historique des réceptions ({receptions.length})</h4>
               </div>
-              <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+              <div className="divide-y divide-[var(--app-border)] max-h-64 overflow-y-auto">
                 {receptions.map(reception => (
-                  <div key={reception.id} className="p-4 hover:bg-slate-50">
+                  <div key={reception.id} className="p-4 hover:bg-[var(--app-card-hover)]">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
                         <CheckCircle className="w-4 h-4 text-emerald-600" />
-                        <span className="font-medium text-slate-900">{reception.reception_number}</span>
+                        <span className="font-medium app-text">{reception.reception_number}</span>
                       </div>
-                      <span className="text-xs text-slate-500 flex items-center gap-1">
+                      <span className="text-xs app-text-muted flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {new Date(reception.reception_date).toLocaleString('fr-FR')}
                       </span>
@@ -379,24 +375,22 @@ export default function SupplierReceptionModal({ siteId, orderId, isOpen, onClos
                     <div className="ml-6 space-y-1">
                       {reception.items.map(item => (
                         <div key={item.id} className="flex justify-between text-sm">
-                          <span className="text-slate-700">{item.item_name}</span>
+                          <span className="app-text-secondary">{item.item_name}</span>
                           <span className="font-medium text-emerald-700">+{item.quantity_received} reçu(s)</span>
                         </div>
                       ))}
                     </div>
-                    {reception.notes && (
-                      <div className="ml-6 mt-2 text-xs text-slate-500 italic">📝 {reception.notes}</div>
-                    )}
+                    {reception.notes && <div className="ml-6 mt-2 text-xs app-text-muted italic">📝 {reception.notes}</div>}
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Tableau des articles à recevoir */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          {/* Tableau articles */}
+          <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50">
+              <thead className="bg-[var(--app-card-hover)]">
                 <tr>
                   <th className="px-4 py-3 text-left">Article</th>
                   <th className="px-4 py-3 text-center">Commandé</th>
@@ -406,63 +400,87 @@ export default function SupplierReceptionModal({ siteId, orderId, isOpen, onClos
                   <th className="px-4 py-3 text-right">Prix unitaire</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[var(--app-border)]">
                 {orderItems.map(item => {
-                  const remaining = item.quantity - item.received_quantity;
-                  const canReceive = remaining > 0;
-                  const isFullyReceived = remaining === 0;
-                  
-                  return (
-                    <tr key={item.id} className={isFullyReceived ? 'bg-emerald-50' : ''}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{item.item_name}</div>
-                        <div className="text-xs text-slate-500">{item.unit}</div>
-                      </td>
-                      <td className="px-4 py-3 text-center font-medium">{item.quantity}</td>
-                      <td className="px-4 py-3 text-center text-emerald-600">{item.received_quantity}</td>
-                      <td className="px-4 py-3 text-center text-amber-600 font-medium">{remaining}</td>
-                                            <td className="px-4 py-3">
-                        {canReceive ? (
-                          <div>
-                            <input
-                              type="number"
-                              min="0"
-                              max={remaining}
-                              step="0.5"
-                              value={receptionItems[item.id] || ''}
-                              onChange={(e) => handleReceptionChange(item.id, parseFloat(e.target.value) || 0)}
-                              className="w-24 border border-slate-300 rounded px-2 py-1 text-center focus:ring-2 focus:ring-emerald-500 mb-1"
-                              placeholder="0"
-                            />
-                            <div className="text-[10px] text-slate-500 text-center">
-                              1 {item.purchase_unit || 'unité'} = {item.conversion_factor || 1} {item.unit}
-                            </div>
-                          </div>
-                        ) : (
-                          <CheckCircle className="w-5 h-5 mx-auto text-emerald-500" />
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">{item.unit_price?.toLocaleString('fr-FR')} F</td>
-                    </tr>
-                  );
-                })}
+  const remaining = item.quantity - item.received_quantity;
+  const canReceive = remaining > 0;
+  const isFullyReceived = remaining === 0;
+
+  // Sur une ligne "reçue", on force des textes foncés (fond clair)
+  const textMain = isFullyReceived ? 'text-slate-900 font-medium' : 'app-text';
+  const textMuted = isFullyReceived ? 'text-slate-600' : 'app-text-muted';
+  const textQty = isFullyReceived ? 'text-slate-900' : 'app-text';
+  const textPrice = isFullyReceived ? 'text-slate-900' : 'app-text';
+
+  return (
+    <tr
+      key={item.id}
+      className={isFullyReceived ? 'bg-emerald-50' : ''}
+    >
+      <td className="px-4 py-3">
+        <div className={`${textMain}`}>{item.item_name}</div>
+        <div className={`text-xs ${textMuted}`}>{item.unit}</div>
+      </td>
+
+      <td className={`px-4 py-3 text-center font-medium ${textQty}`}>
+        {item.quantity}
+      </td>
+
+      <td className="px-4 py-3 text-center text-emerald-700 font-medium">
+        {item.received_quantity}
+      </td>
+
+      <td className="px-4 py-3 text-center text-amber-700 font-medium">
+        {remaining}
+      </td>
+
+      <td className="px-4 py-3">
+        {canReceive ? (
+          <div>
+            <input
+              type="number"
+              min="0"
+              max={remaining}
+              step="0.5"
+              value={receptionItems[item.id] || ''}
+              onChange={(e) =>
+                handleReceptionChange(item.id, parseFloat(e.target.value) || 0)
+              }
+              className="w-24 app-input px-2 py-1 text-center"
+              placeholder="0"
+            />
+            <div className={`text-[10px] text-center ${textMuted}`}>
+              1 {item.purchase_unit || 'unité'} = {item.conversion_factor || 1} {item.unit}
+            </div>
+          </div>
+        ) : (
+          <CheckCircle className="w-5 h-5 mx-auto text-emerald-500" />
+        )}
+      </td>
+
+      <td className={`px-4 py-3 text-right ${textPrice}`}>
+        {item.unit_price?.toLocaleString('fr-FR')} F
+      </td>
+    </tr>
+  );
+})}
               </tbody>
             </table>
           </div>
 
-          {/* Notes de réception */}
+          {/* Notes */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Notes de réception (optionnel)</label>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Notes de réception (optionnel)</label>
             <textarea
               value={receptionNotes}
               onChange={(e) => setReceptionNotes(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="w-full app-input px-3 py-2"
               rows={3}
               placeholder="Observations sur la livraison..."
             />
           </div>
 
-          {/* Résumé */}
+          {/* Résumé bas */}
           <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -473,33 +491,22 @@ export default function SupplierReceptionModal({ siteId, orderId, isOpen, onClos
               </div>
               <div className="text-right">
                 <div className="text-sm text-emerald-700">Valeur totale:</div>
-                <div className="text-2xl font-bold text-emerald-900">
-                  {totalReceivedValue.toLocaleString('fr-FR')} F
-                </div>
+                <div className="text-2xl font-bold text-emerald-900">{totalReceivedValue.toLocaleString('fr-FR')} F</div>
               </div>
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4 border-t border-slate-200">
-            <button
-              onClick={onClose}
-              className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
-            >
+          <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+            <button onClick={onClose} className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
               Annuler
             </button>
-            <button
-              onClick={handleSaveReception}
-              disabled={loading || Object.values(receptionItems).every(q => !q)}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
-            >
+            <button onClick={handleSaveReception} disabled={loading || Object.values(receptionItems).every(q => !q)}
+              className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
-                <>
-                  <Save className="w-5 h-5" />
-                  Enregistrer la réception
-                </>
+                <><Save className="w-5 h-5" /> Enregistrer la réception</>
               )}
             </button>
           </div>

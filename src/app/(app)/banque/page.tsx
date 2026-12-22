@@ -1,3 +1,4 @@
+//src/app/(app)/banque/page.tsx
 'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -6,10 +7,8 @@ import {
   Landmark, Plus, RefreshCw, TrendingUp, TrendingDown, Clock, CheckCircle,
   X, Save, AlertCircle, Filter, Search, Edit2, Trash2, Loader2,
   ArrowDownCircle, ArrowUpCircle, Receipt, DollarSign, Calendar,
-  Printer, FileText, QrCode
+  Printer, FileText, QrCode, Wallet
 } from 'lucide-react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 
 interface BankAccount {
   id: string;
@@ -37,6 +36,7 @@ interface BankTransaction {
   source_table: string;
   source_id: string;
   notes: string;
+  reconciled_at?: string;
   created_at: string;
 }
 
@@ -59,21 +59,21 @@ const getTransactionTypeLabel = (type: string) => {
 export default function BanquePage() {
   const supabase = createClient();
   const { siteId, loading: profileLoading } = useProfile();
-  
   const [loading, setLoading] = useState(false);
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'reconciled' | 'deposits' | 'payments'>('all');
+
+  // ✅ Onglet 'payments' SUPPRIMÉ — la banque ne gère plus les dépenses
+  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'reconciled' | 'deposits' | 'dots'>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  
+
   // Modals
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
-  const [showPayment, setShowPayment] = useState(false);
   const [showReconcile, setShowReconcile] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<BankTransaction | null>(null);
-  
+
   // Forms
   const [newAccountForm, setNewAccountForm] = useState({
     bank_name: '',
@@ -83,20 +83,10 @@ export default function BanquePage() {
     opening_balance: 0,
     account_type: 'CHECKING'
   });
-  
+
   const [depositForm, setDepositForm] = useState({
     amount: '',
     reference: '',
-    description: '',
-    transaction_date: new Date().toISOString().split('T')[0],
-    notes: ''
-  });
-  
-  const [paymentForm, setPaymentForm] = useState({
-    amount: '',
-    reference: '',
-    transaction_type: 'TRANSFER',
-    counterparty: '',
     description: '',
     transaction_date: new Date().toISOString().split('T')[0],
     notes: ''
@@ -124,7 +114,6 @@ export default function BanquePage() {
         .eq('site_id', siteId)
         .eq('is_active', true)
         .order('bank_name');
-      
       if (error) throw error;
       setAccounts(data || []);
       if (data && data.length > 0 && !selectedAccountId) {
@@ -149,7 +138,8 @@ export default function BanquePage() {
       if (activeTab === 'pending') query = query.eq('status', 'PENDING');
       else if (activeTab === 'reconciled') query = query.eq('status', 'RECONCILED');
       else if (activeTab === 'deposits') query = query.eq('direction', 'INCOME');
-      else if (activeTab === 'payments') query = query.eq('direction', 'EXPENSE');
+      // ✅ NOUVEAU : filtre dédié aux ravitaillements mini caisse
+      else if (activeTab === 'dots') query = query.eq('source_table', 'mini_cash_dots');
 
       const { data, error } = await query;
       if (error) throw error;
@@ -166,7 +156,6 @@ export default function BanquePage() {
       alert('Nom de banque et titulaire sont obligatoires');
       return;
     }
-
     setLoading(true);
     try {
       const { error } = await supabase.from('bank_accounts').insert({
@@ -174,7 +163,6 @@ export default function BanquePage() {
         ...newAccountForm,
         current_balance: newAccountForm.opening_balance
       });
-
       if (error) throw error;
       alert('✅ Compte bancaire créé avec succès !');
       setShowNewAccount(false);
@@ -199,11 +187,9 @@ export default function BanquePage() {
       alert('Montant et référence sont obligatoires');
       return;
     }
-
     setLoading(true);
     try {
       const amount = parseFloat(depositForm.amount);
-      
       const { error: transError } = await supabase.from('bank_transactions').insert({
         site_id: siteId,
         bank_account_id: selectedAccountId,
@@ -216,7 +202,6 @@ export default function BanquePage() {
         status: 'RECONCILED',
         notes: depositForm.notes
       });
-
       if (transError) throw transError;
 
       const { data: account } = await supabase
@@ -250,64 +235,17 @@ export default function BanquePage() {
     setLoading(false);
   };
 
-  const handlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!paymentForm.amount || !paymentForm.reference) {
-      alert('Montant et référence sont obligatoires');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const amount = parseFloat(paymentForm.amount);
-      
-      const { error: transError } = await supabase.from('bank_transactions').insert({
-        site_id: siteId,
-        bank_account_id: selectedAccountId,
-        reference: paymentForm.reference,
-        transaction_type: paymentForm.transaction_type,
-        direction: 'EXPENSE',
-        amount: amount,
-        counterparty: paymentForm.counterparty,
-        description: paymentForm.description,
-        transaction_date: paymentForm.transaction_date,
-        status: 'PENDING',
-        notes: paymentForm.notes
-      });
-
-      if (transError) throw transError;
-
-      alert('✅ Paiement enregistré ! Statut: En attente de rapprochement');
-      setShowPayment(false);
-      setPaymentForm({
-        amount: '',
-        reference: '',
-        transaction_type: 'TRANSFER',
-        counterparty: '',
-        description: '',
-        transaction_date: new Date().toISOString().split('T')[0],
-        notes: ''
-      });
-      await loadTransactions();
-    } catch (err: any) {
-      alert(`Erreur: ${err.message}`);
-    }
-    setLoading(false);
-  };
-
   const handleReconcile = async (transactionId: string) => {
     if (!confirm('Confirmer le rapprochement de cette transaction ?')) return;
-    
     setLoading(true);
     try {
       const { error: transError } = await supabase
         .from('bank_transactions')
-        .update({ 
+        .update({
           status: 'RECONCILED',
           reconciled_at: new Date().toISOString()
         })
         .eq('id', transactionId);
-
       if (transError) throw transError;
 
       const { data: transaction } = await supabase
@@ -322,7 +260,6 @@ export default function BanquePage() {
           .select('current_balance')
           .eq('id', selectedAccountId)
           .single();
-
         if (account) {
           let newBalance = Number(account.current_balance);
           if (transaction.direction === 'EXPENSE') {
@@ -330,14 +267,12 @@ export default function BanquePage() {
           } else {
             newBalance += Number(transaction.amount);
           }
-          
           await supabase
             .from('bank_accounts')
             .update({ current_balance: newBalance })
             .eq('id', selectedAccountId);
         }
       }
-
       alert('✅ Transaction rapprochée avec succès !');
       await loadTransactions();
       await loadAccounts();
@@ -347,24 +282,28 @@ export default function BanquePage() {
     setLoading(false);
   };
 
-  // ✅ NOUVEAU : Impression d'un reçu de transaction (Dépôt ou Paiement)
+  // ✅ Impression d'un reçu de transaction (Dépôt uniquement — les dépenses viennent de la mini caisse)
   const handlePrintTransaction = (transaction: BankTransaction) => {
     if (!selectedAccount) return;
-    
     const isDeposit = transaction.direction === 'INCOME';
+    const isDot = transaction.source_table === 'mini_cash_dots';
     const reportId = `TX-${transaction.id.slice(0, 8).toUpperCase()}`;
     const generatedAt = new Date().toISOString();
     const qrData = `VIDALOCA_BANK|${reportId}|${transaction.reference}|${transaction.amount}|${generatedAt}`;
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-    
+
     const printWindow = window.open('', '_blank', 'width=800,height=1000');
     if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-    
+
+    const title = isDot ? 'REÇU DE RAVITAILLEMENT MINI CAISSE'
+      : isDeposit ? 'REÇU DE DÉPÔT BANCAIRE'
+      : 'REÇU DE TRANSACTION BANCAIRE';
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
-        <title>${isDeposit ? 'Reçu de Dépôt' : 'Reçu de Paiement'} - ${transaction.reference}</title>
+        <title>${title} - ${transaction.reference}</title>
         <style>
           @page { size: A4; margin: 15mm; }
           body { font-family: Arial, sans-serif; font-size: 12px; color: #1f2937; margin: 0; padding: 20px; }
@@ -380,15 +319,15 @@ export default function BanquePage() {
           .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
           .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid ${isDeposit ? '#059669' : '#dc2626'}; }
           .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
+          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; display: block; }
           .highlight-box { background: ${isDeposit ? '#ecfdf5' : '#fef2f2'}; border: 2px solid ${isDeposit ? '#059669' : '#dc2626'}; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
           .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
           .highlight-box .value { font-size: 24px; font-weight: bold; color: ${isDeposit ? '#059669' : '#dc2626'}; }
+          .dot-banner { background: #f5f3ff; border: 2px solid #8b5cf6; padding: 12px; border-radius: 8px; margin-bottom: 15px; text-align: center; color: #5b21b6; font-weight: bold; }
           .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
           .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
           .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
           .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          .text-right { text-align: right; }
           .text-center { text-align: center; }
           @media print { body { padding: 0; } .no-print { display: none; } }
         </style>
@@ -400,7 +339,7 @@ export default function BanquePage() {
             <div class="subtitle">Hôtel • Resto • Lounge</div>
             <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
             <div class="subtitle">📞 +226 01 04 11 11</div>
-            <div class="title">${isDeposit ? '📥 REÇU DE DÉPÔT BANCAIRE' : '📤 REÇU DE PAIEMENT BANCAIRE'}</div>
+            <div class="title">📥 ${title}</div>
             <div class="subtitle">N° ${reportId}</div>
           </div>
           <div class="qr-box">
@@ -408,6 +347,8 @@ export default function BanquePage() {
             <small>Document unique<br/>ID: ${reportId}</small>
           </div>
         </div>
+
+        ${isDot ? `<div class="dot-banner">🔄 RAVITAILLEMENT MINI CAISSE — Transaction auto-rapprochée</div>` : ''}
 
         <div class="section">
           <div class="section-title">📋 Informations du compte</div>
@@ -426,8 +367,8 @@ export default function BanquePage() {
             <div class="info-box"><label>Type</label><value>${getTransactionTypeLabel(transaction.transaction_type)}</value></div>
             <div class="info-box"><label>Date</label><value>${new Date(transaction.transaction_date).toLocaleDateString('fr-FR')}</value></div>
             <div class="info-box"><label>Statut</label><value>${transaction.status === 'RECONCILED' ? '✅ Rapprochée' : '⏳ En attente'}</value></div>
-            ${transaction.counterparty ? `<div class="info-box"><label>Bénéficiaire</label><value>${transaction.counterparty}</value></div>` : ''}
-            ${transaction.source_table ? `<div class="info-box"><label>Source</label><value>${transaction.source_table}</value></div>` : ''}
+            ${transaction.counterparty ? `<div class="info-box"><label>Contrepartie</label><value>${transaction.counterparty}</value></div>` : ''}
+            ${transaction.source_table ? `<div class="info-box"><label>Source</label><value>${transaction.source_table === 'mini_cash_dots' ? '🔄 Mini Caisse (Dotation)' : transaction.source_table}</value></div>` : ''}
           </div>
           ${transaction.description ? `
           <div class="info-box" style="margin-bottom: 15px;">
@@ -451,7 +392,7 @@ export default function BanquePage() {
 
         <div class="footer">
           <div class="authenticity">
-            🔐 <strong>Document certifié unique</strong> — Ce reçu est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
+            🔐 <strong>Document certifié unique</strong> — Ce reçu est protégé par un QR code d'authenticité.
           </div>
           <div class="signatures">
             <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère)</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
@@ -473,39 +414,40 @@ export default function BanquePage() {
     printWindow.document.close();
   };
 
-  // ✅ NOUVEAU : Relevé de compte complet avec QR Code
+  // ✅ Relevé de compte complet avec QR Code
   const handlePrintAccountStatement = () => {
     if (!selectedAccount) return;
-    
     const reportId = `REL-${selectedAccount.id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-6)}`;
     const generatedAt = new Date().toISOString();
     const qrData = `VIDALOCA_BANK_STATEMENT|${reportId}|${selectedAccount.account_number}|${stats.theoreticalBalance}|${generatedAt}`;
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-    
-    // Stats pour le relevé
+
     const totalDeposits = transactions.filter(t => t.direction === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0);
-    const totalPayments = transactions.filter(t => t.direction === 'EXPENSE').reduce((sum, t) => sum + Number(t.amount), 0);
+    const totalDots = transactions.filter(t => t.source_table === 'mini_cash_dots').reduce((sum, t) => sum + Number(t.amount), 0);
     const pendingCount = transactions.filter(t => t.status === 'PENDING').length;
     const reconciledCount = transactions.filter(t => t.status === 'RECONCILED').length;
-    
+
     const printWindow = window.open('', '_blank', 'width=900,height=1200');
     if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-    
-    const transactionsRows = transactions.map(t => `
-      <tr>
-        <td>${new Date(t.transaction_date).toLocaleDateString('fr-FR')}</td>
-        <td><strong>${t.reference}</strong></td>
-        <td>${getTransactionTypeLabel(t.transaction_type)}</td>
-        <td>${t.description || '—'}</td>
-        <td style="text-align:right; color: ${t.direction === 'INCOME' ? '#059669' : '#dc2626'}; font-weight: bold;">
-          ${t.direction === 'INCOME' ? '+' : '-'}${money(t.amount)} F
-        </td>
-        <td style="text-align:center;">
-          ${t.status === 'RECONCILED' ? '<span style="color:#059669;">✅</span>' : '<span style="color:#d97706;">⏳</span>'}
-        </td>
-      </tr>
-    `).join('');
-    
+
+    const transactionsRows = transactions.map(t => {
+      const isDot = t.source_table === 'mini_cash_dots';
+      return `
+        <tr${isDot ? ' style="background:#f5f3ff;"' : ''}>
+          <td>${new Date(t.transaction_date).toLocaleDateString('fr-FR')}</td>
+          <td><strong>${t.reference}</strong>${isDot ? ' <span style="color:#7c3aed; font-size:9px;">🔄 RAVIT.</span>' : ''}</td>
+          <td>${getTransactionTypeLabel(t.transaction_type)}</td>
+          <td>${t.description || '—'}${t.counterparty ? `<br/><small style="color:#6b7280;">${t.counterparty}</small>` : ''}</td>
+          <td style="text-align:right; color: ${t.direction === 'INCOME' ? '#059669' : '#dc2626'}; font-weight: bold;">
+            ${t.direction === 'INCOME' ? '+' : '-'}${money(t.amount)} F
+          </td>
+          <td style="text-align:center;">
+            ${t.status === 'RECONCILED' ? '<span style="color:#059669;">✅</span>' : '<span style="color:#d97706;">⏳</span>'}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
@@ -526,7 +468,7 @@ export default function BanquePage() {
           .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
           .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #1e40af; }
           .info-box label { font-size: 9px; color: #6b7280; display: block; margin-bottom: 2px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; }
+          .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; }
           .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
           .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
           .stat-value { font-size: 18px; font-weight: bold; color: #1e40af; }
@@ -537,14 +479,16 @@ export default function BanquePage() {
           .stat-card.expense .stat-value { color: #dc2626; }
           .stat-card.balance { background: #eff6ff; border-color: #1e40af; }
           .stat-card.balance .stat-value { color: #1e40af; }
+          .stat-card.dot { background: #f5f3ff; border-color: #8b5cf6; }
+          .stat-card.dot .stat-value { color: #7c3aed; }
           table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
           th { background: #1e40af; color: white; padding: 6px; text-align: left; font-size: 9px; }
           td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
           tr:nth-child(even) { background: #f9fafb; }
           .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
           .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
-          .text-right { text-align: right; }
           .text-center { text-align: center; }
+          .note-box { background: #f5f3ff; border: 1px solid #c4b5fd; padding: 8px; border-radius: 5px; font-size: 9px; color: #5b21b6; margin-top: 10px; }
           @media print { body { padding: 0; } .no-print { display: none; } }
         </style>
       </head>
@@ -587,14 +531,18 @@ export default function BanquePage() {
               <div class="stat-value">${money(totalDeposits)} F</div>
               <div class="stat-label">Total dépôts</div>
             </div>
-            <div class="stat-card expense">
-              <div class="stat-value">${money(totalPayments)} F</div>
-              <div class="stat-label">Total paiements</div>
+            <div class="stat-card dot">
+              <div class="stat-value">${money(totalDots)} F</div>
+              <div class="stat-label">🔄 Ravitaillements Mini Caisse</div>
             </div>
             <div class="stat-card">
               <div class="stat-value">${transactions.length}</div>
               <div class="stat-label">Transactions (${reconciledCount}✅ / ${pendingCount}⏳)</div>
             </div>
+          </div>
+          <div class="note-box">
+            💡 <strong>Note :</strong> Les dépenses (paiements fournisseurs, maintenance, salaires, etc.) sont désormais gérées par la <strong>Mini Caisse</strong>.
+            Seuls les dépôts clients et les ravitaillements de la mini caisse (🔄) apparaissent en sortie sur ce compte bancaire.
           </div>
         </div>
 
@@ -619,7 +567,7 @@ export default function BanquePage() {
 
         <div class="footer">
           <div class="authenticity">
-            🔐 <strong>Document certifié unique</strong> — Ce relevé est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
+            🔐 <strong>Document certifié unique</strong> — Ce relevé est protégé par un QR code d'authenticité.
           </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
             <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable Financier</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
@@ -642,45 +590,48 @@ export default function BanquePage() {
   };
 
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
-  
   const stats = {
     theoreticalBalance: selectedAccount?.current_balance || 0,
     pendingCount: transactions.filter(t => t.status === 'PENDING').length,
     pendingAmount: transactions.filter(t => t.status === 'PENDING').reduce((sum, t) => sum + Number(t.amount), 0),
     reconciledCount: transactions.filter(t => t.status === 'RECONCILED').length,
     totalDeposits: transactions.filter(t => t.direction === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0),
-    totalPayments: transactions.filter(t => t.direction === 'EXPENSE').reduce((sum, t) => sum + Number(t.amount), 0)
+    // ✅ Les "sorties" sont désormais uniquement les ravitaillements mini caisse
+    totalDots: transactions.filter(t => t.source_table === 'mini_cash_dots' && t.direction === 'EXPENSE').reduce((sum, t) => sum + Number(t.amount), 0),
+    countDots: transactions.filter(t => t.source_table === 'mini_cash_dots' && t.direction === 'EXPENSE').length,
   };
 
   const filteredTransactions = transactions.filter(t => {
     if (!searchTerm) return true;
     return t.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           t.counterparty?.toLowerCase().includes(searchTerm.toLowerCase());
+      t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (t.counterparty || '').toLowerCase().includes(searchTerm.toLowerCase());
   });
 
   if (profileLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
+      <div className="flex items-center justify-center py-12 app-bg">
         <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
       </div>
     );
   }
+
   if (!siteId) return null;
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="p-6 space-y-4 app-bg">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
             <Landmark className="w-7 h-7 text-blue-600" />
             Banque
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Gestion des comptes bancaires et rapprochement</p>
+          <p className="text-sm app-text-secondary mt-1">
+            Gestion des comptes • Dépôts • Ravitaillements Mini Caisse
+          </p>
         </div>
         <div className="flex gap-2">
-          {/* ✅ NOUVEAU : Bouton Relevé PDF */}
           <button
             onClick={handlePrintAccountStatement}
             disabled={!selectedAccountId || transactions.length === 0}
@@ -697,29 +648,31 @@ export default function BanquePage() {
             <ArrowDownCircle className="w-4 h-4" /> Dépôt
           </button>
           <button
-            onClick={() => setShowPayment(true)}
-            disabled={!selectedAccountId}
-            className="flex items-center gap-2 bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
-          >
-            <ArrowUpCircle className="w-4 h-4" /> Paiement
-          </button>
-          <button
             onClick={() => setShowNewAccount(true)}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
+            className="flex items-center gap-2 app-btn-primary px-4 py-2 text-sm font-medium"
           >
             <Plus className="w-4 h-4" /> Nouveau compte
           </button>
         </div>
       </div>
 
+      {/* ✅ Bandeau explicatif */}
+      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-3 flex items-start gap-3">
+        <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+        <div className="text-sm text-blue-900">
+          <strong>💡 Organisation comptable :</strong> La banque gère uniquement les <strong>dépôts</strong> (encaissements clients) et les <strong>ravitaillements de la mini caisse</strong> (🔄).
+          Toutes les dépenses (fournisseurs, maintenance, salaires, factures...) sont enregistrées dans la <strong>Mini Caisse</strong>.
+        </div>
+      </div>
+
       {/* Sélecteur de compte */}
       {accounts.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <label className="block text-sm font-medium text-slate-700 mb-2">Compte bancaire</label>
+        <div className="app-card p-4">
+          <label className="block text-sm font-medium app-text-secondary mb-2">Compte bancaire</label>
           <select
             value={selectedAccountId}
             onChange={(e) => setSelectedAccountId(e.target.value)}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+            className="w-full app-input px-3 py-2 text-sm"
           >
             {accounts.map(acc => (
               <option key={acc.id} value={acc.id}>
@@ -757,25 +710,27 @@ export default function BanquePage() {
               {Number(stats.totalDeposits).toLocaleString('fr-FR')} FCFA
             </div>
           </div>
-          <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
-            <div className="text-xs font-medium text-red-700 mb-1 flex items-center gap-1">
-              <TrendingDown className="w-4 h-4" /> Total paiements
+          {/* ✅ Carte modifiée : Ravitaillements Mini Caisse au lieu de "Total paiements" */}
+          <div className="bg-purple-50 border-2 border-purple-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-purple-700 mb-1 flex items-center gap-1">
+              <Wallet className="w-4 h-4" /> 🔄 Ravitaillements Mini Caisse
             </div>
-            <div className="text-2xl font-bold text-red-900">
-              {Number(stats.totalPayments).toLocaleString('fr-FR')} FCFA
+            <div className="text-2xl font-bold text-purple-900">
+              {Number(stats.totalDots).toLocaleString('fr-FR')} FCFA
             </div>
+            <div className="text-xs text-purple-700 mt-1">{stats.countDots} opération(s)</div>
           </div>
         </div>
       )}
 
       {/* Onglets */}
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="flex gap-2 border-b border-[var(--app-border)]">
         {([
           { id: 'all', label: 'Toutes', icon: Receipt },
           { id: 'pending', label: 'En attente', icon: Clock },
           { id: 'reconciled', label: 'Rapprochées', icon: CheckCircle },
           { id: 'deposits', label: 'Dépôts', icon: ArrowDownCircle },
-          { id: 'payments', label: 'Paiements', icon: ArrowUpCircle }
+          { id: 'dots', label: '🔄 Ravitaillements', icon: Wallet },
         ] as const).map(tab => {
           const Icon = tab.icon;
           return (
@@ -783,7 +738,7 @@ export default function BanquePage() {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${
-                activeTab === tab.id ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                activeTab === tab.id ? 'border-b-2 border-blue-600 text-blue-600' : 'app-text-secondary hover:app-text'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -795,13 +750,13 @@ export default function BanquePage() {
 
       {/* Recherche */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
         <input
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder="Rechercher par référence, description..."
-          className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm"
+          className="w-full app-input pl-9 pr-4 py-2 text-sm"
         />
       </div>
 
@@ -811,15 +766,15 @@ export default function BanquePage() {
           <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
         </div>
       ) : filteredTransactions.length === 0 ? (
-        <div className="text-center py-12 bg-slate-50 rounded-lg">
-          <Landmark className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-          <p className="text-sm text-slate-500">Aucune transaction trouvée</p>
+        <div className="app-card text-center py-12">
+          <Landmark className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+          <p className="text-sm app-text-secondary">Aucune transaction trouvée</p>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+        <div className="app-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
+              <thead className="bg-slate-50/50 text-xs uppercase app-text-secondary font-semibold border-b border-[var(--app-border)]">
                 <tr>
                   <th className="px-4 py-3 text-left">Date</th>
                   <th className="px-4 py-3 text-left">Type</th>
@@ -830,63 +785,79 @@ export default function BanquePage() {
                   <th className="px-4 py-3 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredTransactions.map(trans => (
-                  <tr key={trans.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 text-slate-600">
-                      {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
-                        trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
-                        {getTransactionTypeLabel(trans.transaction_type)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-slate-900">{trans.description}</div>
-                      {trans.counterparty && <div className="text-xs text-slate-500">{trans.counterparty}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
-                        {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium ${
-                        trans.status === 'RECONCILED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {trans.status === 'RECONCILED' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                        {trans.status === 'RECONCILED' ? 'Rapprochée' : 'En attente'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        {/* ✅ NOUVEAU : Bouton Imprimer reçu */}
-                        <button
-                          onClick={() => handlePrintTransaction(trans)}
-                          className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
-                          title="Imprimer le reçu PDF"
-                        >
-                          <Printer className="w-4 h-4" />
-                        </button>
-                        {trans.status === 'PENDING' && (
-                          <button
-                            onClick={() => handleReconcile(trans.id)}
-                            className="text-emerald-600 hover:bg-emerald-50 p-1.5 rounded"
-                            title="Rapprocher"
-                          >
-                            <CheckCircle className="w-4 h-4" />
-                          </button>
+              <tbody className="divide-y divide-[var(--app-border)]">
+                {filteredTransactions.map(trans => {
+                  const isDot = trans.source_table === 'mini_cash_dots';
+                  return (
+                    <tr key={trans.id} className={`hover:bg-black/5 transition-colors ${isDot ? 'bg-purple-50/40' : ''}`}>
+                      <td className="px-4 py-3 app-text-secondary">
+                        {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
+                          trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
+                          {getTransactionTypeLabel(trans.transaction_type)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {/* ✅ Badge RAVITAILLEMENT si source = mini_cash_dots */}
+                        <div className="app-text flex items-center gap-1.5">
+                          {isDot && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
+                              🔄 RAVITAILLEMENT
+                            </span>
+                          )}
+                          {trans.description}
+                        </div>
+                        {trans.counterparty && <div className="text-xs app-text-muted">{trans.counterparty}</div>}
+                        {isDot && (
+                          <div className="text-[10px] text-purple-600 font-medium mt-0.5">
+                            ✅ Auto-rapproché — Mini caisse
+                          </div>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
+                          {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium ${
+                          trans.status === 'RECONCILED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {trans.status === 'RECONCILED' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          {trans.status === 'RECONCILED' ? 'Rapprochée' : 'En attente'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => handlePrintTransaction(trans)}
+                            className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
+                            title="Imprimer le reçu PDF"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                          {/* ✅ Bouton rapprochement masqué pour les dotations (déjà auto-rapprochées) */}
+                          {trans.status === 'PENDING' && !isDot && (
+                            <button
+                              onClick={() => handleReconcile(trans.id)}
+                              className="text-emerald-600 hover:bg-emerald-50 p-1.5 rounded"
+                              title="Rapprocher"
+                            >
+                              <CheckCircle className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -896,8 +867,8 @@ export default function BanquePage() {
       {/* Modal Nouveau Compte */}
       {showNewAccount && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+          <div className="app-card w-full max-w-lg overflow-hidden">
+            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <Landmark className="w-5 h-5" /> Nouveau compte bancaire
               </h3>
@@ -907,44 +878,44 @@ export default function BanquePage() {
             </div>
             <form onSubmit={handleCreateAccount} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom de la banque *</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Nom de la banque *</label>
                 <input
                   type="text"
                   value={newAccountForm.bank_name}
                   onChange={(e) => setNewAccountForm({ ...newAccountForm, bank_name: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   placeholder="Ex: Coris Bank, Ecobank..."
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Titulaire du compte *</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Titulaire du compte *</label>
                 <input
                   type="text"
                   value={newAccountForm.account_name}
                   onChange={(e) => setNewAccountForm({ ...newAccountForm, account_name: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   placeholder="Ex: LA VIDA-LOCA SARL"
                   required
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">N° de compte</label>
+                  <label className="block text-sm font-medium app-text-secondary mb-1">N° de compte</label>
                   <input
                     type="text"
                     value={newAccountForm.account_number}
                     onChange={(e) => setNewAccountForm({ ...newAccountForm, account_number: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    className="w-full app-input px-3 py-2"
                     placeholder="0001234567890"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Type de compte</label>
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Type de compte</label>
                   <select
                     value={newAccountForm.account_type}
                     onChange={(e) => setNewAccountForm({ ...newAccountForm, account_type: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    className="w-full app-input px-3 py-2"
                   >
                     <option value="CHECKING">Courant</option>
                     <option value="SAVINGS">Épargne</option>
@@ -954,11 +925,11 @@ export default function BanquePage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Devise</label>
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Devise</label>
                   <select
                     value={newAccountForm.currency}
                     onChange={(e) => setNewAccountForm({ ...newAccountForm, currency: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    className="w-full app-input px-3 py-2"
                   >
                     <option value="XOF">FCFA (XOF)</option>
                     <option value="EUR">Euro (EUR)</option>
@@ -966,12 +937,12 @@ export default function BanquePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Solde initial (FCFA)</label>
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Solde initial (FCFA)</label>
                   <input
                     type="number"
                     value={newAccountForm.opening_balance}
                     onChange={(e) => setNewAccountForm({ ...newAccountForm, opening_balance: Number(e.target.value) })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                    className="w-full app-input px-3 py-2"
                     placeholder="0"
                   />
                 </div>
@@ -980,7 +951,7 @@ export default function BanquePage() {
                 <button type="button" onClick={() => setShowNewAccount(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">
                   Annuler
                 </button>
-                <button type="submit" disabled={loading} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                <button type="submit" disabled={loading} className="flex-1 app-btn-primary font-semibold py-2.5 disabled:opacity-50">
                   {loading ? 'Création...' : 'Créer le compte'}
                 </button>
               </div>
@@ -992,8 +963,8 @@ export default function BanquePage() {
       {/* Modal Dépôt */}
       {showDeposit && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+          <div className="app-card w-full max-w-lg overflow-hidden">
+            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <ArrowDownCircle className="w-5 h-5" /> Dépôt en banque
               </h3>
@@ -1006,53 +977,53 @@ export default function BanquePage() {
                 <strong>Compte :</strong> {selectedAccount?.bank_name} - {selectedAccount?.account_name}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Montant (FCFA) *</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Montant (FCFA) *</label>
                 <input
                   type="number"
                   value={depositForm.amount}
                   onChange={(e) => setDepositForm({ ...depositForm, amount: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-2xl font-bold text-center"
+                  className="w-full app-input px-3 py-2 text-2xl font-bold text-center"
                   placeholder="0"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Référence du dépôt *</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Référence du dépôt *</label>
                 <input
                   type="text"
                   value={depositForm.reference}
                   onChange={(e) => setDepositForm({ ...depositForm, reference: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   placeholder="Ex: DEP-2026-1118"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Description</label>
                 <input
                   type="text"
                   value={depositForm.description}
                   onChange={(e) => setDepositForm({ ...depositForm, description: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   placeholder="Ex: Dépôt espèces caisse"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Date</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Date</label>
                 <input
                   type="date"
                   value={depositForm.transaction_date}
                   onChange={(e) => setDepositForm({ ...depositForm, transaction_date: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Notes</label>
                 <textarea
                   value={depositForm.notes}
                   onChange={(e) => setDepositForm({ ...depositForm, notes: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full app-input px-3 py-2"
                   rows={2}
                 />
               </div>
@@ -1062,110 +1033,6 @@ export default function BanquePage() {
                 </button>
                 <button type="submit" disabled={loading} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
                   {loading ? 'Enregistrement...' : 'Enregistrer le dépôt'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Paiement */}
-      {showPayment && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-red-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <ArrowUpCircle className="w-5 h-5" /> Paiement bancaire
-              </h3>
-              <button onClick={() => setShowPayment(false)} className="hover:bg-white/20 p-2 rounded-lg">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handlePayment} className="p-6 space-y-4">
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-900">
-                <strong>Compte :</strong> {selectedAccount?.bank_name} - {selectedAccount?.account_name}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Type de paiement *</label>
-                  <select
-                    value={paymentForm.transaction_type}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, transaction_type: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                    required
-                  >
-                    <option value="TRANSFER">🏦 Virement</option>
-                    <option value="CHECK">📝 Chèque</option>
-                    <option value="MOBILE_MONEY">📱 Mobile Money</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Montant (FCFA) *</label>
-                  <input
-                    type="number"
-                    value={paymentForm.amount}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-2xl font-bold text-center"
-                    placeholder="0"
-                    required
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Référence *</label>
-                <input
-                  type="text"
-                  value={paymentForm.reference}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  placeholder={
-                    paymentForm.transaction_type === 'TRANSFER' ? 'N° de virement' :
-                    paymentForm.transaction_type === 'CHECK' ? 'N° de chèque' :
-                    'ID transaction'
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Bénéficiaire</label>
-                <input
-                  type="text"
-                  value={paymentForm.counterparty}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, counterparty: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  placeholder="Nom du bénéficiaire"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-                <input
-                  type="text"
-                  value={paymentForm.description}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, description: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  placeholder="Objet du paiement"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Date</label>
-                <input
-                  type="date"
-                  value={paymentForm.transaction_date}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, transaction_date: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  required
-                />
-              </div>
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900">
-                <AlertCircle className="w-4 h-4 inline mr-1" />
-                Ce paiement sera marqué "En attente" jusqu'à rapprochement bancaire.
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowPayment(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">
-                  Annuler
-                </button>
-                <button type="submit" disabled={loading} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                  {loading ? 'Enregistrement...' : 'Enregistrer le paiement'}
                 </button>
               </div>
             </form>

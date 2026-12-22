@@ -1,3 +1,4 @@
+//src/app/(app)/restaurant/caisse/components/NewCashExpenseModal.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -21,7 +22,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
-  
+
   const [form, setForm] = useState({
     category: '',
     description: '',
@@ -51,7 +52,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!form.category || !form.description || !form.amount) {
       alert('Veuillez remplir tous les champs obligatoires');
       return;
@@ -65,7 +66,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      
+
       const { error } = await supabase.from('expenses').insert({
         site_id: siteId,
         date: new Date().toISOString().split('T')[0],
@@ -82,7 +83,6 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
       if (error) throw error;
 
-      // Réinitialiser le formulaire
       setForm({
         category: '',
         description: '',
@@ -105,30 +105,33 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      {/* MODALE — fond OPAQUE via app-card-solid */}
+      <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
+
         {/* Header */}
-        <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between rounded-t-xl">
-          <h3 className="text-lg font-bold text-slate-900">Nouvelle Dépense de Caisse</h3>
-          <button 
+        <div className="border-b border-[var(--app-border)] px-6 py-4 flex items-center justify-between">
+          <h3 className="text-lg font-bold app-text">Nouvelle Dépense de Caisse</h3>
+          <button
             onClick={onClose}
-            className="hover:bg-slate-100 p-2 rounded-lg transition-colors"
+            className="hover:bg-[var(--app-card-hover)] p-2 rounded-lg transition-colors"
           >
-            <X className="w-5 h-5 text-slate-500" />
+            <X className="w-5 h-5 app-text-muted" />
           </button>
         </div>
 
         {/* Formulaire */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+
           {/* Catégorie */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Catégorie <span className="text-red-500">*</span>
             </label>
             <select
               value={form.category}
               onChange={(e) => setForm({...form, category: e.target.value})}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-purple-500 outline-none"
+              className="w-full app-input px-3 py-2.5"
               required
             >
               <option value="">Sélectionner une catégorie</option>
@@ -140,14 +143,14 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Description <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               value={form.description}
               onChange={(e) => setForm({...form, description: e.target.value})}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-purple-500 outline-none"
+              className="w-full app-input px-3 py-2.5"
               placeholder="Ex: Achat de fournitures, Retrait espèces, etc."
               required
             />
@@ -155,7 +158,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
           {/* Montant */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Montant (f CFA) <span className="text-red-500">*</span>
             </label>
             <input
@@ -164,7 +167,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
               step="100"
               value={form.amount}
               onChange={(e) => setForm({...form, amount: e.target.value})}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-purple-500 outline-none"
+              className="w-full app-input px-3 py-2.5"
               placeholder="0"
               required
             />
@@ -172,13 +175,13 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
           {/* Notes */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Notes (optionnel)
             </label>
             <textarea
               value={form.notes}
               onChange={(e) => setForm({...form, notes: e.target.value})}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-purple-500 outline-none resize-y"
+              className="w-full app-input px-3 py-2.5 resize-y"
               rows={3}
               placeholder="Détails supplémentaires..."
             />
@@ -186,7 +189,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
           {/* Mode de paiement */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Mode de paiement
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -196,7 +199,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
                 className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 font-medium text-sm transition-all ${
                   form.payment_method === 'Espèces'
                     ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
                 }`}
               >
                 <Banknote className="w-4 h-4" />
@@ -208,7 +211,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
                 className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 font-medium text-sm transition-all ${
                   form.payment_method === 'Mobile Money'
                     ? 'border-purple-500 bg-purple-50 text-purple-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
                 }`}
               >
                 <Smartphone className="w-4 h-4" />
@@ -227,7 +230,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="flex-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold py-3 rounded-lg transition-colors"
+              className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg transition-colors"
             >
               Annuler
             </button>

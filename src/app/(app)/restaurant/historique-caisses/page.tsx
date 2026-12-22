@@ -8,31 +8,14 @@ import {
   AlertCircle, CreditCard, Smartphone, Banknote, Receipt, FileText
 } from 'lucide-react';
 
-// ✅ Interface mise à jour avec tous les champs nécessaires
 interface CashSession {
-  id: string;
-  session_number?: string;
-  opened_at: string;
-  closed_at?: string;
-  status: 'OPEN' | 'CLOSED';
-  opening_balance: number;
-  closing_balance?: number;
-  expected_closing?: number;
-  variance?: number;
-  opened_by?: string;
-  closed_by?: string;
-  total_sales?: number;
-  total_expenses?: number;
-  cash_sales?: number;
-  mobile_sales?: number;
-  card_sales?: number;
-  notes?: string;
-  opened_by_name?: string;
-  closed_by_name?: string;
-  isOvernight?: boolean;
-  opening_float?: number;
-  counted_amount?: number;
-  expected_amount?: number;
+  id: string; session_number?: string; opened_at: string; closed_at?: string;
+  status: 'OPEN' | 'CLOSED'; opening_balance: number; closing_balance?: number;
+  expected_closing?: number; variance?: number; opened_by?: string; closed_by?: string;
+  total_sales?: number; total_expenses?: number; cash_sales?: number;
+  mobile_sales?: number; card_sales?: number; notes?: string;
+  opened_by_name?: string; closed_by_name?: string; isOvernight?: boolean;
+  opening_float?: number; counted_amount?: number; expected_amount?: number;
 }
 
 export default function HistoriqueCaissesPage() {
@@ -46,77 +29,28 @@ export default function HistoriqueCaissesPage() {
   const [endDate, setEndDate] = useState('');
   const [selectedSession, setSelectedSession] = useState<CashSession | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [sessionDetails, setSessionDetails] = useState<{
-    sales: any[];
-    expenses: any[];
-  }>({ sales: [], expenses: [] });
+  const [sessionDetails, setSessionDetails] = useState<{ sales: any[]; expenses: any[]; }>({ sales: [], expenses: [] });
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsTab, setDetailsTab] = useState<'summary' | 'sales' | 'expenses'>('summary');
   const [pendingPrint, setPendingPrint] = useState(false);
 
-  // ✅ Helper pour formater l'affichage des sessions
   const formatSessionDate = (openedAt: string, closedAt?: string) => {
     const openDate = new Date(openedAt);
     const closeDate = closedAt ? new Date(closedAt) : null;
-
-    const formatDate = (d: Date) => d.toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    });
-
-    const formatTime = (d: Date) => d.toLocaleTimeString('fr-FR', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    if (!closeDate) {
-      return {
-        main: `${formatDate(openDate)}`,
-        sub: `Ouverte à ${formatTime(openDate)}`,
-        isOvernight: false
-      };
-    }
-
+    const formatDate = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const formatTime = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    if (!closeDate) return { main: `${formatDate(openDate)}`, sub: `Ouverte à ${formatTime(openDate)}`, isOvernight: false };
     const isSameDay = openDate.toDateString() === closeDate.toDateString();
     const isOvernight = closeDate.getTime() < openDate.getTime();
-
-    if (isSameDay) {
-      return {
-        main: `${formatDate(openDate)}`,
-        sub: `${formatTime(openDate)} → ${formatTime(closeDate)}`,
-        isOvernight: false
-      };
-    }
-
-    return {
-      main: `${formatDate(openDate)} → ${formatDate(closeDate)}`,
-      sub: `${formatTime(openDate)} → ${formatTime(closeDate)}`,
-      isOvernight: true
-    };
+    if (isSameDay) return { main: `${formatDate(openDate)}`, sub: `${formatTime(openDate)} → ${formatTime(closeDate)}`, isOvernight: false };
+    return { main: `${formatDate(openDate)} → ${formatDate(closeDate)}`, sub: `${formatTime(openDate)} → ${formatTime(closeDate)}`, isOvernight: true };
   };
 
-  const money = (n: any): string => {
-    const v = Number(n);
-    return (Number.isFinite(v) ? v : 0).toLocaleString('fr-FR');
-  };
-
-  const safeDate = (d: any, opts?: Intl.DateTimeFormatOptions) => {
-    if (!d) return '—';
-    const date = new Date(d);
-    return isNaN(date.getTime()) ? '—' : date.toLocaleDateString('fr-FR', opts);
-  };
-
-  const safeTime = (d: any) => {
-    if (!d) return '—';
-    const date = new Date(d);
-    return isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  };
-
+  const money = (n: any): string => { const v = Number(n); return (Number.isFinite(v) ? v : 0).toLocaleString('fr-FR'); };
+  const safeDate = (d: any, opts?: Intl.DateTimeFormatOptions) => { if (!d) return '—'; const date = new Date(d); return isNaN(date.getTime()) ? '—' : date.toLocaleDateString('fr-FR', opts); };
+  const safeTime = (d: any) => { if (!d) return '—'; const date = new Date(d); return isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
   const pickRel = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
 
-  // ✅ Charge toutes les ventes et dépenses d'une session donnée
   const loadSessionDetails = async (session: CashSession) => {
     setDetailsLoading(true);
     setDetailsTab('summary');
@@ -242,12 +176,7 @@ export default function HistoriqueCaissesPage() {
         const total_expenses = sessionExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
         const opening_balance = Number(session.opening_balance ?? session.opening_float ?? 0);
-        
-        // ✅ On utilise le montant physiquement compté en base
         const counted_amount = Number(session.counted_amount ?? session.closing_balance ?? 0);
-        
-        // ✅ CALCUL UNIFIÉ DE L'ÉCART (identique à la caisse physique)
-        // Théorique = Fond de caisse + Ventes Espèces - Dépenses
         const expected_amount = opening_balance + cash_sales - total_expenses;
         const variance = session.status === 'CLOSED' ? counted_amount - expected_amount : undefined;
 
@@ -261,8 +190,8 @@ export default function HistoriqueCaissesPage() {
         return {
           ...session,
           opening_balance,
-          closing_balance: counted_amount, // On affiche le montant compté
-          expected_amount,                 // On sauvegarde le théorique recalculé
+          closing_balance: counted_amount,
+          expected_amount,
           total_sales,
           cash_sales,
           mobile_sales,
@@ -300,7 +229,6 @@ export default function HistoriqueCaissesPage() {
     }
   }, [siteId, loadSessions]);
 
-  // ✅ Déclenche l'impression une fois les données chargées
   useEffect(() => {
     if (pendingPrint && !detailsLoading) {
       handlePrintSessionReport();
@@ -382,12 +310,11 @@ export default function HistoriqueCaissesPage() {
     const totalExpenses = sessionDetails.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
     const netBalance = totalSales - totalExpenses;
     
-    // ✅ RÉCUPÉRATION DES BONS MONTANTS POUR LE RAPPORT
     const openingFloat = Number(selectedSession.opening_balance || 0);
     const cashSales = sessionDetails.sales.filter(s => s.method === 'CASH').reduce((s, x) => s + Number(x.amount || 0), 0);
-    const expectedCash = openingFloat + cashSales - totalExpenses; // Théorique
-    const countedAmount = Number(selectedSession.closing_balance || 0); // Physique
-    const variance = countedAmount - expectedCash; // Écart
+    const expectedCash = openingFloat + cashSales - totalExpenses;
+    const countedAmount = Number(selectedSession.closing_balance || 0);
+    const variance = countedAmount - expectedCash;
 
     const qrData = `VIDALOCA_CASH_SESSION|${reportId}|${selectedSession.opened_at}|${totalSales}|${totalExpenses}|${generatedAt}`;
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
@@ -528,7 +455,6 @@ export default function HistoriqueCaissesPage() {
           <div class="section">
             <div class="section-title">💰 Synthèse financière</div>
             
-            <!-- Ligne 1 : Détail du calcul -->
             <div class="info-grid" style="grid-template-columns: 1fr 1fr 1fr 1fr;">
               <div class="info-box"><label>Fond de caisse</label><value>${money(openingFloat)} FCFA</value></div>
               <div class="info-box green"><label>Ventes Totales</label><value>+ ${money(totalSales)} FCFA</value></div>
@@ -536,7 +462,6 @@ export default function HistoriqueCaissesPage() {
               <div class="info-box amber"><label>Théorique Attendu</label><value>${money(expectedCash)} FCFA</value></div>
             </div>
 
-            <!-- Ligne 2 : Comparaison -->
             <div class="info-grid" style="grid-template-columns: 1fr 1fr;">
                <div class="info-box"><label>Montant Compté</label><value>${money(countedAmount)} FCFA</value></div>
                ${variance === 0 
@@ -667,17 +592,18 @@ export default function HistoriqueCaissesPage() {
   };
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
+    <div className="p-4 lg:p-6 space-y-6 app-bg">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Receipt className="w-7 h-7 text-indigo-600" />
-            Historique des Caisses
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
+            <Receipt className="w-7 h-7 text-indigo-600" /> Historique des Caisses
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Consultation complète des sessions d'ouverture et fermeture de caisse</p>
+          <p className="text-sm app-text-muted mt-1">Consultation complète des sessions d'ouverture et fermeture de caisse</p>
         </div>
       </div>
 
+      {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-blue-50 rounded-xl border border-blue-200 p-5 shadow-sm">
           <div className="flex items-start justify-between">
@@ -685,9 +611,7 @@ export default function HistoriqueCaissesPage() {
               <p className="text-sm text-blue-700 mb-1">Sessions Total</p>
               <p className="text-2xl font-bold text-blue-900">{stats.total}</p>
             </div>
-            <div className="p-3 bg-blue-100 rounded-lg">
-              <Calendar className="w-6 h-6 text-blue-600" />
-            </div>
+            <div className="p-3 bg-blue-100 rounded-lg"><Calendar className="w-6 h-6 text-blue-600" /></div>
           </div>
         </div>
         <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-5 shadow-sm">
@@ -696,9 +620,7 @@ export default function HistoriqueCaissesPage() {
               <p className="text-sm text-emerald-700 mb-1">Sessions Ouvertes</p>
               <p className="text-2xl font-bold text-emerald-900">{stats.open}</p>
             </div>
-            <div className="p-3 bg-emerald-100 rounded-lg">
-              <Clock className="w-6 h-6 text-emerald-600" />
-            </div>
+            <div className="p-3 bg-emerald-100 rounded-lg"><Clock className="w-6 h-6 text-emerald-600" /></div>
           </div>
         </div>
         <div className="bg-purple-50 rounded-xl border border-purple-200 p-5 shadow-sm">
@@ -707,9 +629,7 @@ export default function HistoriqueCaissesPage() {
               <p className="text-sm text-purple-700 mb-1">Ventes Total</p>
               <p className="text-2xl font-bold text-purple-900">{stats.totalSales.toLocaleString('fr-FR')} fcfa</p>
             </div>
-            <div className="p-3 bg-purple-100 rounded-lg">
-              <TrendingUp className="w-6 h-6 text-purple-600" />
-            </div>
+            <div className="p-3 bg-purple-100 rounded-lg"><TrendingUp className="w-6 h-6 text-purple-600" /></div>
           </div>
         </div>
         <div className="bg-red-50 rounded-xl border border-red-200 p-5 shadow-sm">
@@ -718,21 +638,22 @@ export default function HistoriqueCaissesPage() {
               <p className="text-sm text-red-700 mb-1">Dépenses Total</p>
               <p className="text-2xl font-bold text-red-900">{stats.totalExpenses.toLocaleString('fr-FR')} fcfa</p>
             </div>
-            <div className="p-3 bg-red-100 rounded-lg">
-              <DollarSign className="w-6 h-6 text-red-600" />
-            </div>
+            <div className="p-3 bg-red-100 rounded-lg"><DollarSign className="w-6 h-6 text-red-600" /></div>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      {/* Filtres */}
+      <div className="app-card-solid p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-slate-900">Filtres et Recherche</h3>
+          <h3 className="text-lg font-bold app-text">Filtres et Recherche</h3>
           <div className="flex gap-2">
-            <button onClick={() => { setSearch(''); setStatusFilter('ALL'); setStartDate(''); setEndDate(''); }} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium">
+            <button onClick={() => { setSearch(''); setStatusFilter('ALL'); setStartDate(''); setEndDate(''); }}
+              className="flex items-center gap-2 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] px-4 py-2 rounded-lg text-sm font-medium transition-colors">
               <RefreshCw className="w-4 h-4" /> Réinitialiser
             </button>
-            <button onClick={loadSessions} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <button onClick={loadSessions}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
               <RefreshCw className="w-4 h-4" /> Actualiser
             </button>
           </div>
@@ -740,95 +661,80 @@ export default function HistoriqueCaissesPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Recherche avancée</label>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Recherche avancée</label>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input type="text" placeholder="Rechercher..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+              <input type="text" placeholder="Rechercher..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full app-input pl-9 pr-3 py-2 text-sm" />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Statut</label>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            <label className="block text-sm font-medium app-text-secondary mb-2">Statut</label>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full app-input px-3 py-2 text-sm">
               <option value="ALL">Tous les statuts</option>
               <option value="OPEN">Ouverte</option>
               <option value="CLOSED">Fermée</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Date début</label>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            <label className="block text-sm font-medium app-text-secondary mb-2">Date début</label>
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full app-input px-3 py-2 text-sm" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Date fin</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            <label className="block text-sm font-medium app-text-secondary mb-2">Date fin</label>
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full app-input px-3 py-2 text-sm" />
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-          <p className="text-sm text-slate-600 font-medium">{filteredSessions.length} session(s) trouvée(s)</p>
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--app-border)]">
+          <p className="text-sm app-text-secondary font-medium">{filteredSessions.length} session(s) trouvée(s)</p>
           <button onClick={handleExportCSV} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
             <Download className="w-4 h-4" /> Exporter CSV
           </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* Tableau */}
+      <div className="app-card-solid overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-slate-50 border-b border-slate-200">
+            <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
               <tr>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Session</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Solde Ouverture</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Solde Fermeture</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Écart</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Ventes</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Utilisateurs</th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Actions</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Session</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Solde Ouverture</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Solde Fermeture</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Écart</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Ventes</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Utilisateurs</th>
+                <th className="px-6 py-4 text-left text-xs font-semibold app-text-secondary uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--app-border)]">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center">
-                    <div className="flex items-center justify-center gap-2 text-slate-500">
-                      <RefreshCw className="w-5 h-5 animate-spin" /> Chargement...
-                    </div>
-                  </td>
-                </tr>
+                <tr><td colSpan={7} className="px-6 py-12 text-center"><div className="flex items-center justify-center gap-2 app-text-muted"><RefreshCw className="w-5 h-5 animate-spin" /> Chargement...</div></td></tr>
               ) : filteredSessions.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-slate-500">Aucune session trouvée</td>
-                </tr>
+                <tr><td colSpan={7} className="px-6 py-12 text-center app-text-muted">Aucune session trouvée</td></tr>
               ) : (
                 filteredSessions.map((session) => {
                   const dateInfo = formatSessionDate(session.opened_at, session.closed_at);
-              
                   return (
-                    <tr key={session.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={session.id} className="hover:bg-[var(--app-card-hover)] transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-start gap-3">
                           <div className={`p-2 rounded-lg ${session.isOvernight ? 'bg-indigo-50' : 'bg-blue-50'}`}>
                             <Calendar className={`w-5 h-5 ${session.isOvernight ? 'text-indigo-600' : 'text-blue-600'}`} />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
+                            <div className="font-semibold app-text flex items-center gap-2 flex-wrap">
                               {dateInfo.main}
                               {dateInfo.isOvernight && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
-                                  🌙 Session de nuit
-                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">🌙 Session de nuit</span>
                               )}
                             </div>
-                            <div className="text-sm text-slate-500 mt-1 flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {dateInfo.sub}
-                            </div>
+                            <div className="text-sm app-text-muted mt-1 flex items-center gap-1"><Clock className="w-3 h-3" />{dateInfo.sub}</div>
                             <div className="flex items-center gap-2 mt-2">
                               {getStatusBadge(session.status)}
                               {session.total_sales && session.total_sales > 0 && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-700">
-                                  💰 {session.total_sales.toLocaleString('fr-FR')} fcfa
-                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-700">💰 {session.total_sales.toLocaleString('fr-FR')} fcfa</span>
                               )}
                             </div>
                           </div>
@@ -836,86 +742,64 @@ export default function HistoriqueCaissesPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div>
-                          <div className="font-bold text-slate-900">{(session.opening_balance || 0).toLocaleString('fr-FR')} fcfa</div>
-                          <div className="text-xs text-slate-500 mt-1">Fond de caisse</div>
+                          <div className="font-bold app-text">{(session.opening_balance || 0).toLocaleString('fr-FR')} fcfa</div>
+                          <div className="text-xs app-text-muted mt-1">Fond de caisse</div>
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div>
-                          <div className={`font-bold ${session.status === 'CLOSED' ? 'text-slate-900' : 'text-slate-400'}`}>
-                            {(session.closing_balance || 0).toLocaleString('fr-FR')} fcfa
-                          </div>
-                          <div className="text-xs text-slate-500 mt-1">
-                            {session.status === 'CLOSED' 
+                          <div className={`font-bold ${session.status === 'CLOSED' ? 'app-text' : 'app-text-muted'}`}>{(session.closing_balance || 0).toLocaleString('fr-FR')} fcfa</div>
+                          <div className="text-xs app-text-muted mt-1">
+                            {session.status === 'CLOSED'
                               ? (session.closing_balance && session.closing_balance > 0 ? 'Compté à la fermeture' : 'Calculé')
                               : 'Session en cours'}
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        {getVarianceBadge(session.variance || 0)}
-                      </td>
+                      <td className="px-6 py-4">{getVarianceBadge(session.variance || 0)}</td>
                       <td className="px-6 py-4">
                         <div className="space-y-2">
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-xs">
-                              <Banknote className="w-3 h-3" /> Espèces
-                            </span>
-                            <span className="font-semibold text-slate-900">{(session.cash_sales || 0).toLocaleString('fr-FR')} fcfa</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-xs"><Banknote className="w-3 h-3" /> Espèces</span>
+                            <span className="font-semibold app-text">{(session.cash_sales || 0).toLocaleString('fr-FR')} fcfa</span>
                           </div>
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-purple-100 text-purple-800 text-xs">
-                              <Smartphone className="w-3 h-3" /> Mobile
-                            </span>
-                            <span className="font-semibold text-slate-900">{(session.mobile_sales || 0).toLocaleString('fr-FR')} fcfa</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-purple-100 text-purple-800 text-xs"><Smartphone className="w-3 h-3" /> Mobile</span>
+                            <span className="font-semibold app-text">{(session.mobile_sales || 0).toLocaleString('fr-FR')} fcfa</span>
                           </div>
                           {session.card_sales && session.card_sales > 0 && (
                             <div className="flex items-center gap-2 text-sm">
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-100 text-blue-800 text-xs">
-                                <CreditCard className="w-3 h-3" /> Carte
-                              </span>
-                              <span className="font-semibold text-slate-900">{session.card_sales.toLocaleString('fr-FR')} fcfa</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-100 text-blue-800 text-xs"><CreditCard className="w-3 h-3" /> Carte</span>
+                              <span className="font-semibold app-text">{session.card_sales.toLocaleString('fr-FR')} fcfa</span>
                             </div>
                           )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="text-sm">
-                          <div className="text-slate-500 mb-1">Ouvert par</div>
-                          <div className="font-medium text-slate-900">{session.opened_by_name || '-'}</div>
-                          
+                          <div className="app-text-muted mb-1">Ouvert par</div>
+                          <div className="font-medium app-text">{session.opened_by_name || '-'}</div>
                           {session.closed_by && (
                             <>
-                              <div className="text-slate-500 mt-2 mb-1">Fermé par</div>
-                              <div className="font-medium text-slate-900">{session.closed_by_name || '-'}</div>
+                              <div className="app-text-muted mt-2 mb-1">Fermé par</div>
+                              <div className="font-medium app-text">{session.closed_by_name || '-'}</div>
                             </>
                           )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-2">
-                          <button 
-                            onClick={() => { 
-                              setSelectedSession(session); 
-                              setShowDetailsModal(true); 
-                              loadSessionDetails(session);
-                            }} 
-                            className="w-full flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-                          >
+                          <button onClick={() => { setSelectedSession(session); setShowDetailsModal(true); loadSessionDetails(session); }}
+                            className="w-full flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2 rounded-lg text-sm font-medium transition-colors">
                             <Eye className="w-4 h-4" /> Détails
                           </button>
-                          
                           {session.status === 'CLOSED' && (
-                            <button 
-                              onClick={async () => {
+                            <button onClick={async () => {
                                 if (!confirm(`Réimprimer le rapport de la session du ${formatSessionDate(session.opened_at, session.closed_at).main} ?`)) return;
-                                setSelectedSession(session);
-                                await loadSessionDetails(session);
-                                setPendingPrint(true); // Déclenche l'impression via useEffect
+                                setSelectedSession(session); await loadSessionDetails(session); setPendingPrint(true);
                               }}
                               className="w-full flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-                              title="Réimprimer l'état de caisse complet"
-                            >
+                              title="Réimprimer l'état de caisse complet">
                               <Printer className="w-4 h-4" /> Réimprimer
                             </button>
                           )}
@@ -930,25 +814,21 @@ export default function HistoriqueCaissesPage() {
         </div>
       </div>
 
+      {/* Modale détails */}
       {showDetailsModal && selectedSession && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl">
+            {/* Header — bg-slate-900 conservé */}
             <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <div>
                 <h3 className="text-xl font-bold">Détails de la Session</h3>
-                <p className="text-sm text-slate-300 mt-1">
-                  {formatSessionDate(selectedSession.opened_at, selectedSession.closed_at).main}
-                </p>
+                <p className="text-sm text-slate-300 mt-1">{formatSessionDate(selectedSession.opened_at, selectedSession.closed_at).main}</p>
               </div>
               <div className="flex items-center gap-2">
-                <button 
-                  onClick={handlePrintSessionReport}
-                  disabled={detailsLoading}
+                <button onClick={handlePrintSessionReport} disabled={detailsLoading}
                   className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-                  title={detailsLoading ? 'Chargement des données...' : 'Imprimer l\'état complet de la session'}
-                >
-                  <Printer className="w-4 h-4" /> 
-                  {detailsLoading ? 'Chargement...' : 'Imprimer'}
+                  title={detailsLoading ? 'Chargement des données...' : 'Imprimer l\'état complet de la session'}>
+                  <Printer className="w-4 h-4" /> {detailsLoading ? 'Chargement...' : 'Imprimer'}
                 </button>
                 <button onClick={() => setShowDetailsModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
                   <X className="w-5 h-5" />
@@ -956,23 +836,15 @@ export default function HistoriqueCaissesPage() {
               </div>
             </div>
             <div className="p-6 space-y-6">
-              <div className="flex gap-2 border-b border-slate-200">
-                <button 
-                  onClick={() => setDetailsTab('summary')} 
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'summary' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-500'}`}
-                >
+              {/* Tabs */}
+              <div className="flex gap-2 border-b border-[var(--app-border)]">
+                <button onClick={() => setDetailsTab('summary')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'summary' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'}`}>
                   <FileText className="w-4 h-4" /> Résumé
                 </button>
-                <button 
-                  onClick={() => setDetailsTab('sales')} 
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'sales' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-500'}`}
-                >
+                <button onClick={() => setDetailsTab('sales')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'sales' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'app-text-secondary hover:app-text'}`}>
                   <TrendingUp className="w-4 h-4" /> Ventes ({sessionDetails.sales.length})
                 </button>
-                <button 
-                  onClick={() => setDetailsTab('expenses')} 
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'expenses' ? 'border-b-2 border-red-600 text-red-600' : 'text-slate-500'}`}
-                >
+                <button onClick={() => setDetailsTab('expenses')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'expenses' ? 'border-b-2 border-red-600 text-red-600' : 'app-text-secondary hover:app-text'}`}>
                   <TrendingDown className="w-4 h-4" /> Dépenses ({sessionDetails.expenses.length})
                 </button>
               </div>
@@ -980,58 +852,58 @@ export default function HistoriqueCaissesPage() {
               {detailsTab === 'summary' && (
                 <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <h4 className="font-bold text-slate-900 mb-4">Informations Générales</h4>
+                    <h4 className="font-bold app-text mb-4">Informations Générales</h4>
                     <div className="space-y-3">
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Statut</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Statut</span>
                         {getStatusBadge(selectedSession.status)}
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Ouverte le</span>
-                        <span className="font-medium text-sm">{new Date(selectedSession.opened_at).toLocaleString('fr-FR')}</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Ouverte le</span>
+                        <span className="font-medium text-sm app-text">{new Date(selectedSession.opened_at).toLocaleString('fr-FR')}</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Fermée le</span>
-                        <span className="font-medium text-sm">{selectedSession.closed_at ? new Date(selectedSession.closed_at).toLocaleString('fr-FR') : '—'}</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Fermée le</span>
+                        <span className="font-medium text-sm app-text">{selectedSession.closed_at ? new Date(selectedSession.closed_at).toLocaleString('fr-FR') : '—'}</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Ouvert par</span>
-                        <span className="font-medium">{selectedSession.opened_by_name || '—'}</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Ouvert par</span>
+                        <span className="font-medium app-text">{selectedSession.opened_by_name || '—'}</span>
                       </div>
                       {selectedSession.closed_by_name && (
-                        <div className="flex justify-between py-2 border-b border-slate-100">
-                          <span className="text-sm text-slate-600">Fermé par</span>
-                          <span className="font-medium">{selectedSession.closed_by_name}</span>
+                        <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                          <span className="text-sm app-text-secondary">Fermé par</span>
+                          <span className="font-medium app-text">{selectedSession.closed_by_name}</span>
                         </div>
                       )}
                     </div>
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-900 mb-4">Finances</h4>
+                    <h4 className="font-bold app-text mb-4">Finances</h4>
                     <div className="space-y-3">
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Solde Ouverture</span>
-                        <span className="font-bold">{money(selectedSession.opening_balance)} fcfa</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Solde Ouverture</span>
+                        <span className="font-bold app-text">{money(selectedSession.opening_balance)} fcfa</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Solde Fermeture</span>
-                        <span className="font-bold">{money(selectedSession.closing_balance)} fcfa</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Solde Fermeture</span>
+                        <span className="font-bold app-text">{money(selectedSession.closing_balance)} fcfa</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Écart</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Écart</span>
                         {getVarianceBadge(selectedSession.variance || 0)}
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Total Ventes</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Total Ventes</span>
                         <span className="font-bold text-emerald-700">{money(selectedSession.total_sales)} fcfa</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Total Dépenses</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Total Dépenses</span>
                         <span className="font-bold text-red-700">{money(selectedSession.total_expenses)} fcfa</span>
                       </div>
-                      <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span className="text-sm text-slate-600">Nb transactions</span>
-                        <span className="font-bold">{sessionDetails.sales.length + sessionDetails.expenses.length}</span>
+                      <div className="flex justify-between py-2 border-b border-[var(--app-border)]">
+                        <span className="text-sm app-text-secondary">Nb transactions</span>
+                        <span className="font-bold app-text">{sessionDetails.sales.length + sessionDetails.expenses.length}</span>
                       </div>
                     </div>
                   </div>
@@ -1039,131 +911,118 @@ export default function HistoriqueCaissesPage() {
               )}
 
               {detailsTab === 'sales' && (
-              <div>
-                {detailsLoading ? (
-                  <div className="p-12 text-center">
-                    <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                    <p className="text-slate-500">Chargement des ventes...</p>
-                  </div>
-                ) : sessionDetails.sales.length === 0 ? (
-                  <div className="p-12 text-center text-slate-500">
-                    <TrendingUp className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                    <p>Aucune vente enregistrée dans cette session.</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="mb-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-wrap gap-x-5 gap-y-1">
-                      <span>💰 <b className="text-emerald-700">Total à payer</b> = prix de la vente</span>
-                      <span>💵 <b className="text-slate-700">Reçu du client</b> = billet remis (espèces)</span>
-                      <span>🪙 <b className="text-amber-700">Monnaie rendue</b> = reçu − total</span>
+                <div>
+                  {detailsLoading ? (
+                    <div className="p-12 text-center">
+                      <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                      <p className="app-text-muted">Chargement des ventes...</p>
                     </div>
-                    
-                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200">
-                          <tr>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Heure</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Commande</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Articles</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Lieu</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Paiement</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Total à payer</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Reçu du client</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-amber-700">Monnaie rendue</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {sessionDetails.sales.map(s => {
-                            const methodLabels: Record<string, string> = {
-                              CASH: '💵 Espèces', CARD: '💳 Carte', MOBILE_MONEY: '📱 Mobile',
-                              ROOM_CHARGE: '🛏️ Chambre', TRANSFER: '🏦 Virement',
-                            };
-                            const isCash = s.method === 'CASH';
-                            const change = Number(s.change_amount ?? (isCash ? (Number(s.received_amount || 0) - Number(s.amount || 0)) : 0));
-                            return (
-                              <tr key={s.id} className="hover:bg-slate-50">
-                                <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{safeTime(s.paid_at)}</td>
-                                <td className="px-3 py-2 font-medium text-slate-900">{s.order?.order_number || '—'}</td>
-                                <td className="px-3 py-2">
-                                  {s.items.length > 0 ? (
-                                    <div className="text-xs text-slate-600 max-w-xs">
-                                      {s.items.slice(0, 2).map((i: any, idx: number) => (
-                                        <div key={idx}>{i.item_name} × {i.quantity}</div>
-                                      ))}
-                                      {s.items.length > 2 && <div className="text-slate-400">+ {s.items.length - 2} autre(s)</div>}
-                                    </div>
-                                  ) : <span className="text-slate-400">—</span>}
-                                </td>
-                                <td className="px-3 py-2 text-xs">
-                                  {s.room?.number ? `🛏️ Ch. ${s.room.number}` : s.table?.number ? `🪑 Table ${s.table.number}` : 'À emporter'}
-                                </td>
-                                <td className="px-3 py-2">
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800">
-                                    {methodLabels[s.method] || s.method}
-                                  </span>
-                                </td>
-                                <td className="px-3 py-2 text-right font-bold text-emerald-700">{money(s.amount)} fcfa</td>
-                                <td className="px-3 py-2 text-right text-slate-600">
-                                  {isCash ? `${money(s.received_amount)} fcfa` : <span className="text-slate-300">—</span>}
-                                </td>
-                                <td className="px-3 py-2 text-right font-medium text-amber-700">
-                                  {isCash && change > 0 ? `${money(change)} fcfa` : <span className="text-slate-300">—</span>}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          <tr className="bg-emerald-50 font-bold">
-                            <td colSpan={5} className="px-3 py-2 text-right text-emerald-900">TOTAL VENTES</td>
-                            <td className="px-3 py-2 text-right text-emerald-900">
-                              {money(sessionDetails.sales.reduce((s, x) => s + Number(x.amount || 0), 0))} fcfa
-                            </td>
-                            <td colSpan={2}></td>
-                          </tr>
-                        </tbody>
-                      </table>
+                  ) : sessionDetails.sales.length === 0 ? (
+                    <div className="p-12 text-center app-text-muted">
+                      <TrendingUp className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                      <p>Aucune vente enregistrée dans cette session.</p>
                     </div>
-                  </>
-                )}
-              </div>
-            )}
+                  ) : (
+                    <>
+                      <div className="mb-2 text-xs app-text-secondary bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-lg p-2.5 flex flex-wrap gap-x-5 gap-y-1">
+                        <span>💰 <b className="text-emerald-700">Total à payer</b> = prix de la vente</span>
+                        <span>💵 <b className="app-text">Reçu du client</b> = billet remis (espèces)</span>
+                        <span>🪙 <b className="text-amber-700">Monnaie rendue</b> = reçu − total</span>
+                      </div>
+                      <div className="overflow-x-auto border border-[var(--app-border)] rounded-lg">
+                        <table className="w-full text-sm">
+                          <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
+                            <tr>
+                              <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Heure</th>
+                              <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Commande</th>
+                              <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Articles</th>
+                              <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Lieu</th>
+                              <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Paiement</th>
+                              <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Total à payer</th>
+                              <th className="px-3 py-2 text-right text-xs font-semibold app-text-secondary">Reçu du client</th>
+                              <th className="px-3 py-2 text-right text-xs font-semibold text-amber-700">Monnaie rendue</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--app-border)]">
+                            {sessionDetails.sales.map(s => {
+                              const methodLabels: Record<string, string> = {
+                                CASH: '💵 Espèces', CARD: '💳 Carte', MOBILE_MONEY: '📱 Mobile',
+                                ROOM_CHARGE: '🛏️ Chambre', TRANSFER: '🏦 Virement',
+                              };
+                              const isCash = s.method === 'CASH';
+                              const change = Number(s.change_amount ?? (isCash ? (Number(s.received_amount || 0) - Number(s.amount || 0)) : 0));
+                              return (
+                                <tr key={s.id} className="hover:bg-[var(--app-card-hover)]">
+                                  <td className="px-3 py-2 app-text-secondary whitespace-nowrap">{safeTime(s.paid_at)}</td>
+                                  <td className="px-3 py-2 font-medium app-text">{s.order?.order_number || '—'}</td>
+                                  <td className="px-3 py-2">
+                                    {s.items.length > 0 ? (
+                                      <div className="text-xs app-text-secondary max-w-xs">
+                                        {s.items.slice(0, 2).map((i: any, idx: number) => (<div key={idx}>{i.item_name} × {i.quantity}</div>))}
+                                        {s.items.length > 2 && <div className="app-text-muted">+ {s.items.length - 2} autre(s)</div>}
+                                      </div>
+                                    ) : <span className="app-text-muted">—</span>}
+                                  </td>
+                                  <td className="px-3 py-2 text-xs app-text-secondary">
+                                    {s.room?.number ? `🛏️ Ch. ${s.room.number}` : s.table?.number ? `🪑 Table ${s.table.number}` : 'À emporter'}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800">{methodLabels[s.method] || s.method}</span>
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-bold text-emerald-700">{money(s.amount)} fcfa</td>
+                                  <td className="px-3 py-2 text-right app-text-secondary">{isCash ? `${money(s.received_amount)} fcfa` : <span className="app-text-muted">—</span>}</td>
+                                  <td className="px-3 py-2 text-right font-medium text-amber-700">{isCash && change > 0 ? `${money(change)} fcfa` : <span className="app-text-muted">—</span>}</td>
+                                </tr>
+                              );
+                            })}
+                            <tr className="bg-emerald-50 font-bold">
+                              <td colSpan={5} className="px-3 py-2 text-right text-emerald-900">TOTAL VENTES</td>
+                              <td className="px-3 py-2 text-right text-emerald-900">{money(sessionDetails.sales.reduce((s, x) => s + Number(x.amount || 0), 0))} fcfa</td>
+                              <td colSpan={2}></td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
 
               {detailsTab === 'expenses' && (
                 <div>
                   {detailsLoading ? (
                     <div className="p-12 text-center">
                       <div className="w-8 h-8 border-4 border-red-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                      <p className="text-slate-500">Chargement des dépenses...</p>
+                      <p className="app-text-muted">Chargement des dépenses...</p>
                     </div>
                   ) : sessionDetails.expenses.length === 0 ? (
-                    <div className="p-12 text-center text-slate-500">
+                    <div className="p-12 text-center app-text-muted">
                       <TrendingDown className="w-12 h-12 mx-auto mb-2 opacity-30" />
                       <p>Aucune dépense enregistrée dans cette session.</p>
                     </div>
                   ) : (
-                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <div className="overflow-x-auto border border-[var(--app-border)] rounded-lg">
                       <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200">
+                        <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
                           <tr>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Heure</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Catégorie</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Description</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Fournisseur</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Paiement</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Montant</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Heure</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Catégorie</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Description</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Fournisseur</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold app-text-secondary">Paiement</th>
+                            <th className="px-3 py-2 text-right text-xs font-semibold app-text-secondary">Montant</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[var(--app-border)]">
                           {sessionDetails.expenses.map(e => (
-                            <tr key={e.id} className="hover:bg-slate-50">
-                              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{safeTime(e.created_at)}</td>
+                            <tr key={e.id} className="hover:bg-[var(--app-card-hover)]">
+                              <td className="px-3 py-2 app-text-secondary whitespace-nowrap">{safeTime(e.created_at)}</td>
                               <td className="px-3 py-2">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-800">
-                                  {e.category || 'Divers'}
-                                </span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-800">{e.category || 'Divers'}</span>
                               </td>
-                              <td className="px-3 py-2 text-slate-900 max-w-xs truncate" title={e.description}>{e.description || '—'}</td>
-                              <td className="px-3 py-2 text-slate-600">{e.provider_name || '—'}</td>
-                              <td className="px-3 py-2 text-xs text-slate-600">{e.payment_method || '—'}</td>
+                              <td className="px-3 py-2 app-text max-w-xs truncate" title={e.description}>{e.description || '—'}</td>
+                              <td className="px-3 py-2 app-text-secondary">{e.provider_name || '—'}</td>
+                              <td className="px-3 py-2 text-xs app-text-secondary">{e.payment_method || '—'}</td>
                               <td className="px-3 py-2 text-right font-bold text-red-700">- {money(e.amount)} fcfa</td>
                             </tr>
                           ))}
@@ -1178,8 +1037,11 @@ export default function HistoriqueCaissesPage() {
                 </div>
               )}
 
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button onClick={() => setShowDetailsModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Fermer</button>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowDetailsModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg transition-colors">
+                  Fermer
+                </button>
               </div>
             </div>
           </div>

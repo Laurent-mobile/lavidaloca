@@ -25,12 +25,10 @@ export default function SuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  // États Modales
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   
-  // États Formulaires
   const [newSupplier, setNewSupplier] = useState({ name: '', contact_name: '', phone: '', email: '', address: '' });
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [editForm, setEditForm] = useState({ name: '', contact_name: '', phone: '', email: '', address: '' });
@@ -49,7 +47,7 @@ export default function SuppliersPage() {
       loadSuppliers();
     };
     init();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadSuppliers = async () => {
     setLoading(true);
@@ -67,7 +65,6 @@ export default function SuppliersPage() {
     }
   };
 
-  // --- HANDLERS AJOUT ---
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSupplier.name) return;
@@ -90,7 +87,6 @@ export default function SuppliersPage() {
     }
   };
 
-  // --- HANDLERS MODIFICATION ---
   const openEditModal = (supplier: Supplier) => {
     setEditingSupplier(supplier);
     setEditForm({
@@ -124,7 +120,6 @@ export default function SuppliersPage() {
     }
   };
 
-  // --- HANDLERS SUPPRESSION ---
   const openDeleteModal = (supplier: Supplier) => {
     setSupplierToDelete(supplier);
     setDeleteError('');
@@ -136,9 +131,6 @@ export default function SuppliersPage() {
     setIsSubmitting(true);
     setDeleteError('');
     try {
-      // Vérification de sécurité : a-t-il des commandes ? (Optionnel mais recommandé)
-      // Pour l'instant, on fait une suppression simple avec confirmation
-      
       const { error } = await supabase.from('suppliers').delete().eq('id', supplierToDelete.id);
       if (error) throw error;
       
@@ -153,7 +145,6 @@ export default function SuppliersPage() {
     }
   };
 
-  // --- FILTRES ---
   const filteredSuppliers = useMemo(() => {
     return suppliers.filter(s => 
       s.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -162,17 +153,16 @@ export default function SuppliersPage() {
     );
   }, [suppliers, search]);
 
-  // ✅ UNE SEULE INSTRUCTION RETURN (Règle Turbopack)
   return (
-    <div className="p-4 lg:p-6 h-full space-y-6">
+    <div className="p-4 lg:p-6 h-full space-y-6 app-bg">
       {/* En-tête */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
             <Store className="w-7 h-7 text-indigo-600" />
             Gestion des Fournisseurs
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Gérez vos partenaires et leurs coordonnées.</p>
+          <p className="text-sm app-text-muted mt-1">Gérez vos partenaires et leurs coordonnées.</p>
         </div>
         <button 
           onClick={() => setIsAddModalOpen(true)}
@@ -184,36 +174,36 @@ export default function SuppliersPage() {
       </div>
 
       {/* Barre de recherche */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="app-card-solid p-4">
         <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 app-text-muted" />
           <input
             type="text"
             placeholder="Rechercher par nom, contact ou téléphone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="w-full app-input pl-10 pr-4 py-2"
           />
         </div>
       </div>
 
       {/* Tableau des fournisseurs */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="app-card-solid overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
           </div>
         ) : filteredSuppliers.length === 0 ? (
           <div className="text-center py-16">
-            <Store className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-lg font-medium text-slate-900">Aucun fournisseur trouvé</h3>
-            <p className="text-slate-500 text-sm">Ajoutez votre premier fournisseur ou modifiez votre recherche.</p>
+            <Store className="w-12 h-12 app-text-muted mx-auto mb-3" />
+            <h3 className="text-lg font-medium app-text">Aucun fournisseur trouvé</h3>
+            <p className="app-text-muted text-sm">Ajoutez votre premier fournisseur ou modifiez votre recherche.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-semibold">
+                <tr className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)] text-xs uppercase app-text-muted font-semibold">
                   <th className="px-6 py-4">Entreprise</th>
                   <th className="px-6 py-4">Contact</th>
                   <th className="px-6 py-4">Téléphone</th>
@@ -222,42 +212,42 @@ export default function SuppliersPage() {
                   <th className="px-6 py-4 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[var(--app-border)]">
                 {filteredSuppliers.map((supplier) => (
-                  <tr key={supplier.id} className="hover:bg-slate-50 transition-colors group">
+                  <tr key={supplier.id} className="hover:bg-[var(--app-card-hover)] transition-colors group">
                     <td className="px-6 py-4">
-                      <div className="font-medium text-slate-900">{supplier.name}</div>
+                      <div className="font-medium app-text">{supplier.name}</div>
                       {supplier.address && (
-                        <div className="text-xs text-slate-500 flex items-center gap-1 mt-1">
+                        <div className="text-xs app-text-muted flex items-center gap-1 mt-1">
                           <MapPin className="w-3 h-3" /> {supplier.address}
                         </div>
                       )}
                     </td>
                     <td className="px-6 py-4">
                       {supplier.contact_name ? (
-                        <div className="flex items-center gap-2 text-sm text-slate-700">
-                          <User className="w-4 h-4 text-slate-400" /> {supplier.contact_name}
+                        <div className="flex items-center gap-2 text-sm app-text-secondary">
+                          <User className="w-4 h-4 app-text-muted" /> {supplier.contact_name}
                         </div>
                       ) : (
-                        <span className="text-sm text-slate-400">-</span>
+                        <span className="text-sm app-text-muted">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4">
                       {supplier.phone ? (
-                        <div className="flex items-center gap-2 text-sm text-slate-700">
-                          <Phone className="w-4 h-4 text-slate-400" /> {supplier.phone}
+                        <div className="flex items-center gap-2 text-sm app-text-secondary">
+                          <Phone className="w-4 h-4 app-text-muted" /> {supplier.phone}
                         </div>
                       ) : (
-                        <span className="text-sm text-slate-400">-</span>
+                        <span className="text-sm app-text-muted">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4">
                       {supplier.email ? (
-                        <div className="flex items-center gap-2 text-sm text-slate-700">
-                          <Mail className="w-4 h-4 text-slate-400" /> {supplier.email}
+                        <div className="flex items-center gap-2 text-sm app-text-secondary">
+                          <Mail className="w-4 h-4 app-text-muted" /> {supplier.email}
                         </div>
                       ) : (
-                        <span className="text-sm text-slate-400">-</span>
+                        <span className="text-sm app-text-muted">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-center">
@@ -266,7 +256,7 @@ export default function SuppliersPage() {
                           <CheckCircle className="w-3.5 h-3.5" /> Actif
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--app-card-hover)] app-text-secondary border border-[var(--app-border)]">
                           <X className="w-3.5 h-3.5" /> Inactif
                         </span>
                       )}
@@ -282,7 +272,7 @@ export default function SuppliersPage() {
                         </button>
                         <button 
                           onClick={() => openDeleteModal(supplier)}
-                          className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                          className="p-1.5 app-text-secondary hover:text-red-600 hover:bg-red-50 rounded-lg"
                           title="Supprimer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -297,41 +287,41 @@ export default function SuppliersPage() {
         )}
       </div>
 
-      {/* --- MODALES --- */}
-
-      {/* Modale Ajout */}
+      {/* MODALE AJOUT */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
             <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><Plus className="w-5 h-5" /> Nouveau Fournisseur</h3>
               <button onClick={() => setIsAddModalOpen(false)} className="hover:bg-indigo-700 p-1 rounded"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleAdd} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom de l'entreprise *</label>
-                <input type="text" required value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Ex: Distributeur Boissons Ouest" />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Nom de l'entreprise *</label>
+                <input type="text" required value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} className="w-full app-input px-3 py-2" placeholder="Ex: Distributeur Boissons Ouest" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Nom du contact</label>
-                  <input type="text" value={newSupplier.contact_name} onChange={(e) => setNewSupplier({ ...newSupplier, contact_name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Ex: Jean Dupont" />
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Nom du contact</label>
+                  <input type="text" value={newSupplier.contact_name} onChange={(e) => setNewSupplier({ ...newSupplier, contact_name: e.target.value })} className="w-full app-input px-3 py-2" placeholder="Ex: Jean Dupont" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Téléphone</label>
-                  <input type="text" value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Ex: 01 23 45 67 89" />
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Téléphone</label>
+                  <input type="text" value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} className="w-full app-input px-3 py-2" placeholder="Ex: 01 23 45 67 89" />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-                <input type="email" value={newSupplier.email} onChange={(e) => setNewSupplier({ ...newSupplier, email: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="contact@fournisseur.com" />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Email</label>
+                <input type="email" value={newSupplier.email} onChange={(e) => setNewSupplier({ ...newSupplier, email: e.target.value })} className="w-full app-input px-3 py-2" placeholder="contact@fournisseur.com" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Adresse</label>
-                <textarea value={newSupplier.address} onChange={(e) => setNewSupplier({ ...newSupplier, address: e.target.value })} rows={2} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Adresse complète..." />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Adresse</label>
+                <textarea value={newSupplier.address} onChange={(e) => setNewSupplier({ ...newSupplier, address: e.target.value })} rows={2} className="w-full app-input px-3 py-2" placeholder="Adresse complète..." />
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setIsAddModalOpen(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg">Annuler</button>
+                <button type="button" onClick={() => setIsAddModalOpen(false)} className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
+                  Annuler
+                </button>
                 <button type="submit" disabled={isSubmitting} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   {isSubmitting ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <><CheckCircle className="w-4 h-4" />Enregistrer</>}
                 </button>
@@ -341,39 +331,41 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      {/* Modale Modification */}
+      {/* MODALE MODIFICATION */}
       {isEditModalOpen && editingSupplier && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
             <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><Edit2 className="w-5 h-5" /> Modifier le Fournisseur</h3>
               <button onClick={() => setIsEditModalOpen(false)} className="hover:bg-blue-700 p-1 rounded"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleEdit} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom de l'entreprise *</label>
-                <input type="text" required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Nom de l'entreprise *</label>
+                <input type="text" required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full app-input px-3 py-2" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Nom du contact</label>
-                  <input type="text" value={editForm.contact_name} onChange={(e) => setEditForm({ ...editForm, contact_name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Nom du contact</label>
+                  <input type="text" value={editForm.contact_name} onChange={(e) => setEditForm({ ...editForm, contact_name: e.target.value })} className="w-full app-input px-3 py-2" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Téléphone</label>
-                  <input type="text" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <label className="block text-sm font-medium app-text-secondary mb-1">Téléphone</label>
+                  <input type="text" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full app-input px-3 py-2" />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-                <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Email</label>
+                <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full app-input px-3 py-2" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Adresse</label>
-                <textarea value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} rows={2} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="block text-sm font-medium app-text-secondary mb-1">Adresse</label>
+                <textarea value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} rows={2} className="w-full app-input px-3 py-2" />
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg">Annuler</button>
+                <button type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
+                  Annuler
+                </button>
                 <button type="submit" disabled={isSubmitting} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   {isSubmitting ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <><Save className="w-4 h-4" />Enregistrer</>}
                 </button>
@@ -383,10 +375,10 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      {/* Modale Confirmation Suppression */}
+      {/* MODALE CONFIRMATION SUPPRESSION */}
       {isDeleteModalOpen && supplierToDelete && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-sm rounded-xl overflow-hidden">
             <div className="bg-red-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><AlertCircle className="w-5 h-5" /> Confirmation</h3>
               <button onClick={() => setIsDeleteModalOpen(false)} className="hover:bg-red-700 p-1 rounded"><X className="w-5 h-5" /></button>
@@ -398,12 +390,12 @@ export default function SuppliersPage() {
                   <p>{deleteError}</p>
                 </div>
               ) : (
-                <p className="text-slate-700 mb-6">
-                  Êtes-vous sûr de vouloir supprimer le fournisseur <strong>"{supplierToDelete.name}"</strong> ? Cette action est irréversible.
+                <p className="app-text-secondary mb-6">
+                  Êtes-vous sûr de vouloir supprimer le fournisseur <strong className="app-text">"{supplierToDelete.name}"</strong> ? Cette action est irréversible.
                 </p>
               )}
               <div className="flex gap-3">
-                <button onClick={() => setIsDeleteModalOpen(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg">
+                <button onClick={() => setIsDeleteModalOpen(false)} className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
                   {deleteError ? 'Fermer' : 'Annuler'}
                 </button>
                 {!deleteError && (

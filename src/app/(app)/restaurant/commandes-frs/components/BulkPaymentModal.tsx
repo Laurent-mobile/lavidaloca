@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { X, CheckSquare, Square, Loader2 } from 'lucide-react';
+import { checkMiniCashBalance, debitMiniCaisse } from '@/lib/miniCash';
 
 interface SupplierOrder {
   id: string;
@@ -42,7 +43,6 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
     if (isOpen) {
       loadSuppliers();
       generateReferenceNumber();
-      // Reset des états à l'ouverture
       setSelectedSupplierId('');
       setOrders([]);
       setSelectedOrders(new Set());
@@ -68,27 +68,26 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
   };
 
   const loadSupplierOrders = async () => {
-  setLoading(true);
-  try {
-    const { data } = await supabase
-      .from('supplier_orders')
-      .select('*, suppliers(name)')
-      .eq('site_id', siteId)
-      .eq('supplier_id', selectedSupplierId)
-      .neq('status', 'CANCELLED')
-      // ✅ EXCLURE les commandes déjà payées
-      .neq('payment_status', 'PAYÉ')
-      .neq('payment_status', 'PAID')
-      .order('order_date', { ascending: false });
+    setLoading(true);
+    try {
+      const { data } = await supabase
+        .from('supplier_orders')
+        .select('*, suppliers(name)')
+        .eq('site_id', siteId)
+        .eq('supplier_id', selectedSupplierId)
+        .neq('status', 'CANCELLED')
+        .neq('payment_status', 'PAYÉ')
+        .neq('payment_status', 'PAID')
+        .order('order_date', { ascending: false });
 
-    setOrders(data || []);
-    setSelectedOrders(new Set());
-  } catch (error) {
-    console.error('Erreur chargement commandes:', error);
-  } finally {
-    setLoading(false);
-  }
-};
+      setOrders(data || []);
+      setSelectedOrders(new Set());
+    } catch (error) {
+      console.error('Erreur chargement commandes:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const generateReferenceNumber = () => {
     setReferenceNumber(`BULK-${Date.now().toString().slice(-13)}`);
@@ -132,7 +131,40 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
     try {
       const { data: { user } } = await supabase.auth.getUser();
 
-      // 1. Créer l'enregistrement de paiement groupé
+      // ✅ 1. VÉRIFICATION DU SOLDE DE LA MINI CAISSE
+      const balanceCheck = await checkMiniCashBalance(supabase, siteId, amount);
+      if (!balanceCheck.ok) {
+        alert(`⚠️ SOLDE INSUFFISANT DANS LA MINI CAISSE !\n\n` +
+              `Solde actuel : ${balanceCheck.balance.toLocaleString('fr-FR')} f CFA\n` +
+              `Montant à payer : ${amount.toLocaleString('fr-FR')} f CFA\n` +
+              `Déficit : ${balanceCheck.deficit.toLocaleString('fr-FR')} f CFA\n\n` +
+              `Veuillez d'abord doter la mini caisse.`);
+        setLoading(false);
+        return; // ⛔ On bloque le paiement
+      }
+
+      // ✅ 2. DÉBIT DE LA MINI CAISSE (Paiement groupé)
+      const supplierName = suppliers.find(s => s.id === selectedSupplierId)?.name || 'Fournisseur';
+      const debitResult = await debitMiniCaisse(supabase, {
+        siteId,
+        amount,
+        category: 'PAIEMENT_FOURNISSEUR',
+        description: `Paiement groupé de ${selectedOrders.size} commande(s)`,
+        paymentMethod: paymentMethod === 'CASH' ? 'CASH' : paymentMethod,
+        providerName: supplierName,
+        referenceNumber: referenceNumber,
+        notes: `Commandes concernées : ${Array.from(selectedOrders).join(', ')}. ${notes}`,
+        sourceTable: 'supplier_payments',
+        userId: user?.id,
+      });
+
+      if (!debitResult.ok) {
+        alert(`❌ Erreur lors du débit de la mini caisse : ${debitResult.error}`);
+        setLoading(false);
+        return;
+      }
+
+      // ✅ 3. LOGIQUE EXISTANTE (Mise à jour des statuts et enregistrement)
       const { error: paymentError } = await supabase
         .from('supplier_payments')
         .insert({
@@ -149,18 +181,17 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
 
       if (paymentError) throw paymentError;
 
-      // 2. ✅ CORRECTION MAJEURE : Mettre à jour le payment_status, PAS le status de livraison
       const newPaymentStatus = amount >= totalSelected ? 'PAYÉ' : 'PARTIEL';
 
       for (const orderId of selectedOrders) {
         await supabase
           .from('supplier_orders')
-          .update({ payment_status: newPaymentStatus }) // ✅ On touche uniquement le paiement
+          .update({ payment_status: newPaymentStatus })
           .eq('id', orderId);
       }
 
-      alert(`✅ Paiement groupé de ${amount.toLocaleString('fr-FR')} f CFA enregistré avec succès!`);
-      onSuccess(); // Déclenche le rechargement des données dans la page parent
+      alert(`✅ Paiement groupé de ${amount.toLocaleString('fr-FR')} f CFA enregistré et débité de la mini caisse !\nNouveau solde mini caisse : ${debitResult.newBalance?.toLocaleString('fr-FR')} f CFA`);
+      onSuccess();
       onClose();
     } catch (error: any) {
       console.error('Erreur paiement:', error);
@@ -173,9 +204,9 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-purple-600 to-purple-800 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <div className="bg-gradient-to-r from-purple-600 to-purple-800 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <h3 className="text-xl font-bold">Paiement Groupé - Fournisseur</h3>
           <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
             <X className="w-5 h-5" />
@@ -185,13 +216,13 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
         <div className="p-6 space-y-4">
           {/* Sélection du fournisseur */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
+            <label className="block text-sm font-medium app-text-secondary mb-2">
               Sélectionner le fournisseur *
             </label>
             <select
               value={selectedSupplierId}
               onChange={(e) => setSelectedSupplierId(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+              className="w-full app-input px-3 py-2"
             >
               <option value="">-- Choisir un fournisseur --</option>
               {suppliers.map(supplier => (
@@ -206,26 +237,26 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
           {selectedSupplierId && (
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h4 className="font-semibold text-slate-900">Commandes à régler</h4>
+                <h4 className="font-semibold app-text">Commandes à régler</h4>
                 <div className="flex gap-2">
                   <button onClick={selectAll} className="text-sm text-blue-600 hover:text-blue-800 font-medium">Tout sélectionner</button>
-                  <span className="text-slate-300">|</span>
+                  <span className="app-text-muted">|</span>
                   <button onClick={deselectAll} className="text-sm text-red-600 hover:text-red-800 font-medium">Tout désélectionner</button>
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-lg max-h-64 overflow-y-auto">
+              <div className="border border-[var(--app-border)] rounded-lg max-h-64 overflow-y-auto">
                 {loading ? (
-                  <div className="p-8 text-center text-slate-500 flex items-center justify-center gap-2">
+                  <div className="p-8 text-center app-text-muted flex items-center justify-center gap-2">
                     <Loader2 className="w-5 h-5 animate-spin" /> Chargement...
                   </div>
                 ) : orders.length === 0 ? (
-                  <div className="p-8 text-center text-slate-500">Aucune commande pour ce fournisseur.</div>
+                  <div className="p-8 text-center app-text-muted">Aucune commande pour ce fournisseur.</div>
                 ) : (
                   orders.map(order => (
                     <div
                       key={order.id}
-                      className={`p-3 border-b border-slate-100 flex items-center gap-3 hover:bg-slate-50 transition-colors ${
+                      className={`p-3 border-b border-[var(--app-border)] flex items-center gap-3 hover:bg-[var(--app-card-hover)] transition-colors ${
                         selectedOrders.has(order.id) ? 'bg-blue-50' : ''
                       }`}
                     >
@@ -233,18 +264,18 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
                         {selectedOrders.has(order.id) ? (
                           <CheckSquare className="w-5 h-5 text-blue-600" />
                         ) : (
-                          <Square className="w-5 h-5 text-slate-400" />
+                          <Square className="w-5 h-5 app-text-muted" />
                         )}
                       </button>
                       <div className="flex-1">
-                        <div className="font-medium text-slate-900">{order.order_number}</div>
-                        <div className="text-xs text-slate-500">
+                        <div className="font-medium app-text">{order.order_number}</div>
+                        <div className="text-xs app-text-muted">
                           {new Date(order.order_date).toLocaleDateString('fr-FR')} 
                           {order.payment_status && ` • Statut: ${order.payment_status}`}
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold app-text">
                           {order.total_amount.toLocaleString('fr-FR')} f CFA
                         </div>
                       </div>
@@ -254,14 +285,14 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
               </div>
 
               {/* Résumé de la sélection */}
-              <div className="mt-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+              <div className="mt-4 bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-sm text-slate-600">Commandes sélectionnées:</div>
-                    <div className="text-lg font-bold text-slate-900">{selectedOrders.size}</div>
+                    <div className="text-sm app-text-secondary">Commandes sélectionnées:</div>
+                    <div className="text-lg font-bold app-text">{selectedOrders.size}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm text-slate-600">Total dû sélectionné:</div>
+                    <div className="text-sm app-text-secondary">Total dû sélectionné:</div>
                     <div className="text-lg font-bold text-emerald-600">{totalSelected.toLocaleString('fr-FR')} f CFA</div>
                   </div>
                 </div>
@@ -272,24 +303,24 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
           {/* Formulaire de paiement */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Montant à payer (f CFA) *</label>
+              <label className="block text-sm font-medium app-text-secondary mb-2">Montant à payer (f CFA) *</label>
               <input
                 type="number"
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                className="w-full app-input px-3 py-2"
                 placeholder="0"
               />
-              <div className="text-xs text-slate-500 mt-1">
+              <div className="text-xs app-text-muted mt-1">
                 Total global dû: {totalDue.toLocaleString('fr-FR')} f CFA
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Mode de paiement *</label>
+              <label className="block text-sm font-medium app-text-secondary mb-2">Mode de paiement *</label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                className="w-full app-input px-3 py-2"
               >
                 <option value="CASH">Espèces</option>
                 <option value="BANK_TRANSFER">Virement bancaire</option>
@@ -300,33 +331,33 @@ export default function BulkPaymentModal({ siteId, isOpen, onClose, onSuccess }:
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Numéro de référence</label>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Numéro de référence</label>
             <input
               type="text"
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="w-full app-input px-3 py-2"
               placeholder="BULK-..."
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">Notes (optionnel)</label>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Notes (optionnel)</label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="w-full app-input px-3 py-2"
               rows={2}
               placeholder="Ex: Paiement de la facture de mars..."
             />
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4 border-t border-slate-200">
+          <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
             <button
               onClick={onClose}
               disabled={loading}
-              className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg disabled:opacity-50"
+              className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg disabled:opacity-50"
             >
               Annuler
             </button>

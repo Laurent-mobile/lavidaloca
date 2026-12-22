@@ -224,19 +224,19 @@ export default function AdminModal({ siteId, isOpen, onClose, onSuccess }: Props
     loadData();
   };
 
-  if (!isOpen) return null;
+ if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé slate conservé */}
+        <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Settings className="w-6 h-6" />
             <h2 className="text-xl font-bold">Administration</h2>
           </div>
-          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="p-6 space-y-4">
@@ -247,163 +247,96 @@ export default function AdminModal({ siteId, isOpen, onClose, onSuccess }: Props
             </div>
           )}
 
-          <div className="flex gap-2 border-b border-slate-200">
-            <button
-              onClick={() => { setActiveTab('category'); resetForms(); }}
+          {/* Onglets */}
+          <div className="flex gap-2 border-b border-[var(--app-border)]">
+            <button onClick={() => { setActiveTab('category'); resetForms(); }}
               className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${
-                activeTab === 'category' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Tag className="w-4 h-4" />
-              Catégories ({categories.length})
+                activeTab === 'category' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+              }`}>
+              <Tag className="w-4 h-4" /> Catégories ({categories.length})
             </button>
-            <button
-              onClick={() => { setActiveTab('room'); resetForms(); }}
+            <button onClick={() => { setActiveTab('room'); resetForms(); }}
               className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${
-                activeTab === 'room' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Bed className="w-4 h-4" />
-              Chambres ({rooms.length})
+                activeTab === 'room' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+              }`}>
+              <Bed className="w-4 h-4" /> Chambres ({rooms.length})
             </button>
-            <button
-              onClick={() => { setActiveTab('tax'); resetForms(); }}
+            <button onClick={() => { setActiveTab('tax'); resetForms(); }}
               className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${
-                activeTab === 'tax' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
+                activeTab === 'tax' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+              }`}>
               ⚙️ TVA & Taxes
             </button>
           </div>
 
+          {/* Catégories */}
           {activeTab === 'category' && (
             <div className="space-y-4">
-              <form onSubmit={handleSaveCategory} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
-                <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+              <form onSubmit={handleSaveCategory} className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)] space-y-3">
+                <h3 className="font-semibold app-text flex items-center gap-2">
                   {isEditingCat ? <Edit className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                   {isEditingCat ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
                   {isEditingCat && (
-                    <button type="button" onClick={resetForms} className="ml-auto text-xs text-slate-600 hover:text-slate-900">
-                      ✕ Annuler
-                    </button>
+                    <button type="button" onClick={resetForms} className="ml-auto text-xs app-text-secondary hover:app-text">✕ Annuler</button>
                   )}
                 </h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Code *</label>
-                    <input
-                      type="text"
-                      value={catForm.code}
-                      onChange={(e) => setCatForm({ ...catForm, code: e.target.value.toUpperCase() })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                      placeholder="STD, SUP, DEL..."
-                      maxLength={5}
-                      required
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Code *</label>
+                    <input type="text" value={catForm.code} onChange={(e) => setCatForm({ ...catForm, code: e.target.value.toUpperCase() })} className="w-full app-input px-2 py-1.5 text-sm" placeholder="STD, SUP, DEL..." maxLength={5} required />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Nom *</label>
-                    <input
-                      type="text"
-                      value={catForm.name}
-                      onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                      required
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Nom *</label>
+                    <input type="text" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" required />
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Prix de base (FCFA)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={catForm.base_price}
-                      onChange={(e) => setCatForm({ ...catForm, base_price: Number(e.target.value) })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Prix de base (FCFA)</label>
+                    <input type="number" min="0" value={catForm.base_price} onChange={(e) => setCatForm({ ...catForm, base_price: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Max adultes</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      value={catForm.max_adults}
-                      onChange={(e) => setCatForm({ ...catForm, max_adults: Number(e.target.value) })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Max adultes</label>
+                    <input type="number" min="1" max="10" value={catForm.max_adults} onChange={(e) => setCatForm({ ...catForm, max_adults: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Max enfants</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="10"
-                      value={catForm.max_children}
-                      onChange={(e) => setCatForm({ ...catForm, max_children: Number(e.target.value) })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Max enfants</label>
+                    <input type="number" min="0" max="10" value={catForm.max_children} onChange={(e) => setCatForm({ ...catForm, max_children: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Description</label>
-                  <input
-                    type="text"
-                    value={catForm.description}
-                    onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    placeholder="Climatisée, WiFi, TV..."
-                  />
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Description</label>
+                  <input type="text" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" placeholder="Climatisée, WiFi, TV..." />
                 </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
-                >
+                <button type="submit" disabled={loading}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   <Save className="w-4 h-4" />
                   {loading ? 'Enregistrement...' : isEditingCat ? '💾 Enregistrer les modifications' : '➕ Créer la catégorie'}
                 </button>
               </form>
 
               <div className="space-y-2">
-                <h4 className="font-semibold text-slate-800 text-sm">Catégories existantes</h4>
+                <h4 className="font-semibold app-text-secondary text-sm">Catégories existantes</h4>
                 {categories.map(cat => (
-                  <div key={cat.id} className="flex items-center justify-between bg-white border border-slate-200 rounded p-3">
+                  <div key={cat.id} className="flex items-center justify-between app-card-solid border border-[var(--app-border)] rounded p-3">
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm">{cat.code}</span>
-                        <span className="text-sm text-slate-600">- {cat.name}</span>
-                        {!cat.is_active && (
-                          <span className="text-xs bg-red-100 text-red-900 px-2 py-0.5 rounded">Inactive</span>
-                        )}
+                        <span className="font-bold text-sm app-text">{cat.code}</span>
+                        <span className="text-sm app-text-secondary">- {cat.name}</span>
+                        {!cat.is_active && <span className="text-xs bg-red-100 text-red-900 px-2 py-0.5 rounded">Inactive</span>}
                       </div>
-                      <div className="text-xs text-slate-500 mt-1">
-                         {Number(cat.base_price).toLocaleString('fr-FR')} F • 👥 {cat.max_adults} ad. + {cat.max_children} enf.
+                      <div className="text-xs app-text-muted mt-1">
+                        {Number(cat.base_price).toLocaleString('fr-FR')} F • 👥 {cat.max_adults} ad. + {cat.max_children} enf.
                         {cat.description && ` • ${cat.description}`}
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => toggleCategoryActive(cat.id, cat.is_active)}
-                        className={`text-xs px-2 py-1 rounded font-medium ${cat.is_active ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900'}`}
-                      >
+                      <button onClick={() => toggleCategoryActive(cat.id, cat.is_active)}
+                        className={`text-xs px-2 py-1 rounded font-medium ${cat.is_active ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900'}`}>
                         {cat.is_active ? '✓' : '✗'}
                       </button>
-                      <button
-                        onClick={() => handleEditCategory(cat)}
-                        className="text-blue-600 hover:text-blue-800 p-1"
-                        title="Modifier"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCategory(cat)}
-                        className="text-red-600 hover:text-red-800 p-1"
-                        title="Supprimer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <button onClick={() => handleEditCategory(cat)} className="text-blue-600 hover:text-blue-800 p-1" title="Modifier"><Edit className="w-4 h-4" /></button>
+                      <button onClick={() => handleDeleteCategory(cat)} className="text-red-600 hover:text-red-800 p-1" title="Supprimer"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </div>
                 ))}
@@ -411,139 +344,97 @@ export default function AdminModal({ siteId, isOpen, onClose, onSuccess }: Props
             </div>
           )}
 
+          {/* TVA */}
           {activeTab === 'tax' && (
             <div className="space-y-4">
               <form onSubmit={async (e) => {
-                e.preventDefault();
-                setLoading(true);
-                const { error } = taxSettings
-                  ? await supabase.from('tax_settings').update(taxForm).eq('id', taxSettings.id)
-                  : await supabase.from('tax_settings').insert({ site_id: siteId, ...taxForm });
-                if (!error) {
-                  loadData();
-                  setError('');
-                } else {
-                  setError(error.message);
-                }
-                setLoading(false);
-              }} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
-                <h3 className="font-semibold text-slate-900">⚙️ Paramètres de TVA</h3>
+                  e.preventDefault();
+                  setLoading(true);
+                  const { error } = taxSettings
+                    ? await supabase.from('tax_settings').update(taxForm).eq('id', taxSettings.id)
+                    : await supabase.from('tax_settings').insert({ site_id: siteId, ...taxForm });
+                  if (!error) { loadData(); setError(''); } else { setError(error.message); }
+                  setLoading(false);
+                }}
+                className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)] space-y-3">
+                <h3 className="font-semibold app-text">⚙️ Paramètres de TVA</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Nom de la taxe</label>
-                    <input type="text" value={taxForm.tax_name} onChange={(e) => setTaxForm({ ...taxForm, tax_name: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Nom de la taxe</label>
+                    <input type="text" value={taxForm.tax_name} onChange={(e) => setTaxForm({ ...taxForm, tax_name: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Numéro de taxe</label>
-                    <input type="text" value={taxForm.tax_number} onChange={(e) => setTaxForm({ ...taxForm, tax_number: e.target.value })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" placeholder="TVA-001" />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Numéro de taxe</label>
+                    <input type="text" value={taxForm.tax_number} onChange={(e) => setTaxForm({ ...taxForm, tax_number: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" placeholder="TVA-001" />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Taux de TVA (%)</label>
-                  <input type="number" min="0" max="100" step="0.01" value={taxForm.tax_rate} onChange={(e) => setTaxForm({ ...taxForm, tax_rate: Number(e.target.value) })} className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm" />
-                  <p className="text-xs text-slate-500 mt-1">💡 Actuellement utilisé : {taxForm.tax_rate}% sur toutes les factures</p>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Taux de TVA (%)</label>
+                  <input type="number" min="0" max="100" step="0.01" value={taxForm.tax_rate} onChange={(e) => setTaxForm({ ...taxForm, tax_rate: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
+                  <p className="text-xs app-text-muted mt-1">💡 Actuellement utilisé : {taxForm.tax_rate}% sur toutes les factures</p>
                 </div>
-                <button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
+                <button type="submit" disabled={loading}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
                   {loading ? 'Enregistrement...' : '💾 Enregistrer les paramètres'}
                 </button>
               </form>
             </div>
           )}
 
+          {/* Chambres */}
           {activeTab === 'room' && (
             <div className="space-y-4">
-              <form onSubmit={handleSaveRoom} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
-                <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+              <form onSubmit={handleSaveRoom} className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)] space-y-3">
+                <h3 className="font-semibold app-text flex items-center gap-2">
                   {isEditingRoom ? <Edit className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                   {isEditingRoom ? 'Modifier la chambre' : 'Nouvelle chambre'}
                   {isEditingRoom && (
-                    <button type="button" onClick={resetForms} className="ml-auto text-xs text-slate-600 hover:text-slate-900">
-                      ✕ Annuler
-                    </button>
+                    <button type="button" onClick={resetForms} className="ml-auto text-xs app-text-secondary hover:app-text">✕ Annuler</button>
                   )}
                 </h3>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Numéro *</label>
-                    <input
-                      type="text"
-                      value={roomForm.number}
-                      onChange={(e) => setRoomForm({ ...roomForm, number: e.target.value })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                      required
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Numéro *</label>
+                    <input type="text" value={roomForm.number} onChange={(e) => setRoomForm({ ...roomForm, number: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" required />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Étage</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="20"
-                      value={roomForm.floor}
-                      onChange={(e) => setRoomForm({ ...roomForm, floor: Number(e.target.value) })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                    />
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Étage</label>
+                    <input type="number" min="0" max="20" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: Number(e.target.value) })} className="w-full app-input px-2 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                    <select
-                      value={roomForm.category_id}
-                      onChange={(e) => setRoomForm({ ...roomForm, category_id: e.target.value })}
-                      className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm"
-                      required
-                    >
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                    <select value={roomForm.category_id} onChange={(e) => setRoomForm({ ...roomForm, category_id: e.target.value })} className="w-full app-input px-2 py-1.5 text-sm" required>
                       <option value="">-- Catégorie --</option>
-                      {categories.filter(c => c.is_active).map(c => (
-                        <option key={c.id} value={c.id}>{c.code} - {c.name}</option>
-                      ))}
+                      {categories.filter(c => c.is_active).map(c => (<option key={c.id} value={c.id}>{c.code} - {c.name}</option>))}
                     </select>
                   </div>
                 </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
-                >
+                <button type="submit" disabled={loading}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   <Save className="w-4 h-4" />
                   {loading ? 'Enregistrement...' : isEditingRoom ? '💾 Enregistrer les modifications' : '➕ Créer la chambre'}
                 </button>
               </form>
 
               <div className="space-y-2 max-h-64 overflow-y-auto">
-                <h4 className="font-semibold text-slate-800 text-sm">Chambres existantes ({rooms.length})</h4>
+                <h4 className="font-semibold app-text-secondary text-sm">Chambres existantes ({rooms.length})</h4>
                 {rooms.map(room => (
-                  <div key={room.id} className="flex items-center justify-between bg-white border border-slate-200 rounded p-2">
+                  <div key={room.id} className="flex items-center justify-between app-card-solid border border-[var(--app-border)] rounded p-2">
                     <div className="flex items-center gap-3 flex-1">
-                      <span className="font-bold text-sm w-12">{room.number}</span>
-                      <span className="text-xs text-slate-600">Étage {room.floor}</span>
-                      <span className="text-xs bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">
-                        {room.room_categories?.code}
-                      </span>
+                      <span className="font-bold text-sm w-12 app-text">{room.number}</span>
+                      <span className="text-xs app-text-secondary">Étage {room.floor}</span>
+                      <span className="text-xs bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">{room.room_categories?.code}</span>
                       <span className={`text-xs px-2 py-0.5 rounded ${
                         room.status === 'VACANT' ? 'bg-emerald-100 text-emerald-900' :
                         room.status === 'OCCUPIED' ? 'bg-blue-100 text-blue-900' :
                         room.status === 'RESERVED' ? 'bg-amber-100 text-amber-900' :
                         room.status === 'OUT_OF_ORDER' ? 'bg-red-100 text-red-900' :
                         'bg-orange-100 text-orange-900'
-                      }`}>
-                        {room.status}
-                      </span>
+                      }`}>{room.status}</span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleEditRoom(room)}
-                        className="text-blue-600 hover:text-blue-800 p-1"
-                        title="Modifier"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteRoom(room)}
-                        className="text-red-600 hover:text-red-800 p-1"
-                        title="Supprimer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <button onClick={() => handleEditRoom(room)} className="text-blue-600 hover:text-blue-800 p-1" title="Modifier"><Edit className="w-4 h-4" /></button>
+                      <button onClick={() => handleDeleteRoom(room)} className="text-red-600 hover:text-red-800 p-1" title="Supprimer"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </div>
                 ))}

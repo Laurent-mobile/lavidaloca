@@ -16,7 +16,7 @@ export default function RoomServiceOrderDetailModal({ siteId, order, isOpen, onC
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  if (!isOpen || !order) return null;
+  
 
   const handlePayOrder = async () => {
     if (!confirm(`Confirmer le paiement de ${order.total_amount.toLocaleString('fr-FR')} F pour la chambre ${order.room_number} ?\n\nLe montant sera imputé au folio du client.`)) return;
@@ -139,23 +139,22 @@ export default function RoomServiceOrderDetailModal({ siteId, order, isOpen, onC
     `);
     printWindow.document.close();
   };
+if (!isOpen || !order) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <FileText className="w-6 h-6" />
             <div>
               <h2 className="text-xl font-bold">Détails commande {order.order_number}</h2>
-              <p className="text-xs text-indigo-200">
-                {new Date(order.created_at).toLocaleString('fr-FR')}
-              </p>
+              <p className="text-xs text-indigo-200">{new Date(order.created_at).toLocaleString('fr-FR')}</p>
             </div>
           </div>
-          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="p-6 space-y-4">
@@ -183,11 +182,11 @@ export default function RoomServiceOrderDetailModal({ siteId, order, isOpen, onC
           </div>
 
           {/* Statut et serveur */}
-          <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <div className="flex items-center justify-between bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-lg p-3">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-slate-600" />
-              <span className="text-sm text-slate-700">Serveur:</span>
-              <span className="font-semibold text-slate-900">{order.server_name}</span>
+              <Clock className="w-4 h-4 app-text-secondary" />
+              <span className="text-sm app-text-secondary">Serveur:</span>
+              <span className="font-semibold app-text">{order.server_name}</span>
             </div>
             <span className={`text-xs px-3 py-1 rounded-full font-semibold ${
               order.status === 'ROOM_CHARGE' ? 'bg-indigo-100 text-indigo-900' :
@@ -199,22 +198,22 @@ export default function RoomServiceOrderDetailModal({ siteId, order, isOpen, onC
           </div>
 
           {/* Liste des articles */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="bg-slate-100 px-4 py-2 border-b border-slate-200">
-              <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
+          <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
+            <div className="bg-[var(--app-card-hover)] px-4 py-2 border-b border-[var(--app-border)]">
+              <h3 className="font-semibold app-text text-sm flex items-center gap-2">
                 <FileText className="w-4 h-4" /> Articles ({order.items.length})
               </h3>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-[var(--app-border)]">
               {order.items.map((item: any, idx: number) => (
                 <div key={idx} className="px-4 py-3 flex items-center justify-between">
                   <div className="flex-1">
-                    <div className="font-medium text-slate-900 text-sm">{item.item_name}</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="font-medium app-text text-sm">{item.item_name}</div>
+                    <div className="text-xs app-text-muted">
                       {item.quantity} × {Number(item.unit_price).toLocaleString('fr-FR')} F
                     </div>
                   </div>
-                  <div className="font-bold text-slate-900 text-sm">
+                  <div className="font-bold app-text text-sm">
                     {Number(item.total_price).toLocaleString('fr-FR')} F
                   </div>
                 </div>
@@ -229,38 +228,28 @@ export default function RoomServiceOrderDetailModal({ siteId, order, isOpen, onC
           </div>
 
           {/* Actions */}
-          <div className="flex gap-2 pt-2 border-t border-slate-200">
+          <div className="flex gap-2 pt-2 border-t border-[var(--app-border)]">
             {order.status !== 'PAID' && order.status !== 'ROOM_CHARGE' && (
-              <button
-                onClick={handlePayOrder}
-                disabled={loading}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-              >
+              <button onClick={handlePayOrder} disabled={loading}
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
                 <DollarSign className="w-4 h-4" />
                 {loading ? 'Traitement...' : 'Encaisser et imputer'}
               </button>
             )}
             {order.status !== 'PAID' && order.status !== 'CANCELLED' && (
-              <button
-                onClick={handleCancelOrder}
-                disabled={loading}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-              >
+              <button onClick={handleCancelOrder} disabled={loading}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
                 <X className="w-4 h-4" />
                 Annuler
               </button>
             )}
-            <button
-              onClick={handlePrintReceipt}
-              className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg flex items-center gap-2"
-            >
+            <button onClick={handlePrintReceipt}
+              className="px-4 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg flex items-center gap-2">
               <Printer className="w-4 h-4" />
               Reçu
             </button>
-            <button
-              onClick={onClose}
-              className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg"
-            >
+            <button onClick={onClose}
+              className="px-4 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
               Fermer
             </button>
           </div>

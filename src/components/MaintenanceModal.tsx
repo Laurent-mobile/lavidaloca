@@ -142,31 +142,26 @@ export default function MaintenanceModal({ siteId, rooms, isOpen, onClose, onSuc
     }
   };
 
-  if (!isOpen) return null;
+ if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+
+        {/* Header — bg-amber-600 conservé */}
         <div className="bg-amber-600 text-white px-6 py-4 flex items-center justify-between">
           <h3 className="text-lg font-bold flex items-center gap-2">
             <Wrench className="w-5 h-5" /> 
             {status === 'TERMINEE' ? 'Clôturer la Maintenance' : 'Nouvelle Maintenance'}
           </h3>
-          <button onClick={onClose} className="hover:bg-amber-700 p-1 rounded">
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="hover:bg-amber-700 p-1 rounded"><X className="w-5 h-5" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Chambre */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Chambre concernée *</label>
-            <select 
-              value={roomId} 
-              onChange={(e) => setRoomId(e.target.value)} 
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white"
-              required
-            >
+            <label className="block text-sm font-medium app-text-secondary mb-1">Chambre concernée *</label>
+            <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="w-full app-input px-3 py-2.5" required>
               <option value="">-- Sélectionner une chambre --</option>
               {rooms.map((room) => (
                 <option key={room.id} value={room.id}>
@@ -178,92 +173,61 @@ export default function MaintenanceModal({ siteId, rooms, isOpen, onClose, onSuc
 
           {/* Prestataire / Fournisseur */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Prestataire (Fournisseur)</label>
+            <label className="block text-sm font-medium app-text-secondary mb-1">Prestataire (Fournisseur)</label>
             <div className="relative">
-              <Truck className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <select 
-                value={supplierId} 
-                onChange={(e) => setSupplierId(e.target.value)} 
-                className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2.5 bg-white"
-              >
+              <Truck className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+              <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="w-full app-input pl-9 pr-3 py-2.5">
                 <option value="">-- Sélectionner un prestataire --</option>
                 {suppliers.map((sup) => (
                   <option key={sup.id} value={sup.id}>{sup.name}</option>
                 ))}
               </select>
             </div>
-            <p className="text-xs text-slate-500 mt-1">Les prestataires sont gérés dans le menu "Fournisseurs".</p>
+            <p className="text-xs app-text-muted mt-1">Les prestataires sont gérés dans le menu "Fournisseurs".</p>
           </div>
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Description des travaux *</label>
-            <textarea 
-              value={description} 
-              onChange={(e) => setDescription(e.target.value)} 
-              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 resize-y" 
-              rows={3} 
-              placeholder="Ex: Fuite d'eau dans la salle de bain, climatisation en panne..."
-              required 
-            />
+            <label className="block text-sm font-medium app-text-secondary mb-1">Description des travaux *</label>
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="w-full app-input px-3 py-2.5 resize-y" rows={3} placeholder="Ex: Fuite d'eau dans la salle de bain, climatisation en panne..." required />
           </div>
 
           {/* Coûts */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Coût estimé (f CFA)</label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Coût estimé (f CFA)</label>
               <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input 
-                  type="number" 
-                  min="0" 
-                  value={estimatedCost} 
-                  onChange={(e) => setEstimatedCost(e.target.value)} 
-                  className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2.5" 
-                  placeholder="0" 
-                />
+                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+                <input type="number" min="0" value={estimatedCost} onChange={(e) => setEstimatedCost(e.target.value)} className="w-full app-input pl-9 pr-3 py-2.5" placeholder="0" />
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Coût réel (f CFA)</label>
+              <label className="block text-sm font-medium app-text-secondary mb-1">Coût réel (f CFA)</label>
               <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input 
-                  type="number" 
-                  min="0" 
-                  value={actualCost} 
-                  onChange={(e) => setActualCost(e.target.value)} 
-                  className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2.5" 
-                  placeholder="0" 
-                />
+                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+                <input type="number" min="0" value={actualCost} onChange={(e) => setActualCost(e.target.value)} className="w-full app-input pl-9 pr-3 py-2.5" placeholder="0" />
               </div>
             </div>
           </div>
 
           {/* Statut */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Statut de l'intervention</label>
+            <label className="block text-sm font-medium app-text-secondary mb-1">Statut de l'intervention</label>
             <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setStatus('EN_COURS')}
+              <button type="button" onClick={() => setStatus('EN_COURS')}
                 className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 transition-colors ${
-                  status === 'EN_COURS' 
-                    ? 'border-amber-500 bg-amber-50 text-amber-700' 
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                }`}
-              >
+                  status === 'EN_COURS'
+                    ? 'border-amber-500 bg-amber-50 text-amber-700'
+                    : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
+                }`}>
                 <AlertTriangle className="w-4 h-4" /> En cours
               </button>
-              <button
-                type="button"
-                onClick={() => setStatus('TERMINEE')}
+              <button type="button" onClick={() => setStatus('TERMINEE')}
                 className={`flex items-center justify-center gap-2 p-3 rounded-lg border-2 transition-colors ${
-                  status === 'TERMINEE' 
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700' 
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                }`}
-              >
+                  status === 'TERMINEE'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                    : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
+                }`}>
                 <CheckCircle className="w-4 h-4" /> Terminée
               </button>
             </div>
@@ -276,19 +240,13 @@ export default function MaintenanceModal({ siteId, rooms, isOpen, onClose, onSuc
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4 border-t border-slate-200">
-            <button 
-              type="button" 
-              onClick={onClose} 
-              className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2.5 rounded-lg"
-            >
+          <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+            <button type="button" onClick={onClose}
+              className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
               Annuler
             </button>
-            <button 
-              type="submit" 
-              disabled={isSubmitting || !roomId || !description} 
-              className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
-            >
+            <button type="submit" disabled={isSubmitting || !roomId || !description}
+              className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
               {isSubmitting ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
               ) : (

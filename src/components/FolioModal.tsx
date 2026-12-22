@@ -268,12 +268,14 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
     printWindow.document.close();
   };
 
-  if (!isOpen || !stay) return null;
+ if (!isOpen || !stay) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <FileText className="w-6 h-6" />
             <div>
@@ -288,65 +290,71 @@ export default function FolioModal({ siteId, stay, isOpen, onClose }: Props) {
 
         <div className="p-6 space-y-4">
           {loading ? (
-            <div className="text-center py-8">Chargement du folio...</div>
+            <div className="text-center py-8 app-text-muted">Chargement du folio...</div>
           ) : (
             <>
+              {/* KPIs */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Nuitées</div>
+                  <div className="text-xs text-indigo-700 mb-1">Nuitées</div>
                   <div className="text-2xl font-bold text-indigo-900">{nights}</div>
-                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
+                  <div className="text-xs text-indigo-600">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
                 </div>
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Consommations</div>
+                  <div className="text-xs text-amber-700 mb-1">Consommations</div>
                   <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} fcfa</div>
-                  <div className="text-xs text-slate-500">{roomCharges.length} opération(s)</div>
+                  <div className="text-xs text-amber-600">{roomCharges.length} opération(s)</div>
                 </div>
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Solde actuel</div>
+                  <div className="text-xs text-emerald-700 mb-1">Solde actuel</div>
                   <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-slate-600" />
-                  <h3 className="font-semibold text-slate-900 text-sm">Détail des prestations</h3>
+              {/* Tableau détail */}
+              <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
+                <div className="bg-[var(--app-card-hover)] px-4 py-3 border-b border-[var(--app-border)] flex items-center gap-2">
+                  <FileText className="w-4 h-4 app-text-secondary" />
+                  <h3 className="font-semibold app-text text-sm">Détail des prestations</h3>
                 </div>
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+                  <thead className="bg-[var(--app-card-hover)] text-xs uppercase app-text-secondary">
                     <tr><th className="px-4 py-2 text-left">Date</th><th className="px-4 py-2 text-left">Description</th><th className="px-4 py-2 text-right">Montant</th></tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--app-border)]">
                     <tr className="bg-indigo-50/50">
-                      <td className="px-4 py-3 text-slate-600">{new Date(stay.check_in_at).toLocaleDateString('fr-FR')}</td>
-                      <td className="px-4 py-3 font-medium text-slate-900 flex items-center gap-2">
+                      <td className="px-4 py-3 app-text-secondary">{new Date(stay.check_in_at).toLocaleDateString('fr-FR')}</td>
+                      <td className="px-4 py-3 font-medium app-text flex items-center gap-2">
                         <Bed className="w-4 h-4 text-indigo-600" /> Hébergement - Chambre {roomNum} ({nights} nuit(s))
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} fcfa</td>
                     </tr>
                     {roomCharges.length > 0 ? roomCharges.map(charge => (
-                      <tr key={charge.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 text-slate-600">{new Date(charge.charge_date).toLocaleDateString('fr-FR')}</td>
-                        <td className="px-4 py-3 text-slate-700 flex items-center gap-2">
+                      <tr key={charge.id} className="hover:bg-[var(--app-card-hover)]">
+                        <td className="px-4 py-3 app-text-secondary">{new Date(charge.charge_date).toLocaleDateString('fr-FR')}</td>
+                        <td className="px-4 py-3 app-text flex items-center gap-2">
                           <Utensils className="w-4 h-4 text-amber-600" />
                           {charge.description || 'Consommation Restaurant/Bar'}
-                          {charge.order_id && <span className="text-xs text-slate-400">(Cmd: {charge.order_id.slice(0, 8)})</span>}
+                          {charge.order_id && <span className="text-xs app-text-muted">(Cmd: {charge.order_id.slice(0, 8)})</span>}
                         </td>
                         <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} fcfa</td>
                       </tr>
                     )) : (
-                      <tr><td colSpan={3} className="px-4 py-6 text-center text-slate-400 italic">Aucune consommation supplémentaire enregistrée.</td></tr>
+                      <tr><td colSpan={3} className="px-4 py-6 text-center app-text-muted italic">Aucune consommation supplémentaire enregistrée.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
+              {/* Actions */}
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
                 <button onClick={handlePrintFolio} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
                   <Printer className="w-5 h-5" /> Imprimer le folio (A4)
                 </button>
-                <button onClick={onClose} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Fermer</button>
+                <button onClick={onClose}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Fermer
+                </button>
               </div>
             </>
           )}

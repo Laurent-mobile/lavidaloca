@@ -5,14 +5,12 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import UnifiedSidebar from '@/components/UnifiedSidebar';
-import { useProfile } from '@/hooks/useHotel'; // ✅ On utilise le hook sécurisé
+import { useProfile } from '@/hooks/useHotel';
 import type { UserRole } from '@/lib/permissions';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const supabase = createClient();
-  
-  // ✅ On récupère les données via le hook qui évite les jointures problématiques
   const { profile, siteId, role, loading } = useProfile();
 
   useEffect(() => {
@@ -28,18 +26,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="min-h-screen flex items-center justify-center app-bg">
+        <div className="w-12 h-12 border-4 border-[var(--app-accent)] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
-  if (!profile) {
-    return null; // La redirection est gérée par le useEffect ci-dessus
-  }
+  if (!profile) return null;
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen app-bg">
       <UnifiedSidebar
         role={(role as UserRole) || 'RECEPTIONIST'}
         siteName={profile.sites?.name || 'Site'}

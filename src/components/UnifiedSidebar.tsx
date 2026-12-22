@@ -23,7 +23,7 @@ const SECTION_ICONS: Record<SectionId, LucideIcon> = {
 };
 
 interface UnifiedSidebarProps {
-  role?: string;              // conservé pour compatibilité layout (non utilisé pour filtrer)
+  role?: string;
   siteName?: string;
   userEmail?: string;
   onLogout?: () => void;
@@ -49,26 +49,36 @@ export default function UnifiedSidebar({
 
   const toggle = (s: string) => setClosed(prev => ({ ...prev, [s]: !prev[s] }));
 
+  // ✅ La sidebar s'adapte au thème via les variables CSS
   return (
-    <aside className="fixed top-0 left-0 h-full w-64 bg-slate-900 text-white z-40 flex flex-col lg:static">
-      <div className="flex items-center gap-3 p-4 border-b border-slate-800 flex-shrink-0">
+    <aside
+      className="fixed top-0 left-0 h-full w-64 z-40 flex flex-col lg:static"
+      style={{
+        background: 'var(--app-sidebar-bg, var(--app-card))',
+        color: 'var(--app-sidebar-text, var(--app-text))',
+        borderRight: '1px solid var(--app-border)',
+      }}
+    >
+      <div className="flex items-center gap-3 p-4 border-b flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
         <div className="w-11 h-11 flex items-center justify-center bg-white rounded-lg p-1 shadow-sm flex-shrink-0">
           <img src="/logo.png" alt="La Vida Loca" className="w-full h-full object-contain" />
         </div>
         <div className="min-w-0">
-          <h2 className="font-bold text-base leading-tight truncate">LA VIDA-LOCA</h2>
-          <p className="text-slate-400 text-[11px] truncate">{siteName || 'Hôtel • Resto • Lounge'}</p>
+          <h2 className="font-bold text-base leading-tight truncate app-text">LA VIDA-LOCA</h2>
+          <p className="text-[11px] truncate app-text-muted">{siteName || 'Hôtel • Resto • Lounge'}</p>
         </div>
       </div>
 
-      <div className="px-4 py-2 border-b border-slate-800 flex-shrink-0">
-        <span className="text-[10px] uppercase tracking-wider text-slate-500">Rôle : </span>
-        <span className="text-[11px] font-semibold text-indigo-300">{roleName || role || '—'}</span>
+      <div className="px-4 py-2 border-b flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
+        <span className="text-[10px] uppercase tracking-wider app-text-muted">Rôle : </span>
+        <span className="text-[11px] font-semibold" style={{ color: 'var(--app-accent)' }}>
+          {roleName || role || '—'}
+        </span>
       </div>
 
       <nav className="flex-1 overflow-y-auto py-3 px-3">
         {loading ? (
-          <p className="text-slate-500 text-sm px-3">Chargement du menu…</p>
+          <p className="text-sm px-3 app-text-muted">Chargement du menu…</p>
         ) : (
           groups.map(group => {
             const SectionIcon = SECTION_ICONS[group.section];
@@ -77,7 +87,7 @@ export default function UnifiedSidebar({
               <div key={group.section} className="mb-1">
                 <button
                   onClick={() => toggle(group.section)}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors app-text-muted hover:bg-white/5"
                 >
                   <span className="flex items-center gap-2"><SectionIcon className="w-4 h-4" /> {group.label}</span>
                   <ChevronDown className={`w-4 h-4 transition-transform ${isClosed ? '-rotate-90' : ''}`} />
@@ -93,7 +103,10 @@ export default function UnifiedSidebar({
                         <Link
                           key={m.id}
                           href={m.path}
-                          className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                          className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                            active ? 'text-white shadow-md' : 'app-text-secondary hover:bg-white/5'
+                          }`}
+                          style={active ? { background: 'var(--app-accent)' } : undefined}
                         >
                           <span className="flex items-center gap-3 min-w-0">
                             <Icon className="w-[18px] h-[18px] flex-shrink-0" />
@@ -122,18 +135,24 @@ export default function UnifiedSidebar({
         )}
       </nav>
 
-      <div className="p-4 border-t border-slate-800 flex-shrink-0">
+      <div className="p-4 border-t flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-bold shadow flex-shrink-0">
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white shadow flex-shrink-0"
+            style={{ background: 'linear-gradient(135deg, var(--app-accent), var(--app-accent-hover))' }}
+          >
             {userEmail?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{userEmail || 'Utilisateur'}</div>
-            <div className="text-xs text-slate-400 truncate">{roleName || role}</div>
+            <div className="text-sm font-medium truncate app-text">{userEmail || 'Utilisateur'}</div>
+            <div className="text-xs truncate app-text-muted">{roleName || role}</div>
           </div>
         </div>
         {onLogout && (
-          <button onClick={onLogout} className="mt-3 w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-2 rounded-lg transition-colors">
+          <button
+            onClick={onLogout}
+            className="mt-3 w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-2 rounded-lg transition-colors"
+          >
             <LogOut className="w-4 h-4" /> Déconnexion
           </button>
         )}

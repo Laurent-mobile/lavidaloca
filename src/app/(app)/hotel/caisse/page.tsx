@@ -1,3 +1,4 @@
+//src/app/(app)/hotel/caisse/page.tsx
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -58,7 +59,6 @@ const paymentMethodLabels: Record<string, string> = {
   CHECK: '📝 Chèque', BANK_TRANSFER: '🏦 Virement',
 };
 
-// ✅ Helper pour gérer les formats de paiement variés
 const getPaymentLabel = (method: string) => {
   if (paymentMethodLabels[method]) return paymentMethodLabels[method];
   const m = method?.toLowerCase() || '';
@@ -253,7 +253,6 @@ export default function HotelCaissePage() {
       expenseByCategory[t.category] = (expenseByCategory[t.category] || 0) + t.amount;
     });
 
-    // ✅ QR Code unique pour l'authenticité
     const reportId = session.id.slice(0, 8).toUpperCase();
     const generatedAt = new Date().toISOString();
     const qrData = `VIDALOCA|${reportId}|${generatedAt}|${totalIncome}|${totalExpense}`;
@@ -262,152 +261,7 @@ export default function HotelCaissePage() {
     const printWindow = window.open('', '_blank', 'width=900,height=1200');
     if (!printWindow) return;
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Rapport de fermeture de caisse - ${reportId}</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #059669; padding-bottom: 15px; margin-bottom: 20px; }
-          .header-left h1 { color: #059669; margin: 0; font-size: 24px; }
-          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-          .qr-box { text-align: center; }
-          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-          .section { margin-bottom: 20px; }
-          .section-title { font-size: 14px; font-weight: bold; color: #059669; border-bottom: 2px solid #059669; padding-bottom: 5px; margin-bottom: 10px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
-          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #059669; }
-          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-          th { background: #059669; color: white; padding: 8px; text-align: left; font-size: 11px; }
-          td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
-          tr:nth-child(even) { background: #f9fafb; }
-          .total-row { background: #ecfdf5 !important; font-weight: bold; }
-          .total-row td { border-top: 2px solid #059669; padding: 10px 8px; }
-          .highlight-box { background: #ecfdf5; border: 2px solid #059669; padding: 12px; border-radius: 8px; margin: 15px 0; }
-          .highlight-box.danger { background: #fef2f2; border-color: #dc2626; }
-          .highlight-box.warning { background: #fffbeb; border-color: #d97706; }
-          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-          .highlight-box .value { font-size: 18px; font-weight: bold; color: #059669; }
-          .highlight-box.danger .value { color: #dc2626; }
-          .highlight-box.warning .value { color: #d97706; }
-          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          .text-right { text-align: right; }
-          .text-center { text-align: center; }
-          .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: bold; }
-          .badge-income { background: #d1fae5; color: #065f46; }
-          .badge-expense { background: #fee2e2; color: #991b1b; }
-          @media print { body { padding: 0; } .no-print { display: none; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="header-left">
-            <h1>🌴 LA VIDA-LOCA</h1>
-            <div class="subtitle">Hôtel • Resto • Lounge</div>
-            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-            <div class="subtitle">📞 +226 01 04 11 11</div>
-            <div class="title">📊 RAPPORT DE FERMETURE DE CAISSE</div>
-            <div class="subtitle">N° Session: ${reportId}</div>
-          </div>
-          <div class="qr-box">
-            <img src="${qrUrl}" alt="QR Code d'authenticité" />
-            <small>Document unique<br/>ID: ${reportId}</small>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">📋 Informations de session</div>
-          <div class="info-grid">
-            <div class="info-box"><label>Date d'ouverture</label><value>${new Date(session.opened_at).toLocaleString('fr-FR')}</value></div>
-            <div class="info-box"><label>Date de fermeture</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
-            <div class="info-box"><label>Fond de caisse initial</label><value>${formatFCFA(session.opening_float)}</value></div>
-            <div class="info-box"><label>Nombre de transactions</label><value>${paidTransactions.length} opération(s)</value></div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">💰 Récapitulatif financier</div>
-          <div class="info-grid">
-            <div class="highlight-box"><div class="label">Total encaissé</div><div class="value">${formatFCFA(totalIncome)}</div></div>
-            <div class="highlight-box danger"><div class="label">Total dépensé</div><div class="value">${formatFCFA(totalExpense)}</div></div>
-            <div class="highlight-box"><div class="label">Solde net de la session</div><div class="value">${formatFCFA(netBalance)}</div></div>
-            <div class="highlight-box warning"><div class="label">Fond de caisse + Solde net</div><div class="value">${formatFCFA(session.opening_float + netBalance)}</div></div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">💳 Détail des encaissements par mode de paiement</div>
-          <table>
-            <thead><tr><th>Mode de paiement</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
-            <tbody>
-              ${Object.entries(incomeByMethod).map(([method, amount]) => {
-                const count = paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === method).length;
-                return `<tr><td>${getPaymentLabel(method)}</td><td>${count} transaction(s)</td><td class="text-right">${formatFCFA(amount)}</td></tr>`;
-              }).join('')}
-              <tr class="total-row"><td colspan="2">TOTAL ENCAISSÉ</td><td class="text-right">${formatFCFA(totalIncome)}</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="section">
-          <div class="section-title">📉 Détail des dépenses par catégorie</div>
-          <table>
-            <thead><tr><th>Catégorie</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead>
-            <tbody>
-              ${Object.entries(expenseByCategory).map(([cat, amount]) => {
-                const count = paidTransactions.filter(t => t.type === 'EXPENSE' && t.category === cat).length;
-                return `<tr><td>${categoryIcons[cat] || '📦'} ${categoryLabels[cat] || cat}</td><td>${count} dépense(s)</td><td class="text-right">${formatFCFA(amount)}</td></tr>`;
-              }).join('')}
-              <tr class="total-row"><td colspan="2">TOTAL DÉPENSÉ</td><td class="text-right">${formatFCFA(totalExpense)}</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="section">
-          <div class="section-title">🔒 Clôture de caisse</div>
-          <div class="info-grid">
-            <div class="highlight-box"><div class="label">💰 Montant théorique attendu</div><div class="value">${formatFCFA(expected)}</div></div>
-            <div class="highlight-box"><div class="label">📦 Montant physiquement compté</div><div class="value">${formatFCFA(counted)}</div></div>
-          </div>
-          <div class="highlight-box ${difference === 0 ? '' : difference > 0 ? 'warning' : 'danger'}" style="background: ${difference === 0 ? '#ecfdf5' : difference > 0 ? '#fffbeb' : '#fef2f2'}; border-color: ${difference === 0 ? '#059669' : difference > 0 ? '#d97706' : '#dc2626'};">
-            <div class="label">⚖️ Écart de caisse</div>
-            <div class="value" style="color: ${difference === 0 ? '#059669' : difference > 0 ? '#d97706' : '#dc2626'};">
-              ${difference === 0 ? '✅ AUCUN ÉCART' : (difference > 0 ? '+' : '') + formatFCFA(difference)}
-              ${difference > 0 ? '(Excédent)' : difference < 0 ? '(Manquant)' : ''}
-            </div>
-          </div>
-        </div>
-
-        <div class="footer">
-          <div class="authenticity">
-            🔐 <strong>Document certifié unique</strong> — Ce rapport est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
-          </div>
-          <div class="signatures">
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère)</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable / Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          </div>
-          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
-            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-          </div>
-        </div>
-
-        <div class="no-print" style="text-align: center; margin-top: 30px;">
-          <button onclick="window.print()" style="padding: 12px 30px; background: #059669; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le rapport</button>
-          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-        </div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-      </body>
-      </html>
-    `);
+    printWindow.document.write(`<!DOCTYPE html><html><head><title>Rapport de fermeture de caisse - ${reportId}</title><style>@page { size: A4; margin: 15mm; } body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; } .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #059669; padding-bottom: 15px; margin-bottom: 20px; } .header-left h1 { color: #059669; margin: 0; font-size: 24px; } .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; } .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; } .qr-box { text-align: center; } .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; } .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; } .section { margin-bottom: 20px; } .section-title { font-size: 14px; font-weight: bold; color: #059669; border-bottom: 2px solid #059669; padding-bottom: 5px; margin-bottom: 10px; } .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; } .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #059669; } .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; } .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; } table { width: 100%; border-collapse: collapse; margin-bottom: 15px; } th { background: #059669; color: white; padding: 8px; text-align: left; font-size: 11px; } td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; } tr:nth-child(even) { background: #f9fafb; } .total-row { background: #ecfdf5 !important; font-weight: bold; } .total-row td { border-top: 2px solid #059669; padding: 10px 8px; } .highlight-box { background: #ecfdf5; border: 2px solid #059669; padding: 12px; border-radius: 8px; margin: 15px 0; } .highlight-box.danger { background: #fef2f2; border-color: #dc2626; } .highlight-box.warning { background: #fffbeb; border-color: #d97706; } .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; } .highlight-box .value { font-size: 18px; font-weight: bold; color: #059669; } .highlight-box.danger .value { color: #dc2626; } .highlight-box.warning .value { color: #d97706; } .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; } .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; } .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; } .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; } .text-right { text-align: right; } .text-center { text-align: center; } @media print { body { padding: 0; } .no-print { display: none; } }</style></head><body><div class="header"><div class="header-left"><h1>🌴 LA VIDA-LOCA</h1><div class="subtitle">Hôtel • Resto • Lounge</div><div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div><div class="subtitle">📞 +226 01 04 11 11</div><div class="title">📊 RAPPORT DE FERMETURE DE CAISSE</div><div class="subtitle">N° Session: ${reportId}</div></div><div class="qr-box"><img src="${qrUrl}" alt="QR Code d'authenticité" /><small>Document unique<br/>ID: ${reportId}</small></div></div><div class="section"><div class="section-title">📋 Informations de session</div><div class="info-grid"><div class="info-box"><label>Date d'ouverture</label><value>${new Date(session.opened_at).toLocaleString('fr-FR')}</value></div><div class="info-box"><label>Date de fermeture</label><value>${new Date().toLocaleString('fr-FR')}</value></div><div class="info-box"><label>Fond de caisse initial</label><value>${formatFCFA(session.opening_float)}</value></div><div class="info-box"><label>Nombre de transactions</label><value>${paidTransactions.length} opération(s)</value></div></div></div><div class="section"><div class="section-title">💰 Récapitulatif financier</div><div class="info-grid"><div class="highlight-box"><div class="label">Total encaissé</div><div class="value">${formatFCFA(totalIncome)}</div></div><div class="highlight-box danger"><div class="label">Total dépensé</div><div class="value">${formatFCFA(totalExpense)}</div></div><div class="highlight-box"><div class="label">Solde net de la session</div><div class="value">${formatFCFA(netBalance)}</div></div><div class="highlight-box warning"><div class="label">Fond de caisse + Solde net</div><div class="value">${formatFCFA(session.opening_float + netBalance)}</div></div></div></div><div class="section"><div class="section-title">💳 Détail des encaissements par mode de paiement</div><table><thead><tr><th>Mode de paiement</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead><tbody>${Object.entries(incomeByMethod).map(([method, amount]) => { const count = paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === method).length; return `<tr><td>${getPaymentLabel(method)}</td><td>${count} transaction(s)</td><td class="text-right">${formatFCFA(amount)}</td></tr>`; }).join('')}<tr class="total-row"><td colspan="2">TOTAL ENCAISSÉ</td><td class="text-right">${formatFCFA(totalIncome)}</td></tr></tbody></table></div><div class="section"><div class="section-title">📉 Détail des dépenses par catégorie</div><table><thead><tr><th>Catégorie</th><th>Nombre</th><th class="text-right">Montant</th></tr></thead><tbody>${Object.entries(expenseByCategory).map(([cat, amount]) => { const count = paidTransactions.filter(t => t.type === 'EXPENSE' && t.category === cat).length; return `<tr><td>${categoryIcons[cat] || '📦'} ${categoryLabels[cat] || cat}</td><td>${count} dépense(s)</td><td class="text-right">${formatFCFA(amount)}</td></tr>`; }).join('')}<tr class="total-row"><td colspan="2">TOTAL DÉPENSÉ</td><td class="text-right">${formatFCFA(totalExpense)}</td></tr></tbody></table></div><div class="section"><div class="section-title">🔒 Clôture de caisse</div><div class="info-grid"><div class="highlight-box"><div class="label">💰 Montant théorique attendu</div><div class="value">${formatFCFA(expected)}</div></div><div class="highlight-box"><div class="label">📦 Montant physiquement compté</div><div class="value">${formatFCFA(counted)}</div></div></div><div class="highlight-box ${difference === 0 ? '' : difference > 0 ? 'warning' : 'danger'}" style="background: ${difference === 0 ? '#ecfdf5' : difference > 0 ? '#fffbeb' : '#fef2f2'}; border-color: ${difference === 0 ? '#059669' : difference > 0 ? '#d97706' : '#dc2626'};"><div class="label">⚖️ Écart de caisse</div><div class="value" style="color: ${difference === 0 ? '#059669' : difference > 0 ? '#d97706' : '#dc2626'};">${difference === 0 ? '✅ AUCUN ÉCART' : (difference > 0 ? '+' : '') + formatFCFA(difference)}${difference > 0 ? '(Excédent)' : difference < 0 ? '(Manquant)' : ''}</div></div></div><div class="footer"><div class="authenticity">🔐 <strong>Document certifié unique</strong> — Ce rapport est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.</div><div class="signatures"><div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère)</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div><div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable / Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div></div><div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS</div></div><div class="no-print" style="text-align: center; margin-top: 30px;"><button onclick="window.print()" style="padding: 12px 30px; background: #059669; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le rapport</button><button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button></div><script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script></body></html>`);
     printWindow.document.close();
   };
 
@@ -444,7 +298,6 @@ export default function HotelCaissePage() {
 
   const handleProcessPayment = async () => {
     if (!selectedTransaction) return;
-    // ✅ NOUVEAU : Empêcher l'encaissement si la caisse est fermée
     if (!session) {
       alert('⚠️ La caisse est fermée. Veuillez d\'abord ouvrir la caisse pour effectuer un encaissement ou un paiement.');
       setShowPayment(false);
@@ -489,7 +342,6 @@ export default function HotelCaissePage() {
 
   const handlePrintInvoice = async () => {
     if (!receiptData) return;
-    
     const invoiceWindow = window.open('', '_blank');
     if (!invoiceWindow) return;
 
@@ -497,348 +349,37 @@ export default function HotelCaissePage() {
     const isRoomPayment = receiptData.category === 'ROOM_PAYMENT';
     const color = isExpense ? '#dc2626' : '#059669';
     const title = isExpense ? 'FICHE DE DÉPENSE' : (isRoomPayment ? 'FOLIO DE SÉJOUR' : 'FACTURE / REÇU');
-    
     const reportId = receiptData.receipt_number || `DOC-${Date.now()}`;
     const generatedAt = new Date().toISOString();
     
-    // ============================================================
-    // CAS 1 : PAIEMENT DE CHAMBRE (FOLIO DÉTAILLÉ)
-    // ============================================================
     if (isRoomPayment && receiptData.reference_id) {
-      // 1. Récupérer le séjour
-      const { data: stay } = await supabase
-        .from('stays')
-        .select(`*, customers(first_name, last_name), rooms(number), reservations(check_out_date)`)
-        .eq('id', receiptData.reference_id)
-        .single();
+      const { data: stay } = await supabase.from('stays').select(`*, customers(first_name, last_name), rooms(number), reservations(check_out_date)`).eq('id', receiptData.reference_id).single();
+      if (!stay) { alert("Impossible de retrouver les détails du séjour."); return; }
 
-      if (!stay) {
-        alert("Impossible de retrouver les détails du séjour.");
-        return;
-      }
-
-      // 2. Récupérer les charges (en filtrant les doublons)
-      const { data: charges } = await supabase
-        .from('room_charges')
-        .select('*')
-        .eq('stay_id', stay.id)
-        .eq('is_voided', false)
-        .order('charge_date', { ascending: false });
-
+      const { data: charges } = await supabase.from('room_charges').select('*').eq('stay_id', stay.id).eq('is_voided', false).order('charge_date', { ascending: false });
       const uniqueCharges = (charges || []).filter((c, index, self) => {
-        // Ignorer la ligne "Paiement commande" qui est un doublon
         if (c.description && c.description.toLowerCase().includes('paiement commande')) return false;
-        // Ignorer les doublons stricts
-        const isDuplicate = self.findIndex(x => 
-          x.description === c.description && x.amount === c.amount && x.charge_date === c.charge_date
-        ) !== index;
+        const isDuplicate = self.findIndex(x => x.description === c.description && x.amount === c.amount && x.charge_date === c.charge_date) !== index;
         return !isDuplicate;
       });
 
-      // 3. Calculs SANS TVA
       const checkInDate = new Date(stay.check_in_at);
-      const checkOutDate = new Date(); // Date actuelle (check-out)
+      const checkOutDate = new Date();
       const nights = Math.max(1, Math.ceil(Math.abs(checkOutDate.getTime() - checkInDate.getTime()) / 86400000));
       const rate = Number(stay.nightly_rate) || 0;
       const totalNights = nights * rate;
       const totalChargesAmount = uniqueCharges.reduce((sum, c) => sum + Number(c.amount), 0);
       const grandTotal = totalNights + totalChargesAmount;
       const roomNum = stay.rooms?.number || stay.rooms?.[0]?.number || '—';
-
-      // 4. HTML de la facture
       const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${reportId}`;
       
-      invoiceWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Folio - Chambre ${roomNum}</title>
-          <style>
-            @page { size: A4; margin: 15mm; }
-            body { font-family: Arial, sans-serif; margin: 0; padding: 20px; color: #333; font-size: 12px; }
-            .header { display: flex; justify-content: space-between; align-items: start; border-bottom: 3px solid #4f46e5; padding-bottom: 20px; margin-bottom: 30px; }
-            .header-left h1 { color: #4f46e5; margin: 0; font-size: 24px; }
-            .header-left .subtitle { color: #666; margin-top: 5px; font-size: 12px; }
-            .header-left .title { font-size: 18px; font-weight: bold; margin-top: 15px; color: #1f2937; }
-            .qr-box { text-align: center; }
-            .qr-box img { border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px; }
-            .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; background: #f9fafb; padding: 15px; border-radius: 8px; border-left: 3px solid #4f46e5; }
-            .info-item label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; font-weight: bold; text-transform: uppercase; }
-            .info-item value { font-size: 13px; color: #1f2937; font-weight: bold; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th { background: #4f46e5; color: white; padding: 8px; text-align: left; font-size: 11px; }
-            td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
-            tr:nth-child(even) { background: #f9fafb; }
-            .total-row { background: #ecfdf5 !important; font-weight: bold; font-size: 14px; color: #065f46; }
-            .total-row td { border-top: 2px solid #059669; padding: 12px 8px; }
-            .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; text-align: center; color: #6b7280; font-size: 10px; }
-            .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-            .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px; }
-            @media print { body { padding: 0; } .no-print { display: none; } }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="header-left">
-              <h1>🌴 LA VIDA-LOCA</h1>
-              <div class="subtitle">Hôtel • Resto • Lounge</div>
-              <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-              <div class="subtitle">📞 +226 01 04 11 11</div>
-              <div class="title">📄 FOLIO DE SÉJOUR</div>
-              <div class="subtitle">N°: ${reportId}</div>
-            </div>
-            <div class="qr-box">
-              <img src="${qrUrl}" alt="QR" />
-              <div style="font-size: 9px; color: #9ca3af; margin-top: 4px;">ID: ${reportId}</div>
-            </div>
-          </div>
-
-          <div class="info-grid">
-            <div class="info-item"><label>Client</label><value>${stay.customers?.first_name || ''} ${stay.customers?.last_name || 'Client'}</value></div>
-            <div class="info-item"><label>Chambre</label><value>N° ${roomNum}</value></div>
-            <div class="info-item"><label>Date d'arrivée</label><value>${checkInDate.toLocaleDateString('fr-FR')}</value></div>
-            <div class="info-item"><label>Date de départ</label><value>${checkOutDate.toLocaleDateString('fr-FR')}</value></div>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th style="text-align:center">Qté</th>
-                <th style="text-align:right">P.U.</th>
-                <th style="text-align:right">Total (F)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>${checkInDate.toLocaleDateString('fr-FR')}</td>
-                <td><strong>Hébergement</strong> - Chambre ${roomNum}</td>
-                <td style="text-align:center">${nights}</td>
-                <td style="text-align:right">${rate.toLocaleString('fr-FR')}</td>
-                <td style="text-align:right; font-weight:bold;">${totalNights.toLocaleString('fr-FR')}</td>
-              </tr>
-              ${uniqueCharges.length > 0 ? uniqueCharges.map(c => `
-                <tr>
-                  <td>${new Date(c.charge_date).toLocaleDateString('fr-FR')}</td>
-                  <td>${c.description || 'Consommation'}</td>
-                  <td style="text-align:center">1</td>
-                  <td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td>
-                  <td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td>
-                </tr>
-              `).join('') : '<tr><td colspan="5" style="text-align:center; color:#666; padding:15px;">Aucune charge supplémentaire</td></tr>'}
-            </tbody>
-            <tfoot>
-              <tr class="total-row">
-                <td colspan="4" style="text-align:right;">TOTAL À PAYER</td>
-                <td style="text-align:right">${grandTotal.toLocaleString('fr-FR')} F</td>
-              </tr>
-            </tfoot>
-          </table>
-
-          <div class="footer">
-            <p>Document généré le ${new Date().toLocaleString('fr-FR')}</p>
-            <p>Merci de votre séjour ! À bientôt chez LA VIDA-LOCA 🌴</p>
-            <div class="signatures">
-              <div><div class="signature-box">Réceptionniste</div></div>
-              <div><div class="signature-box">Client</div></div>
-            </div>
-          </div>
-          <script>window.onload = function() { setTimeout(function() { window.print(); window.close(); }, 300); };</script>
-        </body>
-        </html>
-      `);
+      invoiceWindow.document.write(`<!DOCTYPE html><html><head><title>Folio - Chambre ${roomNum}</title><style>@page { size: A4; margin: 15mm; } body { font-family: Arial, sans-serif; margin: 0; padding: 20px; color: #333; font-size: 12px; } .header { display: flex; justify-content: space-between; align-items: start; border-bottom: 3px solid #4f46e5; padding-bottom: 20px; margin-bottom: 30px; } .header-left h1 { color: #4f46e5; margin: 0; font-size: 24px; } .header-left .subtitle { color: #666; margin-top: 5px; font-size: 12px; } .header-left .title { font-size: 18px; font-weight: bold; margin-top: 15px; color: #1f2937; } .qr-box { text-align: center; } .qr-box img { border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px; } .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; background: #f9fafb; padding: 15px; border-radius: 8px; border-left: 3px solid #4f46e5; } .info-item label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; font-weight: bold; text-transform: uppercase; } .info-item value { font-size: 13px; color: #1f2937; font-weight: bold; } table { width: 100%; border-collapse: collapse; margin-top: 10px; } th { background: #4f46e5; color: white; padding: 8px; text-align: left; font-size: 11px; } td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; } tr:nth-child(even) { background: #f9fafb; } .total-row { background: #ecfdf5 !important; font-weight: bold; font-size: 14px; color: #065f46; } .total-row td { border-top: 2px solid #059669; padding: 12px 8px; } .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; text-align: center; color: #6b7280; font-size: 10px; } .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; } .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px; } @media print { body { padding: 0; } .no-print { display: none; } }</style></head><body><div class="header"><div class="header-left"><h1>🌴 LA VIDA-LOCA</h1><div class="subtitle">Hôtel • Resto • Lounge</div><div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div><div class="subtitle">📞 +226 01 04 11 11</div><div class="title">📄 FOLIO DE SÉJOUR</div><div class="subtitle">N°: ${reportId}</div></div><div class="qr-box"><img src="${qrUrl}" alt="QR" /><div style="font-size: 9px; color: #9ca3af; margin-top: 4px;">ID: ${reportId}</div></div></div><div class="info-grid"><div class="info-item"><label>Client</label><value>${stay.customers?.first_name || ''} ${stay.customers?.last_name || 'Client'}</value></div><div class="info-item"><label>Chambre</label><value>N° ${roomNum}</value></div><div class="info-item"><label>Date d'arrivée</label><value>${checkInDate.toLocaleDateString('fr-FR')}</value></div><div class="info-item"><label>Date de départ</label><value>${checkOutDate.toLocaleDateString('fr-FR')}</value></div></div><table><thead><tr><th>Date</th><th>Description</th><th style="text-align:center">Qté</th><th style="text-align:right">P.U.</th><th style="text-align:right">Total (F)</th></tr></thead><tbody><tr><td>${checkInDate.toLocaleDateString('fr-FR')}</td><td><strong>Hébergement</strong> - Chambre ${roomNum}</td><td style="text-align:center">${nights}</td><td style="text-align:right">${rate.toLocaleString('fr-FR')}</td><td style="text-align:right; font-weight:bold;">${totalNights.toLocaleString('fr-FR')}</td></tr>${uniqueCharges.length > 0 ? uniqueCharges.map(c => `<tr><td>${new Date(c.charge_date).toLocaleDateString('fr-FR')}</td><td>${c.description || 'Consommation'}</td><td style="text-align:center">1</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td><td style="text-align:right">${Number(c.amount).toLocaleString('fr-FR')}</td></tr>`).join('') : '<tr><td colspan="5" style="text-align:center; color:#666; padding:15px;">Aucune charge supplémentaire</td></tr>'}</tbody><tfoot><tr class="total-row"><td colspan="4" style="text-align:right;">TOTAL À PAYER</td><td style="text-align:right">${grandTotal.toLocaleString('fr-FR')} F</td></tr></tfoot></table><div class="footer"><p>Document généré le ${new Date().toLocaleString('fr-FR')}</p><p>Merci de votre séjour ! À bientôt chez LA VIDA-LOCA 🌴</p><div class="signatures"><div><div class="signature-box">Réceptionniste</div></div><div><div class="signature-box">Client</div></div></div></div><script>window.onload = function() { setTimeout(function() { window.print(); window.close(); }, 300); };</script></body></html>`);
       invoiceWindow.document.close();
       return;
     }
 
-    // ============================================================
-    // CAS 2 : AUTRES TRANSACTIONS (DÉPENSES, AUTRES REVENUS) - SANS TVA
-    // ============================================================
     const amount = Number(receiptData.amount) || 0;
-    
-    invoiceWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>${title} - ${reportId}</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid ${color}; padding-bottom: 15px; margin-bottom: 20px; }
-          .header-left h1 { color: ${color}; margin: 0; font-size: 24px; }
-          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-          .qr-box { text-align: center; }
-          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-          
-          .section { margin-bottom: 20px; page-break-inside: avoid; }
-          .section-title { font-size: 14px; font-weight: bold; color: ${color}; border-bottom: 2px solid ${color}; padding-bottom: 5px; margin-bottom: 10px; }
-          
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
-          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid ${color}; }
-          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 14px; color: #1f2937; font-weight: bold; }
-          
-          table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-          th { background: ${color}; color: white; padding: 8px; text-align: left; font-size: 11px; }
-          td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
-          tr:nth-child(even) { background: #f9fafb; }
-          
-          .totals-container { display: flex; justify-content: flex-end; margin-top: 10px; }
-          .totals-table { width: 50%; border-collapse: collapse; }
-          .totals-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
-          .totals-table .total-row { border-top: 2px solid ${color}; font-weight: bold; font-size: 14px; color: ${color}; background: #f0fdf4; }
-          
-          .highlight-box { background: #f9fafb; border: 2px solid ${color}; padding: 12px; border-radius: 8px; margin: 15px 0; }
-          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-          .highlight-box .value { font-size: 18px; font-weight: bold; color: ${color}; }
-          
-          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          
-          .text-right { text-align: right; }
-          .text-center { text-align: center; }
-          @media print { body { padding: 0; } .no-print { display: none; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="header-left">
-            <h1>🌴 LA VIDA-LOCA</h1>
-            <div class="subtitle">Hôtel • Resto • Lounge</div>
-            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-            <div class="subtitle">📞 +226 01 04 11 11</div>
-            <div class="title">${isExpense ? '📉' : '🧾'} ${title}</div>
-            <div class="subtitle">N°: ${reportId}</div>
-          </div>
-          <div class="qr-box">
-            <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${reportId}" alt="QR" />
-            <small>Document unique<br/>ID: ${reportId}</small>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">📋 Informations Générales</div>
-          <div class="info-grid">
-            <div class="info-box">
-              <label>Date de l'opération</label>
-              <value>${new Date(receiptData.paid_at || receiptData.created_at).toLocaleString('fr-FR')}</value>
-            </div>
-            <div class="info-box">
-              <label>${isExpense ? 'Fournisseur / Prestataire' : 'Client'}</label>
-              <value>${receiptData.provider_name || receiptData.customer_name || 'N/A'}</value>
-            </div>
-            ${receiptData.room_number ? `
-            <div class="info-box">
-              <label>Chambre associée</label>
-              <value>🚪 Ch. ${receiptData.room_number}</value>
-            </div>
-            ` : ''}
-            <div class="info-box">
-              <label>Statut du document</label>
-              <value style="color: ${color};">${receiptData.status === 'PAID' ? '✅ Payé / Réglé' : '⏳ En attente'}</value>
-            </div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">📜 Détail de l'opération</div>
-          <table>
-            <thead>
-              <tr>
-                <th>Description</th>
-                <th>Catégorie</th>
-                <th class="text-right">Montant</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>${receiptData.description || 'Aucune description fournie'}</td>
-                <td>${receiptData.category || 'Général'}</td>
-                <td class="text-right font-bold">${formatFCFA(amount)}</td>
-              </tr>
-            </tbody>
-          </table>
-          
-          <!-- ✅ SUPPRESSION DE LA TVA : On affiche directement le total -->
-          <div class="totals-container">
-            <table class="totals-table">
-              <tr class="total-row">
-                <td class="text-right">TOTAL</td>
-                <td class="text-right">${formatFCFA(amount)}</td>
-              </tr>
-            </table>
-          </div>
-        </div>
-
-        ${(receiptData.amount_received || receiptData.change_amount !== undefined) ? `
-        <div class="section">
-          <div class="section-title">💵 Règlement</div>
-          <div class="info-grid">
-            <div class="info-box">
-              <label>Mode de paiement</label>
-              <value>${getPaymentLabel(receiptData.payment_method)}</value>
-            </div>
-            <div class="info-box">
-              <label>Montant donné / reçu</label>
-              <value>${formatFCFA(receiptData.amount_received || amount)}</value>
-            </div>
-            ${receiptData.change_amount !== undefined ? `
-            <div class="info-box" style="border-left-color: #f59e0b;">
-              <label>Monnaie rendue</label>
-              <value style="color: #d97706;">${formatFCFA(receiptData.change_amount)}</value>
-            </div>
-            ` : ''}
-          </div>
-        </div>
-        ` : ''}
-
-        ${receiptData.notes ? `
-        <div class="section">
-          <div class="section-title">📝 Notes Additionnelles</div>
-          <div style="background: #f9fafb; padding: 10px; border-radius: 6px; border: 1px solid #e5e7eb; font-size: 11px;">
-            ${receiptData.notes}
-          </div>
-        </div>
-        ` : ''}
-
-        <div class="footer">
-          <div class="authenticity">
-            🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.
-          </div>
-          <div class="signatures">
-            <div>
-              <div class="signature-box">
-                <div style="height: 50px;"></div>
-                <div><b>Caissier(ère)</b></div>
-                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
-              </div>
-            </div>
-            <div>
-              <div class="signature-box">
-                <div style="height: 50px;"></div>
-                <div><b>Responsable / Directeur</b></div>
-                <div style="font-size: 10px; color: #6b7280;">Nom et signature</div>
-              </div>
-            </div>
-          </div>
-          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
-            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-          </div>
-        </div>
-
-        <div class="no-print" style="text-align: center; margin-top: 30px;">
-          <button onclick="window.print()" style="padding: 12px 30px; background: ${color}; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le document</button>
-          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-        </div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-      </body>
-      </html>
-    `);
+    invoiceWindow.document.write(`<!DOCTYPE html><html><head><title>${title} - ${reportId}</title><style>@page { size: A4; margin: 15mm; } body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; } .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid ${color}; padding-bottom: 15px; margin-bottom: 20px; } .header-left h1 { color: ${color}; margin: 0; font-size: 24px; } .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; } .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; } .qr-box { text-align: center; } .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; } .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; } .section { margin-bottom: 20px; page-break-inside: avoid; } .section-title { font-size: 14px; font-weight: bold; color: ${color}; border-bottom: 2px solid ${color}; padding-bottom: 5px; margin-bottom: 10px; } .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; } .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid ${color}; } .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; } .info-box value { font-size: 14px; color: #1f2937; font-weight: bold; } table { width: 100%; border-collapse: collapse; margin-bottom: 15px; } th { background: ${color}; color: white; padding: 8px; text-align: left; font-size: 11px; } td { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; } tr:nth-child(even) { background: #f9fafb; } .totals-container { display: flex; justify-content: flex-end; margin-top: 10px; } .totals-table { width: 50%; border-collapse: collapse; } .totals-table td { padding: 8px; border-bottom: 1px solid #e5e7eb; } .totals-table .total-row { border-top: 2px solid ${color}; font-weight: bold; font-size: 14px; color: ${color}; background: #f0fdf4; } .highlight-box { background: #f9fafb; border: 2px solid ${color}; padding: 12px; border-radius: 8px; margin: 15px 0; } .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; } .highlight-box .value { font-size: 18px; font-weight: bold; color: ${color}; } .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; } .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; } .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; } .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; } .text-right { text-align: right; } .text-center { text-align: center; } @media print { body { padding: 0; } .no-print { display: none; } }</style></head><body><div class="header"><div class="header-left"><h1>🌴 LA VIDA-LOCA</h1><div class="subtitle">Hôtel • Resto • Lounge</div><div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div><div class="subtitle">📞 +226 01 04 11 11</div><div class="title">${isExpense ? '📉' : '🧾'} ${title}</div><div class="subtitle">N°: ${reportId}</div></div><div class="qr-box"><img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${reportId}" alt="QR" /><small>Document unique<br/>ID: ${reportId}</small></div></div><div class="section"><div class="section-title">📋 Informations Générales</div><div class="info-grid"><div class="info-box"><label>Date de l'opération</label><value>${new Date(receiptData.paid_at || receiptData.created_at).toLocaleString('fr-FR')}</value></div><div class="info-box"><label>${isExpense ? 'Fournisseur / Prestataire' : 'Client'}</label><value>${receiptData.provider_name || receiptData.customer_name || 'N/A'}</value></div>${receiptData.room_number ? `<div class="info-box"><label>Chambre associée</label><value>🚪 Ch. ${receiptData.room_number}</value></div>` : ''}<div class="info-box"><label>Statut du document</label><value style="color: ${color};">${receiptData.status === 'PAID' ? '✅ Payé / Réglé' : '⏳ En attente'}</value></div></div></div><div class="section"><div class="section-title">📜 Détail de l'opération</div><table><thead><tr><th>Description</th><th>Catégorie</th><th class="text-right">Montant</th></tr></thead><tbody><tr><td>${receiptData.description || 'Aucune description fournie'}</td><td>${receiptData.category || 'Général'}</td><td class="text-right font-bold">${formatFCFA(amount)}</td></tr></tbody></table><div class="totals-container"><table class="totals-table"><tr class="total-row"><td class="text-right">TOTAL</td><td class="text-right">${formatFCFA(amount)}</td></tr></table></div></div>${(receiptData.amount_received || receiptData.change_amount !== undefined) ? `<div class="section"><div class="section-title">💵 Règlement</div><div class="info-grid"><div class="info-box"><label>Mode de paiement</label><value>${getPaymentLabel(receiptData.payment_method)}</value></div><div class="info-box"><label>Montant donné / reçu</label><value>${formatFCFA(receiptData.amount_received || amount)}</value></div>${receiptData.change_amount !== undefined ? `<div class="info-box" style="border-left-color: #f59e0b;"><label>Monnaie rendue</label><value style="color: #d97706;">${formatFCFA(receiptData.change_amount)}</value></div>` : ''}</div></div>` : ''}${receiptData.notes ? `<div class="section"><div class="section-title">📝 Notes Additionnelles</div><div style="background: #f9fafb; padding: 10px; border-radius: 6px; border: 1px solid #e5e7eb; font-size: 11px;">${receiptData.notes}</div></div>` : ''}<div class="footer"><div class="authenticity">🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité. Scannez-le pour vérifier l'intégrité des données.</div><div class="signatures"><div><div class="signature-box"><div style="height: 50px;"></div><div><b>Caissier(ère)</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div><div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable / Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div></div><div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS</div></div><div class="no-print" style="text-align: center; margin-top: 30px;"><button onclick="window.print()" style="padding: 12px 30px; background: ${color}; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le document</button><button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button></div><script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script></body></html>`);
     invoiceWindow.document.close();
   };
 
@@ -846,18 +387,18 @@ export default function HotelCaissePage() {
   const periodExpense = paidTransactions.filter(t => t.type === 'EXPENSE').reduce((sum, t) => sum + Number(t.amount), 0);
   const netBalance = periodIncome - periodExpense;
 
-  if (profileLoading) return <div className="flex items-center justify-center py-12"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>;
+  if (profileLoading) return <div className="flex items-center justify-center py-12 app-bg"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>;
   if (!siteId) return null;
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="p-6 space-y-4 app-bg">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
             <DollarSign className="w-7 h-7 text-emerald-600" />
             Caisse Hôtel
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Encaissements et décaissements</p>
+          <p className="text-sm app-text-muted mt-1">Encaissements et décaissements</p>
         </div>
         <div className="flex gap-2">
           {session && (
@@ -903,7 +444,6 @@ export default function HotelCaissePage() {
         </div>
       </div>
 
-          {/* ✅ Alerte si la caisse est fermée */}
       {!session && (
         <div className="bg-amber-50 border-2 border-amber-300 rounded-lg p-4 flex items-start gap-3">
           <Lock className="w-6 h-6 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -917,23 +457,22 @@ export default function HotelCaissePage() {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-slate-200">
-        <button onClick={() => setActiveTab('pending')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'pending' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-600 hover:text-slate-900'}`}>
+      <div className="flex gap-2 border-b border-[var(--app-border)]">
+        <button onClick={() => setActiveTab('pending')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'pending' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'app-text-secondary hover:app-text'}`}>
           <ShoppingCart className="w-4 h-4" /> À traiter ({pendingTransactions.length})
         </button>
-        <button onClick={() => setActiveTab('history')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'history' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-600 hover:text-slate-900'}`}>
+        <button onClick={() => setActiveTab('history')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'history' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'app-text-secondary hover:app-text'}`}>
           <History className="w-4 h-4" /> Historique ({paidTransactions.length})
         </button>
-        {/* ✅ NOUVEAU : Bouton Session */}
-  <button onClick={() => setActiveTab('session')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'session' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-600 hover:text-slate-900'}`}>
-    <Receipt className="w-4 h-4" /> Session
-  </button>
+        <button onClick={() => setActiveTab('session')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'session' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'app-text-secondary hover:app-text'}`}>
+          <Receipt className="w-4 h-4" /> Session
+        </button>
         <div className="ml-auto flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-sm">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <input type="date" value={startDate} max={endDate} onChange={(e) => setStartDate(e.target.value)} className="text-xs font-medium text-slate-700 outline-none bg-transparent" />
-            <span className="text-xs text-slate-400">→</span>
-            <input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className="text-xs font-medium text-slate-700 outline-none bg-transparent" />
+          <div className="flex items-center gap-1 app-card px-2 py-1">
+            <Calendar className="w-3.5 h-3.5 app-text-muted" />
+            <input type="date" value={startDate} max={endDate} onChange={(e) => setStartDate(e.target.value)} className="text-xs font-medium app-text outline-none bg-transparent" />
+            <span className="text-xs app-text-muted">→</span>
+            <input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className="text-xs font-medium app-text outline-none bg-transparent" />
           </div>
           <button onClick={() => { const t = new Date().toISOString().split('T')[0]; setStartDate(t); setEndDate(t); }} className="text-[10px] font-semibold bg-indigo-100 text-indigo-700 px-2 py-1 rounded hover:bg-indigo-200">Jour</button>
           <button onClick={() => { const now = new Date(); setStartDate(new Date(now.getTime() - 7 * 86400000).toISOString().split('T')[0]); setEndDate(now.toISOString().split('T')[0]); }} className="text-[10px] font-semibold bg-amber-100 text-amber-700 px-2 py-1 rounded hover:bg-amber-200">7j</button>
@@ -945,9 +484,9 @@ export default function HotelCaissePage() {
       {activeTab === 'pending' && (
         <div>
           {pendingTransactions.length === 0 ? (
-            <div className="text-center py-12 bg-slate-50 rounded-lg">
+            <div className="text-center py-12 app-card">
               <CheckCircle className="w-12 h-12 mx-auto mb-2 text-emerald-400" />
-              <p className="text-sm text-slate-500">Aucune transaction en attente</p>
+              <p className="text-sm app-text-secondary">Aucune transaction en attente</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -961,14 +500,14 @@ export default function HotelCaissePage() {
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-slate-900">{t.customer_name || t.provider_name || 'N/A'}</span>
+                          <span className="font-bold app-text">{t.customer_name || t.provider_name || 'N/A'}</span>
                           {t.room_number && <span className="text-xs bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">🚪 Chambre {t.room_number}</span>}
                           <span className={`text-xs px-2 py-0.5 rounded font-medium ${isExpense ? 'bg-red-200 text-red-900' : 'bg-amber-200 text-amber-900'}`}>
                             {getPaymentLabel(t.payment_method)}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-600 mt-1">{t.description}</div>
-                        <div className="text-xs text-slate-500 mt-1">
+                        <div className="text-xs app-text-secondary mt-1">{t.description}</div>
+                        <div className="text-xs app-text-muted mt-1">
                           📅 {new Date(t.created_at).toLocaleDateString('fr-FR')} à {new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                         </div>
                       </div>
@@ -976,16 +515,12 @@ export default function HotelCaissePage() {
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         <div className={`text-2xl font-bold ${isExpense ? 'text-red-900' : 'text-amber-900'}`}>{formatFCFA(t.amount)}</div>
-                        <div className="text-xs text-slate-600">{isExpense ? 'Décaissement' : 'TVA incluse'}</div>
+                        <div className="text-xs app-text-secondary">{isExpense ? 'Décaissement' : 'TVA incluse'}</div>
                       </div>
-                                            <button
+                      <button
                         onClick={() => handleOpenPayment(t)}
-                        disabled={!session} // ✅ Désactivé si pas de session ouverte
-                        className={`${
-                          isExpense ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'
-                        } text-white px-4 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${
-                          !session ? 'opacity-50 cursor-not-allowed bg-slate-400 hover:bg-slate-400' : ''
-                        }`}
+                        disabled={!session}
+                        className={`${isExpense ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'} text-white px-4 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${!session ? 'opacity-50 cursor-not-allowed bg-slate-400 hover:bg-slate-400' : ''}`}
                         title={!session ? "Veuillez d'abord ouvrir la caisse" : ""}
                       >
                         <DollarSign className="w-4 h-4" />
@@ -1003,47 +538,45 @@ export default function HotelCaissePage() {
       {activeTab === 'history' && (
         <div>
           {paidTransactions.length === 0 ? (
-            <div className="text-center py-12 bg-slate-50 rounded-lg">
-              <History className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm text-slate-500">Aucune transaction pour cette période</p>
+            <div className="text-center py-12 app-card">
+              <History className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+              <p className="text-sm app-text-secondary">Aucune transaction pour cette période</p>
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+            <div className="app-card overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-100 text-xs uppercase text-slate-600 font-semibold border-b border-slate-200">
+                  <thead className="bg-slate-100 text-xs uppercase app-text-secondary font-semibold border-b border-[var(--app-border)]">
                     <tr>
                       <th className="px-4 py-3 text-left">Date & Heure</th>
                       <th className="px-4 py-3 text-left">Client / Fournisseur</th>
                       <th className="px-4 py-3 text-left">Description</th>
                       <th className="px-4 py-3 text-left">Catégorie</th>
-                      {/* ✅ NOUVELLE COLONNE : Type de paiement */}
                       <th className="px-4 py-3 text-left">Paiement</th>
                       <th className="px-4 py-3 text-right">Montant</th>
                       <th className="px-4 py-3 text-center">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--app-border)]">
                     {paidTransactions.map(t => {
                       const isExpense = t.type === 'EXPENSE';
                       return (
-                        <tr key={t.id} className="hover:bg-slate-50">
+                        <tr key={t.id} className="hover:bg-black/5 transition-colors">
                           <td className="px-4 py-3">
-                            <div className="text-xs text-slate-700">{new Date(t.created_at).toLocaleDateString('fr-FR')}</div>
-                            <div className="text-[10px] text-slate-500">{new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>
+                            <div className="text-xs app-text">{new Date(t.created_at).toLocaleDateString('fr-FR')}</div>
+                            <div className="text-[10px] app-text-muted">{new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="font-semibold text-slate-900 text-xs">{t.customer_name || t.provider_name || 'N/A'}</div>
+                            <div className="font-semibold app-text text-xs">{t.customer_name || t.provider_name || 'N/A'}</div>
                             {t.room_number && <div className="text-[10px] text-indigo-600">🚪 Ch. {t.room_number}</div>}
                           </td>
-                          <td className="px-4 py-3 text-xs text-slate-600 max-w-xs truncate">{t.description}</td>
+                          <td className="px-4 py-3 text-xs app-text-secondary max-w-xs truncate">{t.description}</td>
                           <td className="px-4 py-3">
                             <span className={`text-[10px] px-2 py-0.5 rounded font-medium ${isExpense ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
                               {categoryLabels[t.category] || t.category}
                             </span>
                           </td>
-                          {/* ✅ RENDU DE LA COLONNE PAIEMENT */}
-                          <td className="px-4 py-3 text-xs font-medium text-slate-700">
+                          <td className="px-4 py-3 text-xs font-medium app-text">
                             {getPaymentLabel(t.payment_method)}
                           </td>
                           <td className="px-4 py-3 text-right">
@@ -1080,125 +613,129 @@ export default function HotelCaissePage() {
         </div>
       )}
 
-    {activeTab === 'session' && (
-  <div className="space-y-6">
-    {!session ? (
-      <div className="bg-amber-50 border-2 border-amber-300 rounded-lg p-6 text-center">
-        <Lock className="w-12 h-12 text-amber-600 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-amber-900">Caisse fermée</h3>
-        <p className="text-sm text-amber-800 mt-1">Ouvrez une session pour voir les statistiques.</p>
-      </div>
-    ) : (
-      <>
-        {/* En-tête de la session */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900">Session de Caisse</h3>
-            <p className="text-sm text-slate-500">Ouverte le {new Date(session.opened_at).toLocaleString('fr-FR')}</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={loadSession} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium"><RefreshCw className="w-4 h-4" />Rafraîchir</button>
-          </div>
-        </div>
-
-        {/* Statistiques de la session */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-            <div className="text-sm text-emerald-700 mb-2">Ventes Totales</div>
-            <div className="text-2xl font-bold text-emerald-900">{formatFCFA(periodIncome)}</div>
-          </div>
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4">
-            <div className="text-sm text-red-700 mb-2">Dépenses</div>
-            <div className="text-2xl font-bold text-red-900">{formatFCFA(periodExpense)}</div>
-          </div>
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-            <div className="text-sm text-blue-700 mb-2">Solde Net</div>
-            <div className="text-2xl font-bold text-blue-900">{formatFCFA(netBalance)}</div>
-          </div>
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-            <div className="text-sm text-amber-700 mb-2">Solde Théorique (Tiroir)</div>
-            <div className="text-2xl font-bold text-amber-900">
-              {formatFCFA(
-                session.opening_float + 
-                paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0) - 
-                paidTransactions.filter(t => t.type === 'EXPENSE' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0)
-              )}
+      {activeTab === 'session' && (
+        <div className="space-y-6">
+          {!session ? (
+            <div className="bg-amber-50 border-2 border-amber-300 rounded-lg p-6 text-center">
+              <Lock className="w-12 h-12 text-amber-600 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-amber-900">Caisse fermée</h3>
+              <p className="text-sm text-amber-800 mt-1">Ouvrez une session pour voir les statistiques.</p>
             </div>
-          </div>
-        </div>
+          ) : (
+            <>
+              <div className="app-card p-4 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold app-text">Session de Caisse</h3>
+                  <p className="text-sm app-text-muted">Ouverte le {new Date(session.opened_at).toLocaleString('fr-FR')}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={loadSession} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium">
+                    <RefreshCw className="w-4 h-4" /> Rafraîchir
+                  </button>
+                </div>
+              </div>
 
-        {/* Détail des transactions de la session */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200">
-            <h4 className="font-semibold text-slate-900 flex items-center gap-2">
-              <ReceiptText className="w-4 h-4 text-blue-600" /> Transactions de la session ({paidTransactions.length})
-            </h4>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
-                <tr>
-                  <th className="px-4 py-3 text-left">Heure</th>
-                  <th className="px-4 py-3 text-left">Description</th>
-                  <th className="px-4 py-3 text-left">Client/Fournisseur</th>
-                  <th className="px-4 py-3 text-left">Paiement</th>
-                  <th className="px-4 py-3 text-right">Montant</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paidTransactions.map(t => (
-                  <tr key={t.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 text-slate-600">{new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td>
-                    <td className="px-4 py-3 text-slate-900">{t.description}</td>
-                    <td className="px-4 py-3 text-slate-600">{t.customer_name || t.provider_name}</td>
-                    <td className="px-4 py-3">{getPaymentLabel(t.payment_method)}</td>
-                    <td className={`px-4 py-3 text-right font-bold ${t.type === 'INCOME' ? 'text-emerald-700' : 'text-red-700'}`}>
-                      {t.type === 'INCOME' ? '+' : '-'}{formatFCFA(t.amount)}
-                    </td>
-                  </tr>
-                ))}
-                {paidTransactions.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-400">Aucune transaction dans cette session</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </>
-    )}
-  </div>
-)}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                  <div className="text-sm text-emerald-700 mb-2">Ventes Totales</div>
+                  <div className="text-2xl font-bold text-emerald-900">{formatFCFA(periodIncome)}</div>
+                </div>
+                <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                  <div className="text-sm text-red-700 mb-2">Dépenses</div>
+                  <div className="text-2xl font-bold text-red-900">{formatFCFA(periodExpense)}</div>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                  <div className="text-sm text-blue-700 mb-2">Solde Net</div>
+                  <div className="text-2xl font-bold text-blue-900">{formatFCFA(netBalance)}</div>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <div className="text-sm text-amber-700 mb-2">Solde Théorique (Tiroir)</div>
+                  <div className="text-2xl font-bold text-amber-900">
+                    {formatFCFA(
+                      session.opening_float +
+                      paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0) -
+                      paidTransactions.filter(t => t.type === 'EXPENSE' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0)
+                    )}
+                  </div>
+                </div>
+              </div>
 
-      {/* Modals (Expense, Open Session, Close Session, Payment, Receipt) restent identiques */}
+              <div className="app-card overflow-hidden">
+                <div className="p-4 border-b border-[var(--app-border)]">
+                  <h4 className="font-semibold app-text flex items-center gap-2">
+                    <ReceiptText className="w-4 h-4 text-blue-600" /> Transactions de la session ({paidTransactions.length})
+                  </h4>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase app-text-muted font-semibold">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Heure</th>
+                        <th className="px-4 py-3 text-left">Description</th>
+                        <th className="px-4 py-3 text-left">Client/Fournisseur</th>
+                        <th className="px-4 py-3 text-left">Paiement</th>
+                        <th className="px-4 py-3 text-right">Montant</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--app-border)]">
+                      {paidTransactions.map(t => (
+                        <tr key={t.id} className="hover:bg-black/5 transition-colors">
+                          <td className="px-4 py-3 app-text-secondary">
+                            {new Date(t.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                          </td>
+                          <td className="px-4 py-3 app-text">{t.description}</td>
+                          <td className="px-4 py-3 app-text-secondary">{t.customer_name || t.provider_name}</td>
+                          <td className="px-4 py-3">{getPaymentLabel(t.payment_method)}</td>
+                          <td className={`px-4 py-3 text-right font-bold ${t.type === 'INCOME' ? 'text-emerald-700' : 'text-red-700'}`}>
+                            {t.type === 'INCOME' ? '+' : '-'}{formatFCFA(t.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                      {paidTransactions.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-8 text-center app-text-muted">
+                            Aucune transaction dans cette session
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {showExpenseForm && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
-            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 rounded-t-xl flex items-center justify-between">
+          <div className="app-card w-full max-w-md overflow-hidden">
+            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><Minus className="w-5 h-5" /> Enregistrer une dépense</h3>
               <button onClick={() => setShowExpenseForm(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">💰 Montant (FCFA) *</label>
-                <input type="number" min="1" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-2xl font-bold text-center focus:ring-2 focus:ring-red-500" placeholder="0" autoFocus />
+                <label className="block text-sm font-medium app-text-secondary mb-1">💰 Montant (FCFA) *</label>
+                <input type="number" min="1" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} className="w-full app-input px-4 py-3 text-2xl font-bold text-center" placeholder="0" autoFocus />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">📂 Catégorie *</label>
-                <select value={expenseCategory} onChange={(e) => setExpenseCategory(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-red-500">
+                <label className="block text-sm font-medium app-text-secondary mb-1">📂 Catégorie *</label>
+                <select value={expenseCategory} onChange={(e) => setExpenseCategory(e.target.value)} className="w-full app-input px-4 py-3 text-sm">
                   {expenseCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.icon} {cat.label}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">🏢 Fournisseur / Prestataire</label>
-                <input type="text" value={expenseProvider} onChange={(e) => setExpenseProvider(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-red-500" placeholder="Nom du fournisseur..." />
+                <label className="block text-sm font-medium app-text-secondary mb-1">🏢 Fournisseur / Prestataire</label>
+                <input type="text" value={expenseProvider} onChange={(e) => setExpenseProvider(e.target.value)} className="w-full app-input px-4 py-3 text-sm" placeholder="Nom du fournisseur..." />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">📝 Description *</label>
-                <input type="text" value={expenseDescription} onChange={(e) => setExpenseDescription(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-red-500" placeholder="Ex: Achat de citron, essence moto..." />
+                <label className="block text-sm font-medium app-text-secondary mb-1">📝 Description *</label>
+                <input type="text" value={expenseDescription} onChange={(e) => setExpenseDescription(e.target.value)} className="w-full app-input px-4 py-3 text-sm" placeholder="Ex: Achat de citron, essence moto..." />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">📋 Notes (optionnel)</label>
-                <textarea value={expenseNotes} onChange={(e) => setExpenseNotes(e.target.value)} rows={2} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-red-500" placeholder="Détails supplémentaires..." />
+                <label className="block text-sm font-medium app-text-secondary mb-1">📋 Notes (optionnel)</label>
+                <textarea value={expenseNotes} onChange={(e) => setExpenseNotes(e.target.value)} rows={2} className="w-full app-input px-4 py-3 text-sm" placeholder="Détails supplémentaires..." />
               </div>
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setShowExpenseForm(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
@@ -1213,20 +750,22 @@ export default function HotelCaissePage() {
 
       {showOpenSession && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
-            <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 rounded-t-xl flex items-center justify-between">
+          <div className="app-card w-full max-w-md overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><Play className="w-5 h-5" /> Ouvrir la caisse</h3>
               <button onClick={() => setShowOpenSession(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Fond de caisse (monnaie de départ en FCFA)</label>
-                <input type="number" value={openingFloat} onChange={(e) => setOpeningFloat(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-2xl font-bold text-center focus:ring-2 focus:ring-emerald-500" placeholder="15000" />
-                <p className="text-xs text-slate-500 mt-1">💡 Montant initial en caisse (billets et pièces)</p>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Fond de caisse (monnaie de départ en FCFA)</label>
+                <input type="number" value={openingFloat} onChange={(e) => setOpeningFloat(e.target.value)} className="w-full app-input px-4 py-3 text-2xl font-bold text-center" placeholder="15000" />
+                <p className="text-xs app-text-muted mt-1">💡 Montant initial en caisse (billets et pièces)</p>
               </div>
               <div className="flex gap-3">
-                <button onClick={() => setShowOpenSession(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button onClick={handleOpenSession} disabled={loading} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">{loading ? 'Ouverture...' : 'Ouvrir la caisse'}</button>
+                <button onClick={() => setShowOpenSession(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 app-text font-semibold py-3 rounded-lg">Annuler</button>
+                <button onClick={handleOpenSession} disabled={loading} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">
+                  {loading ? 'Ouverture...' : 'Ouvrir la caisse'}
+                </button>
               </div>
             </div>
           </div>
@@ -1235,15 +774,15 @@ export default function HotelCaissePage() {
 
       {showCloseSession && session && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 rounded-t-xl flex items-center justify-between">
+          <div className="app-card w-full max-w-lg overflow-hidden">
+            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2"><Lock className="w-5 h-5" /> Fermer la caisse</h3>
               <button onClick={() => setShowCloseSession(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
               <div className="bg-slate-50 p-4 rounded-lg">
-                <div className="text-xs text-slate-600 mb-1">Fond de caisse</div>
-                <div className="font-bold text-slate-900">{formatFCFA(session.opening_float)}</div>
+                <div className="text-xs app-text-muted mb-1">Fond de caisse</div>
+                <div className="font-bold app-text">{formatFCFA(session.opening_float)}</div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
@@ -1256,13 +795,15 @@ export default function HotelCaissePage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Montant compté dans le tiroir (FCFA)</label>
-                <input type="number" value={countedAmount} onChange={(e) => setCountedAmount(e.target.value)} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-2xl font-bold text-center focus:ring-2 focus:ring-red-500" placeholder="0" />
-                <p className="text-xs text-slate-500 mt-1">💡 Comptez physiquement les billets et pièces</p>
+                <label className="block text-sm font-medium app-text-secondary mb-1">Montant compté dans le tiroir (FCFA)</label>
+                <input type="number" value={countedAmount} onChange={(e) => setCountedAmount(e.target.value)} className="w-full app-input px-4 py-3 text-2xl font-bold text-center" placeholder="0" />
+                <p className="text-xs app-text-muted mt-1">💡 Comptez physiquement les billets et pièces</p>
               </div>
               {countedAmount && (() => {
                 const counted = Number(countedAmount);
-                const expected = session.opening_float + paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0) - paidTransactions.filter(t => t.type === 'EXPENSE' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0);
+                const expected = session.opening_float +
+                  paidTransactions.filter(t => t.type === 'INCOME' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0) -
+                  paidTransactions.filter(t => t.type === 'EXPENSE' && t.payment_method === 'CASH').reduce((s, t) => s + t.amount, 0);
                 const diff = counted - expected;
                 return (
                   <div className={`border-2 rounded-lg p-3 ${diff === 0 ? 'bg-emerald-50 border-emerald-300' : diff > 0 ? 'bg-amber-50 border-amber-300' : 'bg-red-50 border-red-300'}`}>
@@ -1276,9 +817,11 @@ export default function HotelCaissePage() {
               <button onClick={handlePrintClosingReport} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
                 <Printer className="w-5 h-5" /> 📄 Imprimer le rapport de fermeture (A4 + QR)
               </button>
-              <div className="flex gap-3 pt-2 border-t border-slate-200">
-                <button onClick={() => setShowCloseSession(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button onClick={handleCloseSession} disabled={loading || !countedAmount} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">{loading ? 'Clôture...' : '✅ Confirmer la fermeture'}</button>
+              <div className="flex gap-3 pt-2 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowCloseSession(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 app-text font-semibold py-3 rounded-lg">Annuler</button>
+                <button onClick={handleCloseSession} disabled={loading || !countedAmount} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">
+                  {loading ? 'Clôture...' : '✅ Confirmer la fermeture'}
+                </button>
               </div>
             </div>
           </div>
@@ -1287,8 +830,8 @@ export default function HotelCaissePage() {
 
       {showPayment && selectedTransaction && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
-            <div className={`bg-gradient-to-r px-6 py-4 rounded-t-xl text-white ${selectedTransaction.type === 'EXPENSE' ? 'from-red-600 to-red-800' : 'from-emerald-600 to-teal-700'}`}>
+          <div className="app-card w-full max-w-md overflow-hidden">
+            <div className={`bg-gradient-to-r px-6 py-4 text-white ${selectedTransaction.type === 'EXPENSE' ? 'from-red-600 to-red-800' : 'from-emerald-600 to-teal-700'}`}>
               <h3 className="text-lg font-bold flex items-center gap-2">
                 {selectedTransaction.type === 'EXPENSE' ? <TrendingDown className="w-5 h-5" /> : <DollarSign className="w-5 h-5" />}
                 {selectedTransaction.type === 'EXPENSE' ? 'Paiement fournisseur' : 'Encaissement'}
@@ -1296,17 +839,17 @@ export default function HotelCaissePage() {
             </div>
             <div className="p-6 space-y-4">
               <div className="bg-slate-50 p-4 rounded-lg">
-                <div className="text-xs text-slate-600 mb-1">{selectedTransaction.type === 'EXPENSE' ? 'Fournisseur' : 'Client'}</div>
-                <div className="font-bold text-slate-900">{selectedTransaction.provider_name || selectedTransaction.customer_name}</div>
-                {selectedTransaction.room_number && <div className="text-xs text-slate-600 mt-1">🚪 Chambre {selectedTransaction.room_number}</div>}
+                <div className="text-xs app-text-secondary mb-1">{selectedTransaction.type === 'EXPENSE' ? 'Fournisseur' : 'Client'}</div>
+                <div className="font-bold app-text">{selectedTransaction.provider_name || selectedTransaction.customer_name}</div>
+                {selectedTransaction.room_number && <div className="text-xs app-text-secondary mt-1">🚪 Chambre {selectedTransaction.room_number}</div>}
               </div>
               <div className={`border-2 p-4 rounded-lg text-center ${selectedTransaction.type === 'EXPENSE' ? 'bg-red-50 border-red-300' : 'bg-amber-50 border-amber-300'}`}>
                 <div className={`text-xs mb-1 ${selectedTransaction.type === 'EXPENSE' ? 'text-red-700' : 'text-amber-700'}`}>{selectedTransaction.type === 'EXPENSE' ? 'Montant à payer' : 'Montant à encaisser'}</div>
                 <div className={`text-3xl font-bold ${selectedTransaction.type === 'EXPENSE' ? 'text-red-900' : 'text-amber-900'}`}>{formatFCFA(selectedTransaction.amount)}</div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">💵 {selectedTransaction.type === 'EXPENSE' ? 'Montant donné au fournisseur (FCFA)' : 'Montant reçu du client (FCFA)'}</label>
-                <input type="number" min={selectedTransaction.amount} value={amountReceived} onChange={(e) => setAmountReceived(Number(e.target.value))} className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 text-2xl font-bold text-center focus:ring-2 focus:ring-emerald-500" autoFocus />
+                <label className="block text-sm font-medium app-text-secondary mb-1">💵 {selectedTransaction.type === 'EXPENSE' ? 'Montant donné au fournisseur (FCFA)' : 'Montant reçu du client (FCFA)'}</label>
+                <input type="number" min={selectedTransaction.amount} value={amountReceived} onChange={(e) => setAmountReceived(Number(e.target.value))} className="w-full app-input px-4 py-3 text-2xl font-bold text-center" autoFocus />
                 <button type="button" onClick={() => setAmountReceived(selectedTransaction.amount)} className="text-xs text-emerald-600 hover:text-emerald-800 mt-1">💡 Mettre le montant exact</button>
               </div>
               {amountReceived >= selectedTransaction.amount && (
@@ -1334,8 +877,8 @@ export default function HotelCaissePage() {
 
       {showReceipt && receiptData && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className={`bg-gradient-to-r text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 ${receiptData.type === 'EXPENSE' ? 'from-red-600 to-red-800' : 'from-emerald-600 to-teal-700'}`}>
+          <div className="app-card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className={`bg-gradient-to-r text-white px-6 py-4 flex items-center justify-between sticky top-0 ${receiptData.type === 'EXPENSE' ? 'from-red-600 to-red-800' : 'from-emerald-600 to-teal-700'}`}>
               <h3 className="text-lg font-bold flex items-center gap-2"><CheckCircle className="w-5 h-5" /> {receiptData.status === 'PAID' ? '📄 Réimpression' : 'Opération réussie !'}</h3>
               <button onClick={() => { setShowReceipt(false); setReceiptData(null); }} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>

@@ -1,3 +1,4 @@
+//src/app/(app)/hotel/depenses/page.tsx
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -52,7 +53,6 @@ export default function HotelExpensesPage() {
     notes: '',
   });
 
-  // ✅ CACHE : éviter de recharger si données < 30s
   const cacheRef = useRef<{ data: any[]; timestamp: number } | null>(null);
 
   useEffect(() => {
@@ -62,7 +62,6 @@ export default function HotelExpensesPage() {
   const loadExpenses = async (forceRefresh = false) => {
     if (!siteId) return;
     
-    // ✅ Vérifier le cache
     const now = Date.now();
     if (!forceRefresh && cacheRef.current && (now - cacheRef.current.timestamp) < 30000) {
       setExpenses(cacheRef.current.data);
@@ -79,7 +78,6 @@ export default function HotelExpensesPage() {
       
       if (error) throw error;
       
-      // ✅ Sauvegarder dans le cache
       cacheRef.current = { data: data || [], timestamp: now };
       setExpenses(data || []);
     } catch (err: any) {
@@ -141,7 +139,7 @@ export default function HotelExpensesPage() {
       setShowModal(false);
       setEditingExpense(null);
       resetForm();
-      await loadExpenses(true); // ✅ Force refresh après modification
+      await loadExpenses(true);
     } catch (err: any) {
       alert(`Erreur: ${err.message}`);
     }
@@ -191,325 +189,326 @@ export default function HotelExpensesPage() {
     paid: expenses.filter(e => e.status === 'PAID').reduce((sum, e) => sum + (Number(e.actual_amount) || 0), 0),
   };
 
-  if (profileLoading) return <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>;
+  if (profileLoading) return <div className="flex justify-center py-12 app-bg"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>;
   if (!siteId) return null;
 
   return (
     <RequirePermission perm="expenses">
-    <div className="p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Wallet className="w-7 h-7 text-red-600" />
-            Dépenses Hôtel
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">Gestion des petites dépenses et paiements fournisseurs</p>
-        </div>
-        <button
-          onClick={() => { resetForm(); setEditingExpense(null); setShowModal(true); }}
-          className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" /> Nouvelle dépense
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-600 mb-1">Total général</div>
-          <div className="text-2xl font-bold text-slate-900">{formatFCFA(stats.total)}</div>
-        </div>
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-amber-700 mb-1">En attente / À payer</div>
-          <div className="text-2xl font-bold text-amber-900">{formatFCFA(stats.pending)}</div>
-        </div>
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-emerald-700 mb-1">Déjà payées</div>
-          <div className="text-2xl font-bold text-emerald-900">{formatFCFA(stats.paid)}</div>
-        </div>
-      </div>
-
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex gap-2">
-          {(['all', 'pending', 'paid'] as const).map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                activeTab === tab ? 'bg-red-100 text-red-900' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {tab === 'all' ? 'Toutes' : tab === 'pending' ? 'En attente' : 'Payées'}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-2 flex-1 md:justify-end">
-          <div className="relative flex-1 md:max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Rechercher (titre, fournisseur)..."
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm"
-            />
+      <div className="p-6 space-y-4 app-bg">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold app-text flex items-center gap-2">
+              <Wallet className="w-7 h-7 text-red-600" />
+              Dépenses Hôtel
+            </h1>
+            <p className="text-sm app-text-muted mt-1">Gestion des petites dépenses et paiements fournisseurs</p>
           </div>
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          <button
+            onClick={() => { resetForm(); setEditingExpense(null); setShowModal(true); }}
+            className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
           >
-            <option value="ALL">Toutes catégories</option>
-            {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
-          </select>
+            <Plus className="w-4 h-4" /> Nouvelle dépense
+          </button>
         </div>
-      </div>
 
-      {loading ? (
-        <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 text-red-600 animate-spin" /></div>
-      ) : filteredExpenses.length === 0 ? (
-        <div className="text-center py-12 bg-slate-50 rounded-lg">
-          <Receipt className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-          <p className="text-sm text-slate-500">Aucune dépense trouvée</p>
-        </div>
-      ) : (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
-                <tr>
-                  <th className="px-4 py-3 text-left">Date</th>
-                  <th className="px-4 py-3 text-left">Fournisseur / Objet</th>
-                  <th className="px-4 py-3 text-left">Catégorie</th>
-                  <th className="px-4 py-3 text-right">Montant</th>
-                  <th className="px-4 py-3 text-center">Statut</th>
-                  <th className="px-4 py-3 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredExpenses.map(exp => {
-                  const cat = categories.find(c => c.id === exp.category) || categories[6];
-                  const status = statusConfig[exp.status] || statusConfig.PENDING;
-                  const StatusIcon = status.icon;
-                  const amount = Number(exp.actual_amount) || Number(exp.estimated_amount) || 0;
-
-                  return (
-                    <tr key={exp.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                        {new Date(exp.created_at).toLocaleDateString('fr-FR')}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">{exp.title}</div>
-                        {exp.supplier_name && <div className="text-xs text-slate-500">🏢 {exp.supplier_name}</div>}
-                        {exp.invoice_number && <div className="text-[10px] text-slate-400">Facture: {exp.invoice_number}</div>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 px-2 py-1 rounded">
-                          {cat.icon} {cat.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                        {formatFCFA(amount)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full border font-medium ${status.color}`}>
-                          <StatusIcon className="w-3 h-3" /> {status.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => {
-                              setEditingExpense(exp);
-                              setFormData({
-                                category: exp.category || 'UTILITIES',
-                                title: exp.title || '',
-                                supplier_name: exp.supplier_name || '',
-                                description: exp.description || '',
-                                estimated_amount: Number(exp.estimated_amount) || 0,
-                                actual_amount: Number(exp.actual_amount) || 0,
-                                status: exp.status || 'PENDING',
-                                payment_method: exp.payment_method || 'CASH',
-                                invoice_number: exp.invoice_number || '',
-                                notes: exp.notes || '',
-                              });
-                              setShowModal(true);
-                            }}
-                            className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"
-                            title="Modifier"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(exp.id)}
-                            className="text-red-600 hover:bg-red-50 p-1.5 rounded"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="app-card p-4">
+            <div className="text-xs font-medium app-text-secondary mb-1">Total général</div>
+            <div className="text-2xl font-bold app-text">{formatFCFA(stats.total)}</div>
+          </div>
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-amber-700 mb-1">En attente / À payer</div>
+            <div className="text-2xl font-bold text-amber-900">{formatFCFA(stats.pending)}</div>
+          </div>
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-emerald-700 mb-1">Déjà payées</div>
+            <div className="text-2xl font-bold text-emerald-900">{formatFCFA(stats.paid)}</div>
           </div>
         </div>
-      )}
 
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 rounded-t-xl flex items-center justify-between sticky top-0 z-10">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <Wallet className="w-5 h-5" />
-                {editingExpense ? 'Modifier la dépense' : 'Nouvelle dépense'}
-              </h3>
-              <button onClick={() => setShowModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
-                <X className="w-5 h-5" />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--app-border)] pb-4">
+          <div className="flex gap-2">
+            {(['all', 'pending', 'paid'] as const).map(tab => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                  activeTab === tab ? 'bg-red-100 text-red-900' : 'app-text-secondary hover:bg-[var(--app-card-hover)]'
+                }`}
+              >
+                {tab === 'all' ? 'Toutes' : tab === 'pending' ? 'En attente' : 'Payées'}
               </button>
+            ))}
+          </div>
+          <div className="flex gap-2 flex-1 md:justify-end">
+            <div className="relative flex-1 md:max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Rechercher (titre, fournisseur)..."
+                className="w-full app-input pl-9 pr-4 py-2 text-sm"
+              />
             </div>
-            
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  >
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Statut</label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  >
-                    {Object.entries(statusConfig).map(([key, val]) => (
-                      <option key={key} value={key}>{val.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="app-input px-3 py-2 text-sm"
+            >
+              <option value="ALL">Toutes catégories</option>
+              {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+            </select>
+          </div>
+        </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Objet de la dépense *</label>
-                <input
-                  type="text"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  placeholder="Ex: Achat de produits d'entretien"
-                />
-              </div>
+        {loading ? (
+          <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 text-red-600 animate-spin" /></div>
+        ) : filteredExpenses.length === 0 ? (
+          <div className="text-center py-12 app-card">
+            <Receipt className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+            <p className="text-sm app-text-secondary">Aucune dépense trouvée</p>
+          </div>
+        ) : (
+          <div className="app-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50/50 text-xs uppercase app-text-secondary font-semibold border-b border-[var(--app-border)]">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Date</th>
+                    <th className="px-4 py-3 text-left">Fournisseur / Objet</th>
+                    <th className="px-4 py-3 text-left">Catégorie</th>
+                    <th className="px-4 py-3 text-right">Montant</th>
+                    <th className="px-4 py-3 text-center">Statut</th>
+                    <th className="px-4 py-3 text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--app-border)]">
+                  {filteredExpenses.map(exp => {
+                    const cat = categories.find(c => c.id === exp.category) || categories[6];
+                    const status = statusConfig[exp.status] || statusConfig.PENDING;
+                    const StatusIcon = status.icon;
+                    const amount = Number(exp.actual_amount) || Number(exp.estimated_amount) || 0;
 
-              <div className="grid grid-cols-2 gap-4">
+                    return (
+                      <tr key={exp.id} className="hover:bg-black/5 transition-colors">
+                        <td className="px-4 py-3 app-text-secondary whitespace-nowrap">
+                          {new Date(exp.created_at).toLocaleDateString('fr-FR')}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold app-text">{exp.title}</div>
+                          {exp.supplier_name && <div className="text-xs app-text-muted">🏢 {exp.supplier_name}</div>}
+                          {exp.invoice_number && <div className="text-[10px] app-text-muted">Facture: {exp.invoice_number}</div>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 px-2 py-1 rounded">
+                            {cat.icon} {cat.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold app-text whitespace-nowrap">
+                          {formatFCFA(amount)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full border font-medium ${status.color}`}>
+                            <StatusIcon className="w-3 h-3" /> {status.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              onClick={() => {
+                                setEditingExpense(exp);
+                                setFormData({
+                                  category: exp.category || 'UTILITIES',
+                                  title: exp.title || '',
+                                  supplier_name: exp.supplier_name || '',
+                                  description: exp.description || '',
+                                  estimated_amount: Number(exp.estimated_amount) || 0,
+                                  actual_amount: Number(exp.actual_amount) || 0,
+                                  status: exp.status || 'PENDING',
+                                  payment_method: exp.payment_method || 'CASH',
+                                  invoice_number: exp.invoice_number || '',
+                                  notes: exp.notes || '',
+                                });
+                                setShowModal(true);
+                              }}
+                              className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"
+                              title="Modifier"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(exp.id)}
+                              className="text-red-600 hover:bg-red-50 p-1.5 rounded"
+                              title="Supprimer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {showModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="app-card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+              <div className="bg-gradient-to-r from-red-600 to-red-800 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+                <h3 className="text-lg font-bold flex items-center gap-2">
+                  <Wallet className="w-5 h-5" />
+                  {editingExpense ? 'Modifier la dépense' : 'Nouvelle dépense'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                    <select
+                      value={formData.category}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                    >
+                      {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Statut</label>
+                    <select
+                      value={formData.status}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                    >
+                      {Object.entries(statusConfig).map(([key, val]) => (
+                        <option key={key} value={key}>{val.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Fournisseur / Prestataire</label>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Objet de la dépense *</label>
                   <input
                     type="text"
-                    value={formData.supplier_name}
-                    onChange={(e) => setFormData({ ...formData, supplier_name: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                    placeholder="Ex: Supermarché Orca"
+                    value={formData.title}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    className="w-full app-input px-3 py-2 text-sm"
+                    placeholder="Ex: Achat de produits d'entretien"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">N° Facture / Reçu</label>
-                  <input
-                    type="text"
-                    value={formData.invoice_number}
-                    onChange={(e) => setFormData({ ...formData, invoice_number: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                    placeholder="Ex: FAC-2024-001"
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Montant estimé (FCFA)</label>
-                  <input
-                    type="number"
-                    value={formData.estimated_amount}
-                    onChange={(e) => setFormData({ ...formData, estimated_amount: Number(e.target.value) })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Fournisseur / Prestataire</label>
+                    <input
+                      type="text"
+                      value={formData.supplier_name}
+                      onChange={(e) => setFormData({ ...formData, supplier_name: e.target.value })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                      placeholder="Ex: Supermarché Orca"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">N° Facture / Reçu</label>
+                    <input
+                      type="text"
+                      value={formData.invoice_number}
+                      onChange={(e) => setFormData({ ...formData, invoice_number: e.target.value })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                      placeholder="Ex: FAC-2024-001"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Montant réel payé (FCFA)</label>
-                  <input
-                    type="number"
-                    value={formData.actual_amount}
-                    onChange={(e) => setFormData({ ...formData, actual_amount: Number(e.target.value) })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
 
-              {formData.status === 'PAID' && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Montant estimé (FCFA)</label>
+                    <input
+                      type="number"
+                      value={formData.estimated_amount}
+                      onChange={(e) => setFormData({ ...formData, estimated_amount: Number(e.target.value) })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Montant réel payé (FCFA)</label>
+                    <input
+                      type="number"
+                      value={formData.actual_amount}
+                      onChange={(e) => setFormData({ ...formData, actual_amount: Number(e.target.value) })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {formData.status === 'PAID' && (
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Mode de paiement</label>
+                    <select
+                      value={formData.payment_method}
+                      onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
+                      className="w-full app-input px-3 py-2 text-sm"
+                    >
+                      <option value="CASH">💵 Espèces (Caisse)</option>
+                      <option value="BANK_TRANSFER">🏦 Virement bancaire</option>
+                      <option value="MOBILE_MONEY">📱 Mobile Money</option>
+                      <option value="CHECK">📝 Chèque</option>
+                    </select>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Mode de paiement</label>
-                  <select
-                    value={formData.payment_method}
-                    onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Description / Détails</label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    rows={2}
+                    className="w-full app-input px-3 py-2 text-sm"
+                    placeholder="Détails supplémentaires sur la dépense..."
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Notes internes</label>
+                  <textarea
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                    rows={2}
+                    className="w-full app-input px-3 py-2 text-sm"
+                    placeholder="Visible uniquement par l'administration..."
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-2 border-t border-[var(--app-border)]">
+                  <button
+                    onClick={() => setShowModal(false)}
+                    className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg"
                   >
-                    <option value="CASH">💵 Espèces (Caisse)</option>
-                    <option value="BANK_TRANSFER">🏦 Virement bancaire</option>
-                    <option value="MOBILE_MONEY">📱 Mobile Money</option>
-                    <option value="CHECK">📝 Chèque</option>
-                  </select>
+                    Annuler
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={loading}
+                    className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <Save className="w-4 h-4" />
+                    {loading ? 'Enregistrement...' : 'Enregistrer'}
+                  </button>
                 </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Description / Détails</label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  rows={2}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  placeholder="Détails supplémentaires sur la dépense..."
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Notes internes</label>
-                <textarea
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  rows={2}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-                  placeholder="Visible uniquement par l'administration..."
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2 border-t border-slate-200">
-                <button
-                  onClick={() => setShowModal(false)}
-                  className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg"
-                >
-                  Annuler
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={loading}
-                  className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  <Save className="w-4 h-4" />
-                  {loading ? 'Enregistrement...' : 'Enregistrer'}
-                </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
     </RequirePermission>
   );
 }
+

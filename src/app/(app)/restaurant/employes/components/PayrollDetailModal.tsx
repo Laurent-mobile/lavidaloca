@@ -4,32 +4,19 @@ import { useState } from 'react';
 import { X, Printer, Eye, FileText, TrendingUp, TrendingDown, DollarSign, Users } from 'lucide-react';
 
 interface PayrollEmployee {
-  employee_id: string;
-  employee_name: string;
-  employee_matricule: string;
-  base_salary: number;
-  overtime_hours: number;
-  overtime_amount: number;
-  bonuses: number;
-  advances: number;
-  deductions: number;
-  gross_salary: number;
-  net_salary: number;
+  employee_id: string; employee_name: string; employee_matricule: string;
+  base_salary: number; overtime_hours: number; overtime_amount: number;
+  bonuses: number; advances: number; deductions: number;
+  gross_salary: number; net_salary: number;
 }
 
 interface PayrollDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   payrollData: {
-    id: string;
-    period_start: string;
-    period_end: string;
-    status: 'PAID' | 'PENDING';
-    total_brut: number;
-    total_deductions: number;
-    total_net: number;
-    employee_count: number;
-    employees: PayrollEmployee[];
+    id: string; period_start: string; period_end: string;
+    status: 'PAID' | 'PENDING'; total_brut: number; total_deductions: number;
+    total_net: number; employee_count: number; employees: PayrollEmployee[];
   };
 }
 
@@ -162,11 +149,11 @@ export default function PayrollDetailModal({ isOpen, onClose, payrollData }: Pay
     alert(`Détails complets de ${employee.employee_name}\n\nMatricule: ${employee.employee_matricule}\nSalaire de base: ${employee.base_salary.toLocaleString('fr-FR')} f CFA\nHeures supp: ${employee.overtime_hours}h\nPrimes: ${employee.bonuses.toLocaleString('fr-FR')} f CFA\nAvances: ${employee.advances.toLocaleString('fr-FR')} f CFA\nDéductions: ${employee.deductions.toLocaleString('fr-FR')} f CFA\nBrut: ${employee.gross_salary.toLocaleString('fr-FR')} f CFA\nNet: ${employee.net_salary.toLocaleString('fr-FR')} f CFA`);
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl my-8">
+ return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto modal-overlay">
+      <div className="app-card-solid w-full max-w-6xl my-8 overflow-hidden rounded-xl">
         {/* Header avec gradient violet */}
-        <div className="bg-gradient-to-r from-purple-600 to-indigo-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+        <div className="bg-gradient-to-r from-purple-600 to-indigo-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div>
             <h3 className="text-xl font-bold">
               Détails de la Paie - Paie {new Date(payrollData.period_start).toLocaleDateString('fr-FR')} - {new Date(payrollData.period_end).toLocaleDateString('fr-FR')}
@@ -176,24 +163,16 @@ export default function PayrollDetailModal({ isOpen, onClose, payrollData }: Pay
                 {new Date(payrollData.period_start).toLocaleDateString('fr-FR')} au {new Date(payrollData.period_end).toLocaleDateString('fr-FR')}
               </span>
               {payrollData.status === 'PAID' && (
-                <span className="px-2 py-0.5 bg-emerald-500 text-white text-xs rounded-full font-medium">
-                  PAYÉ
-                </span>
+                <span className="px-2 py-0.5 bg-emerald-500 text-white text-xs rounded-full font-medium">PAYÉ</span>
               )}
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrintAll}
-              disabled={printing}
-              className="bg-white/20 hover:bg-white/30 disabled:bg-white/10 px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors"
-            >
-              <Printer className="w-4 h-4" />
-              {printing ? 'Impression...' : 'Imprimer tous les bulletins'}
+            <button onClick={handlePrintAll} disabled={printing}
+              className="bg-white/20 hover:bg-white/30 disabled:bg-white/10 px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors">
+              <Printer className="w-4 h-4" /> {printing ? 'Impression...' : 'Imprimer tous les bulletins'}
             </button>
-            <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg transition-colors">
-              <X className="w-5 h-5" />
-            </button>
+            <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg transition-colors"><X className="w-5 h-5" /></button>
           </div>
         </div>
 
@@ -218,77 +197,53 @@ export default function PayrollDetailModal({ isOpen, onClose, payrollData }: Pay
             </div>
           </div>
 
-          {/* Tableau détaillé des employés */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          {/* Tableau détaillé */}
+          <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
             <div className="overflow-x-auto max-h-96 overflow-y-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 sticky top-0 z-10">
+                <thead className="bg-[var(--app-card-hover)] sticky top-0 z-10">
                   <tr>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">Employé</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Base</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">H. Sup</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Primes</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Avances</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Déduct.</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Brut</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">Net</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">Actions</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">Employé</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Base</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">H. Sup</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Primes</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Avances</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Déduct.</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Brut</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">Net</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {payrollData.employees.map((employee, index) => (
-                    <tr key={index} className="hover:bg-slate-50 transition-colors">
+                    <tr key={index} className="hover:bg-[var(--app-card-hover)] transition-colors">
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{employee.employee_name}</div>
-                        <div className="text-xs text-slate-500">{employee.employee_matricule}</div>
+                        <div className="font-medium app-text">{employee.employee_name}</div>
+                        <div className="text-xs app-text-muted">{employee.employee_matricule}</div>
                       </td>
-                      <td className="px-4 py-3 text-right font-medium text-slate-900">
-                        {employee.base_salary.toLocaleString('fr-FR')}
-                      </td>
-                      <td className="px-4 py-3 text-center text-slate-600">
+                      <td className="px-4 py-3 text-right font-medium app-text">{employee.base_salary.toLocaleString('fr-FR')}</td>
+                      <td className="px-4 py-3 text-center app-text-secondary">
                         {employee.overtime_hours > 0 ? `${employee.overtime_hours}h` : '0.0h'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {employee.bonuses > 0 ? (
-                          <span className="text-emerald-600 font-medium">+{employee.bonuses.toLocaleString('fr-FR')}</span>
-                        ) : (
-                          <span className="text-slate-400">-0</span>
-                        )}
+                        {employee.bonuses > 0 ? <span className="text-emerald-600 font-medium">+{employee.bonuses.toLocaleString('fr-FR')}</span> : <span className="app-text-muted">-0</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {employee.advances > 0 ? (
-                          <span className="text-amber-600 font-medium">-{employee.advances.toLocaleString('fr-FR')}</span>
-                        ) : (
-                          <span className="text-slate-400">-0</span>
-                        )}
+                        {employee.advances > 0 ? <span className="text-amber-600 font-medium">-{employee.advances.toLocaleString('fr-FR')}</span> : <span className="app-text-muted">-0</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {employee.deductions > 0 ? (
-                          <span className="text-red-600 font-medium">-{employee.deductions.toLocaleString('fr-FR')}</span>
-                        ) : (
-                          <span className="text-slate-400">-0</span>
-                        )}
+                        {employee.deductions > 0 ? <span className="text-red-600 font-medium">-{employee.deductions.toLocaleString('fr-FR')}</span> : <span className="app-text-muted">-0</span>}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900">
-                        {employee.gross_salary.toLocaleString('fr-FR')}
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                        {employee.net_salary.toLocaleString('fr-FR')}
-                      </td>
+                      <td className="px-4 py-3 text-right font-bold app-text">{employee.gross_salary.toLocaleString('fr-FR')}</td>
+                      <td className="px-4 py-3 text-right font-bold text-emerald-600">{employee.net_salary.toLocaleString('fr-FR')}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => handlePrintSingle(employee)}
-                            className="p-1.5 text-purple-600 hover:bg-purple-50 rounded transition-colors"
-                            title="Imprimer bulletin"
-                          >
+                          <button onClick={() => handlePrintSingle(employee)}
+                            className="p-1.5 text-purple-600 hover:bg-purple-50 rounded transition-colors" title="Imprimer bulletin">
                             <Printer className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => handleViewDetails(employee)}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded transition-colors"
-                            title="Voir détails"
-                          >
+                          <button onClick={() => handleViewDetails(employee)}
+                            className="p-1.5 app-text-secondary hover:bg-[var(--app-card-hover)] rounded transition-colors" title="Voir détails">
                             <Eye className="w-4 h-4" />
                           </button>
                         </div>

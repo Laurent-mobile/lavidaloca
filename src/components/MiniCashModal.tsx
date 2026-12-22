@@ -1,9 +1,10 @@
+// src/components/MiniCashModal.tsx
 'use client';
 import { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   Wallet, Plus, TrendingDown, Package, X, CheckCircle2,
-  AlertCircle, FileText, Loader2, Landmark
+  AlertCircle, FileText, Loader2, Landmark, ShieldAlert, Info, Banknote
 } from 'lucide-react';
 
 interface Props {
@@ -40,38 +41,50 @@ interface Dot {
   created_at: string;
 }
 
-interface HistoryItem {
-  id: string;
-  type: 'dot' | 'expense';
-  date: string;
-  description: string;
-  amount: number;
-  balanceAfter: number | null;
-  paymentMethod: string;
-  reference: string | null | undefined;
-  category: string | null;
-  provider: string | null | undefined;
-  impactStock: boolean;
-  stockQty: number | null | undefined;
-}
-
-const CATEGORIES = [
-  'Fournitures bureau',
-  'Entretien & nettoyage',
-  'Courses urgentes',
-  'Transport',
-  'Réparations',
-  'Alimentation staff',
-  'Divers',
+// ✅ TOUTES les catégories de dépenses sont autorisées
+const ALL_CATEGORIES = [
+  // Dépenses courantes
+  { id: 'COURSES_URGENTES', label: '🛒 Courses urgentes', group: 'Courantes' },
+  { id: 'FOURNITURES_BUREAU', label: '📎 Fournitures bureau', group: 'Courantes' },
+  { id: 'ENTRETIEN', label: '🧹 Entretien & nettoyage', group: 'Courantes' },
+  { id: 'TRANSPORT_LOCAL', label: '🚗 Transport local', group: 'Courantes' },
+  { id: 'ALIMENTATION_STAFF', label: '🍽️ Alimentation staff', group: 'Courantes' },
+  { id: 'PETITES_REPARATIONS', label: '🔧 Petites réparations', group: 'Courantes' },
+  // Paiements fournisseurs
+  { id: 'PAIEMENT_FOURNISSEUR', label: '🤝 Paiement fournisseur', group: 'Fournisseurs' },
+  { id: 'ACHATS_STOCK', label: '📦 Achats stock', group: 'Fournisseurs' },
+  // Maintenance
+  { id: 'MAINTENANCE', label: '🔨 Maintenance (gros travaux)', group: 'Maintenance' },
+  { id: 'EQUIPEMENT', label: '⚙️ Équipement', group: 'Maintenance' },
+  // Salaires
+  { id: 'SALAIRE', label: '💼 Salaire', group: 'Salaires' },
+  { id: 'AVANCE_EMPLOYE', label: '💰 Avance employé', group: 'Salaires' },
+  // Factures
+  { id: 'FACTURE_EAU', label: '💧 Facture eau', group: 'Factures' },
+  { id: 'FACTURE_ELEC', label: '⚡ Facture électricité', group: 'Factures' },
+  { id: 'LOYER', label: '🏠 Loyer', group: 'Factures' },
+  { id: 'INTERNET', label: '📡 Internet/Téléphone', group: 'Factures' },
+  // Divers
+  { id: 'DIVERS', label: '📦 Divers', group: 'Divers' },
 ];
 
-const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'CARD'];
+const GROUP_COLORS: Record<string, string> = {
+  'Courantes': 'bg-blue-100 text-blue-800',
+  'Fournisseurs': 'bg-purple-100 text-purple-800',
+  'Maintenance': 'bg-orange-100 text-orange-800',
+  'Salaires': 'bg-emerald-100 text-emerald-800',
+  'Factures': 'bg-red-100 text-red-800',
+  'Divers': 'bg-slate-100 text-slate-800',
+};
 
-// ✅ Classes Tailwind statiques (les classes construites dynamiquement sont purgées au build)
+const PAYMENT_METHODS = ['CASH', 'MOBILE_MONEY', 'CARD', 'CHECK', 'TRANSFER'];
+
 const METHOD_STYLES: Record<string, string> = {
   CASH: 'border-emerald-500 bg-emerald-50 text-emerald-700',
   CHECK: 'border-blue-500 bg-blue-50 text-blue-700',
   TRANSFER: 'border-purple-500 bg-purple-50 text-purple-700',
+  MOBILE_MONEY: 'border-amber-500 bg-amber-50 text-amber-700',
+  CARD: 'border-indigo-500 bg-indigo-50 text-indigo-700',
 };
 
 const money = (n: number) => Number(n || 0).toLocaleString('fr-FR');
@@ -87,13 +100,11 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
   const [stockItems, setStockItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'dots' | 'expenses'>('all');
-
-  // Comptes bancaires pour dotations chèque/virement
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
 
   const [expenseForm, setExpenseForm] = useState({
-    category: 'Courses urgentes',
+    category: 'COURSES_URGENTES',
     description: '',
     amount: '',
     payment_method: 'CASH',
@@ -112,56 +123,23 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     notes: '',
   });
 
+  // ✅ Regroupement des catégories par groupe
+  const categoriesByGroup = useMemo(() => {
+    const groups: Record<string, typeof ALL_CATEGORIES> = {};
+    ALL_CATEGORIES.forEach(cat => {
+      if (!groups[cat.group]) groups[cat.group] = [];
+      groups[cat.group].push(cat);
+    });
+    return groups;
+  }, []);
+
   useEffect(() => {
     if (isOpen && siteId) {
       loadData();
       loadStockItems();
       loadBankAccounts();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, siteId]);
-
-  // ✅ Fusion et tri des dotations + dépenses pour l'historique unifié
-  // IMPORTANT : ce hook doit rester AVANT tout return conditionnel
-  const unifiedHistory = useMemo<HistoryItem[]>(() => {
-    const dotsList: HistoryItem[] = dots.map(d => ({
-      id: d.id,
-      type: 'dot' as const,
-      date: d.created_at || d.dot_date,
-      description: 'Dotation de caisse',
-      amount: Number(d.amount),
-      balanceAfter: Number(d.balance_after),
-      paymentMethod: d.payment_method || 'CASH',
-      reference: d.reference,
-      category: null,
-      provider: null,
-      impactStock: false,
-      stockQty: null,
-    }));
-
-    const expensesList: HistoryItem[] = expenses.map(e => ({
-      id: e.id,
-      type: 'expense' as const,
-      date: e.created_at || e.expense_date,
-      description: e.description,
-      amount: Number(e.amount),
-      balanceAfter: null,
-      paymentMethod: e.payment_method,
-      reference: null,
-      category: e.category,
-      provider: e.provider_name,
-      impactStock: e.impact_stock,
-      stockQty: e.stock_quantity,
-    }));
-
-    const combined = [...dotsList, ...expensesList].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    if (historyFilter === 'dots') return combined.filter(i => i.type === 'dot');
-    if (historyFilter === 'expenses') return combined.filter(i => i.type === 'expense');
-    return combined;
-  }, [dots, expenses, historyFilter]);
 
   const loadData = async () => {
     setLoading(true);
@@ -206,7 +184,6 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     setStockItems(data || []);
   };
 
-  // Charger les comptes bancaires
   const loadBankAccounts = async () => {
     try {
       const { data } = await supabase
@@ -231,10 +208,35 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     }
 
     const amount = Number(expenseForm.amount);
+    if (amount <= 0) {
+      alert('Le montant doit être supérieur à 0');
+      return;
+    }
+
+    // ✅ CONTRÔLE STRICT DU SOLDE
     if (amount > balance) {
-      if (!confirm(`⚠️ Le montant (${money(amount)} fcfa) dépasse le solde (${money(balance)} fcfa). Continuer ?`)) {
-        return;
-      }
+      const deficit = amount - balance;
+      const proceed = confirm(
+        `⚠️ SOLDE INSUFFISANT !\n\n` +
+        `💰 Solde actuel : ${money(balance)} fcfa\n` +
+        `💸 Montant demandé : ${money(amount)} fcfa\n` +
+        `❌ Déficit : ${money(deficit)} fcfa\n\n` +
+        `Voulez-vous quand même enregistrer cette dépense ?\n` +
+        `(La mini caisse passera en solde négatif)`
+      );
+      if (!proceed) return;
+    } else if (amount > balance * 0.8) {
+      // Alerte préventive si la dépense consomme plus de 80% du solde
+      const remaining = balance - amount;
+      const proceed = confirm(
+        `⚠️ ATTENTION — Dépense importante\n\n` +
+        `💰 Solde actuel : ${money(balance)} fcfa\n` +
+        `💸 Montant : ${money(amount)} fcfa\n` +
+        `📉 Solde restant : ${money(remaining)} fcfa (${((remaining / balance) * 100).toFixed(1)}%)\n\n` +
+        `Pensez à doter la caisse prochainement.\n` +
+        `Continuer ?`
+      );
+      if (!proceed) return;
     }
 
     if (expenseForm.impact_stock) {
@@ -251,7 +253,6 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-
       const { error: expErr } = await supabase
         .from('mini_cash_expenses')
         .insert({
@@ -274,48 +275,38 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
 
       if (expenseForm.impact_stock && expenseForm.stock_item_id) {
         const qty = Number(expenseForm.stock_quantity);
-
-        const { data: item, error: findErr } = await supabase
+        const { data: item } = await supabase
           .from('stock_items')
           .select('id, name, current_stock, unit')
           .eq('id', expenseForm.stock_item_id)
           .single();
 
-        if (findErr || !item) {
-          throw new Error(`Article de stock introuvable (ID: ${expenseForm.stock_item_id})`);
+        if (item) {
+          const newStock = Number(item.current_stock || 0) + qty;
+          await supabase.from('stock_items').update({ current_stock: newStock }).eq('id', item.id);
+
+          await supabase.from('stock_movements').insert({
+            site_id: siteId,
+            stock_item_id: item.id,
+            movement_type: 'IN',
+            quantity: qty,
+            reason: `Achat mini caisse: ${expenseForm.description}`,
+            performed_by: user?.id,
+          });
+
+          alert(
+            `✅ Dépense enregistrée et stock mis à jour\n` +
+            `📦 +${qty} ${item.name} (${item.unit})\n` +
+            `📊 Nouveau stock : ${newStock} ${item.unit}\n` +
+            `💰 Nouveau solde caisse : ${money(balance - amount)} fcfa`
+          );
         }
-
-        const newStock = Number(item.current_stock || 0) + qty;
-
-        const { error: updateErr } = await supabase
-          .from('stock_items')
-          .update({ current_stock: newStock })
-          .eq('id', item.id);
-
-        if (updateErr) throw updateErr;
-
-        try {
-          await supabase
-            .from('stock_movements')
-            .insert({
-              site_id: siteId,
-              stock_item_id: item.id,
-              movement_type: 'IN',
-              quantity: qty,
-              reason: `Achat mini caisse: ${expenseForm.description}`,
-              performed_by: user?.id,
-            });
-        } catch (moveErr: any) {
-          console.warn('Mouvement de stock non créé:', moveErr.message);
-        }
-
-        alert(`✅ Dépense enregistrée\n📦 +${qty} ${item.name} (${item.unit}) ajoutés au stock\n📊 Nouveau stock : ${newStock} ${item.unit}`);
       } else {
-        alert('✅ Dépense enregistrée');
+        alert(`✅ Dépense enregistrée\n💰 Nouveau solde caisse : ${money(balance - amount)} fcfa`);
       }
 
       setExpenseForm({
-        category: 'Courses urgentes',
+        category: 'COURSES_URGENTES',
         description: '',
         amount: '',
         payment_method: 'CASH',
@@ -336,111 +327,136 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     setLoading(false);
   };
 
-  // Dotation avec création automatique de transaction bancaire
-  const handleAddDot = async () => {
-    if (!dotForm.amount) {
-      alert('Montant obligatoire');
+const handleAddDot = async () => {
+  if (!dotForm.amount) {
+    alert('Montant obligatoire');
+    return;
+  }
+
+  if (dotForm.payment_method !== 'CASH') {
+    if (!dotForm.reference) {
+      alert('⚠️ La référence (N° chèque ou N° virement) est obligatoire.');
       return;
     }
-
-    // Validation pour chèque/virement
-    if (dotForm.payment_method !== 'CASH') {
-      if (!dotForm.reference) {
-        alert('⚠️ La référence (N° chèque ou N° virement) est obligatoire.');
-        return;
-      }
-      if (!selectedBankAccountId) {
-        alert('⚠️ Veuillez sélectionner le compte bancaire de dépôt.');
-        return;
-      }
+    if (!selectedBankAccountId) {
+      alert('⚠️ Veuillez sélectionner le compte bancaire de dépôt.');
+      return;
     }
+  }
 
-    setLoading(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const amount = Number(dotForm.amount);
-      const newBalance = balance + amount;
+  setLoading(true);
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    const amount = Number(dotForm.amount);
+    const newBalance = balance + amount;
 
-      // 1. Insérer la dotation dans mini_cash_dots
-      const { data: dotData, error: dotErr } = await supabase
-        .from('mini_cash_dots')
+    // 1. Insérer la dotation dans mini_cash_dots
+    const { data: dotData, error: dotErr } = await supabase
+      .from('mini_cash_dots')
+      .insert({
+        site_id: siteId,
+        dot_date: new Date().toISOString().split('T')[0],
+        amount: amount,
+        payment_method: dotForm.payment_method,
+        reference: dotForm.reference || null,
+        balance_after: newBalance,
+        notes: dotForm.notes || null,
+        created_by: user?.id,
+      })
+      .select('id')
+      .single();
+
+    if (dotErr) throw dotErr;
+
+    // 2. ✅ SI CHÈQUE OU VIREMENT → Transaction bancaire AUTO-RAPPROCHÉE
+    if (dotForm.payment_method !== 'CASH' && selectedBankAccountId && dotData?.id) {
+      const isCheck = dotForm.payment_method === 'CHECK';
+      const now = new Date().toISOString();
+
+      // a. Créer la transaction directement en statut RECONCILED
+      const { error: bankErr } = await supabase
+        .from('bank_transactions')
         .insert({
           site_id: siteId,
-          dot_date: new Date().toISOString().split('T')[0],
+          bank_account_id: selectedBankAccountId,
+          reference: dotForm.reference,
+          transaction_type: isCheck ? 'CHECK' : 'TRANSFER',
+          direction: 'EXPENSE', // ✅ Sortie de la banque vers la mini caisse
           amount: amount,
-          payment_method: dotForm.payment_method,
-          reference: dotForm.reference || null,
-          balance_after: newBalance,
-          notes: dotForm.notes || null,
-          created_by: user?.id,
-        })
-        .select('id')
-        .single();
+          counterparty: 'Mini Caisse - Ravitaillement',
+          description: `Ravitaillement mini caisse par ${isCheck ? 'chèque' : 'virement'} N° ${dotForm.reference}`,
+          transaction_date: new Date().toISOString().split('T')[0],
+          status: 'RECONCILED', // ✅ AUTO-RAPPROCHÉ
+          reconciled_at: now,   // ✅ Date de rapprochement immédiate
+          source_table: 'mini_cash_dots',
+          source_id: dotData.id,
+          notes: `🔄 Ravitaillement automatique — Mini caisse dotée de ${money(amount)} fcfa`,
+        });
 
-      if (dotErr) throw dotErr;
+      if (bankErr) {
+        console.warn('Transaction bancaire non créée:', bankErr.message);
+        alert(`⚠️ Dotation enregistrée mais transaction bancaire échouée : ${bankErr.message}`);
+      } else {
+        // b. ✅ DÉBITER IMMÉDIATEMENT le solde du compte bancaire
+        const { data: account } = await supabase
+          .from('bank_accounts')
+          .select('current_balance')
+          .eq('id', selectedBankAccountId)
+          .single();
 
-      // 2. SI CHÈQUE OU VIREMENT → Créer la transaction bancaire automatiquement
-      if (dotForm.payment_method !== 'CASH' && selectedBankAccountId && dotData?.id) {
-        const isCheck = dotForm.payment_method === 'CHECK';
-
-        const { error: bankErr } = await supabase
-          .from('bank_transactions')
-          .insert({
-            site_id: siteId,
-            bank_account_id: selectedBankAccountId,
-            reference: dotForm.reference,
-            transaction_type: isCheck ? 'CHECK' : 'TRANSFER',
-            direction: 'INCOME',
-            amount: amount,
-            counterparty: 'Mini Caisse - Dotation',
-            description: `Dotation mini caisse par ${isCheck ? 'chèque' : 'virement'} N° ${dotForm.reference}${dotForm.notes ? ' - ' + dotForm.notes : ''}`,
-            transaction_date: new Date().toISOString().split('T')[0],
-            status: 'PENDING',
-            source_table: 'mini_cash_dots',
-            source_id: dotData.id,
-            notes: `Dotation mini caisse - Solde après: ${newBalance} fcfa`,
-          });
-
-        if (bankErr) {
-          console.warn('Transaction bancaire non créée:', bankErr.message);
-          alert(`⚠️ Dotation enregistrée mais transaction bancaire échouée : ${bankErr.message}`);
+        if (account) {
+          const newBankBalance = Number(account.current_balance) - amount;
+          await supabase
+            .from('bank_accounts')
+            .update({ current_balance: newBankBalance })
+            .eq('id', selectedBankAccountId);
         }
       }
-
-      const methodLabel = dotForm.payment_method === 'CASH' ? 'espèces'
-        : dotForm.payment_method === 'CHECK' ? `chèque N° ${dotForm.reference}`
-        : `virement N° ${dotForm.reference}`;
-
-      let successMsg = `✅ Caisse dotée de ${money(amount)} fcfa par ${methodLabel}`;
-      if (dotForm.payment_method !== 'CASH') {
-        successMsg += `\n🏦 Transaction bancaire créée (statut: En attente de rapprochement)`;
-      }
-      alert(successMsg);
-
-      setDotForm({ amount: '', payment_method: 'CASH', reference: '', notes: '' });
-      setSelectedBankAccountId(bankAccounts[0]?.id || '');
-      setActiveTab('dashboard');
-      loadData();
-      onSuccess?.();
-    } catch (e: any) {
-      console.error('Erreur dotation:', e);
-      alert('Erreur: ' + e.message);
     }
-    setLoading(false);
-  };
 
-  // ✅ Le return conditionnel vient APRÈS tous les hooks
+    const methodLabel = dotForm.payment_method === 'CASH' ? 'espèces'
+      : dotForm.payment_method === 'CHECK' ? `chèque N° ${dotForm.reference}`
+      : `virement N° ${dotForm.reference}`;
+
+    let successMsg = `✅ Caisse dotée de ${money(amount)} fcfa par ${methodLabel}`;
+    if (dotForm.payment_method !== 'CASH') {
+      successMsg += `\n🏦 Transaction bancaire créée et AUTO-RAPPROCHÉE\n💰 Compte bancaire débité immédiatement`;
+    }
+    alert(successMsg);
+
+    setDotForm({ amount: '', payment_method: 'CASH', reference: '', notes: '' });
+    setSelectedBankAccountId(bankAccounts[0]?.id || '');
+    setActiveTab('dashboard');
+    loadData();
+    onSuccess?.();
+  } catch (e: any) {
+    console.error('Erreur dotation:', e);
+    alert('Erreur: ' + e.message);
+  }
+  setLoading(false);
+};
+
   if (!isOpen) return null;
 
+  // ✅ Indicateur visuel du solde
+  const balanceStatus = balance <= 0
+    ? { color: 'bg-red-50 border-red-300 text-red-900', label: '🚨 SOLDE NÉGATIF — Doter URGEMMENT', icon: '🚨' }
+    : balance < 10000
+    ? { color: 'bg-orange-50 border-orange-300 text-orange-900', label: '⚠️ Solde faible', icon: '⚠️' }
+    : balance < 50000
+    ? { color: 'bg-amber-50 border-amber-300 text-amber-900', label: '💡 Solde modéré', icon: '💡' }
+    : { color: 'bg-emerald-50 border-emerald-300 text-emerald-900', label: '✅ Solde suffisant', icon: '✅' };
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
-        <div className="bg-gradient-to-r from-amber-600 to-orange-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl flex-shrink-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl overflow-hidden">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-amber-600 to-orange-600 text-white px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">
             <Wallet className="w-6 h-6" />
             <div>
               <h2 className="text-xl font-bold">Mini Caisse</h2>
-              <p className="text-xs text-amber-100">Gestion des besoins courants</p>
+              <p className="text-xs text-amber-100">Tous les décaissements de l'établissement</p>
             </div>
           </div>
           <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
@@ -448,7 +464,8 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
           </button>
         </div>
 
-        <div className="flex gap-2 border-b border-slate-200 px-6 pt-4 flex-shrink-0">
+        {/* Onglets */}
+        <div className="flex gap-2 border-b border-[var(--app-border)] px-6 pt-4 flex-shrink-0">
           {[
             { id: 'dashboard', label: 'Tableau de bord', icon: Wallet },
             { id: 'expense', label: 'Nouvelle dépense', icon: TrendingDown },
@@ -461,11 +478,10 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
               className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${
                 activeTab === tab.id
                   ? 'border-b-2 border-amber-600 text-amber-700'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'app-text-secondary hover:app-text'
               }`}
             >
-              <tab.icon className="w-4 h-4" />
-              {tab.label}
+              <tab.icon className="w-4 h-4" /> {tab.label}
             </button>
           ))}
         </div>
@@ -479,13 +495,42 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
             <>
               {activeTab === 'dashboard' && (
                 <div className="space-y-6">
-                  <div className={`p-6 rounded-xl border-2 ${balance > 10000 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
-                    <div className="text-sm text-slate-600 mb-2">Solde actuel</div>
-                    <div className={`text-4xl font-bold ${balance > 10000 ? 'text-emerald-900' : 'text-red-900'}`}>
-                      {money(balance)} FCFA
+                  {/* ✅ Solde avec indicateur visuel */}
+                  <div className={`p-6 rounded-xl border-2 ${balanceStatus.color}`}>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="text-sm font-medium">Solde actuel</div>
+                      <div className="text-2xl">{balanceStatus.icon}</div>
                     </div>
-                    <div className="text-xs text-slate-500 mt-2">
-                      {balance > 10000 ? '✅ Solde suffisant' : '⚠️ Solde faible — Pensez à doter la caisse'}
+                    <div className="text-4xl font-bold">{money(balance)} FCFA</div>
+                    <div className="text-xs mt-2 font-semibold">{balanceStatus.label}</div>
+                  </div>
+
+                  {/* ✅ Info : toutes les dépenses passent par ici */}
+                  <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
+                    <div className="flex items-start gap-3">
+                      <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                      <div className="flex-1">
+                        <h4 className="font-bold text-blue-900 text-sm mb-2">
+                          💡 La mini caisse centralise TOUS les paiements
+                        </h4>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+                          {Object.entries(categoriesByGroup).map(([group, cats]) => (
+                            <div key={group}>
+                              <div className={`font-semibold mb-1 px-2 py-0.5 rounded inline-block ${GROUP_COLORS[group]}`}>
+                                {group}
+                              </div>
+                              <ul className="space-y-0.5 text-blue-800 ml-1">
+                                {cats.slice(0, 4).map(c => (
+                                  <li key={c.id}>• {c.label}</li>
+                                ))}
+                                {cats.length > 4 && (
+                                  <li className="text-blue-600 italic">+ {cats.length - 4} autres</li>
+                                )}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -503,26 +548,31 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                   </div>
 
                   <div>
-                    <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2">
-                      <TrendingDown className="w-5 h-5 text-red-600" />
-                      Dernières dépenses
+                    <h3 className="font-bold app-text mb-3 flex items-center gap-2">
+                      <TrendingDown className="w-5 h-5 text-red-600" /> Dernières dépenses
                     </h3>
                     {expenses.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-4">Aucune dépense enregistrée</p>
+                      <p className="text-sm app-text-muted text-center py-4">Aucune dépense enregistrée</p>
                     ) : (
                       <div className="space-y-2 max-h-60 overflow-y-auto">
                         {expenses.slice(0, 10).map(exp => (
-                          <div key={exp.id} className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between">
+                          <div
+                            key={exp.id}
+                            className="bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-lg p-3 flex items-center justify-between"
+                          >
                             <div className="flex-1 min-w-0">
-                              <div className="font-medium text-slate-900 text-sm truncate">{exp.description}</div>
-                              <div className="text-xs text-slate-500 mt-0.5">
-                                {exp.category} • {new Date(exp.expense_date).toLocaleDateString('fr-FR')}
-                                {exp.impact_stock && <span className="ml-2 text-amber-600">📦 Stock impacté</span>}
+                              <div className="font-medium app-text text-sm truncate">{exp.description}</div>
+                              <div className="text-xs app-text-muted mt-0.5 flex items-center gap-2">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] ${GROUP_COLORS[ALL_CATEGORIES.find(c => c.id === exp.category)?.group || 'Divers']}`}>
+                                  {exp.category}
+                                </span>
+                                <span>{new Date(exp.expense_date).toLocaleDateString('fr-FR')}</span>
+                                {exp.impact_stock && <span className="text-amber-600">📦 Stock</span>}
                               </div>
                             </div>
                             <div className="text-right flex-shrink-0 ml-3">
                               <div className="font-bold text-red-600">-{money(exp.amount)} fcfa</div>
-                              <div className="text-xs text-slate-500">{exp.payment_method}</div>
+                              <div className="text-xs app-text-muted">{exp.payment_method}</div>
                             </div>
                           </div>
                         ))}
@@ -534,84 +584,125 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
 
               {activeTab === 'expense' && (
                 <div className="space-y-4">
-                  <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                    <TrendingDown className="w-5 h-5 text-red-600" />
-                    Nouvelle dépense
+                  {/* ✅ Alerte solde */}
+                  <div className={`p-4 rounded-lg border-2 ${balanceStatus.color}`}>
+                    <div className="flex items-center gap-3">
+                      <Banknote className="w-6 h-6" />
+                      <div className="flex-1">
+                        <div className="font-bold">Solde disponible : {money(balance)} fcfa</div>
+                        <div className="text-xs mt-0.5">{balanceStatus.label}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 className="font-bold app-text flex items-center gap-2">
+                    <TrendingDown className="w-5 h-5 text-red-600" /> Nouvelle dépense
                   </h3>
+
+                  {/* Catégorie groupée */}
+                  <div>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">
+                      Catégorie de dépense *
+                    </label>
+                    <select
+                      value={expenseForm.category}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
+                      className="w-full app-input px-3 py-2"
+                    >
+                      {Object.entries(categoriesByGroup).map(([group, cats]) => (
+                        <optgroup key={group} label={`── ${group} ──`}>
+                          {cats.map(cat => (
+                            <option key={cat.id} value={cat.id}>{cat.label}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Catégorie *</label>
-                      <select
-                        value={expenseForm.category}
-                        onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                      >
-                        {CATEGORIES.map(cat => (
-                          <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Montant (FCFA) *</label>
+                      <label className="block text-sm font-medium app-text-secondary mb-1">
+                        Montant (FCFA) *
+                      </label>
                       <input
                         type="number"
                         value={expenseForm.amount}
                         onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
                         placeholder="0"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                        className="w-full app-input px-3 py-2"
                       />
+                      {/* ✅ Indicateur en temps réel */}
+                      {expenseForm.amount && Number(expenseForm.amount) > 0 && (
+                        <div className={`text-xs mt-1 font-medium ${
+                          Number(expenseForm.amount) > balance
+                            ? 'text-red-600'
+                            : Number(expenseForm.amount) > balance * 0.8
+                            ? 'text-amber-600'
+                            : 'text-emerald-600'
+                        }`}>
+                          {Number(expenseForm.amount) > balance
+                            ? `⚠️ Dépassera le solde de ${money(Number(expenseForm.amount) - balance)} fcfa`
+                            : `✅ Reste après : ${money(balance - Number(expenseForm.amount))} fcfa`}
+                        </div>
+                      )}
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Description *</label>
-                    <input
-                      type="text"
-                      value={expenseForm.description}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
-                      placeholder="Ex: Achat de papier toilette, réparation robinet..."
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Mode de paiement</label>
+                      <label className="block text-sm font-medium app-text-secondary mb-1">
+                        Mode de paiement
+                      </label>
                       <select
                         value={expenseForm.payment_method}
                         onChange={(e) => setExpenseForm({ ...expenseForm, payment_method: e.target.value })}
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                        className="w-full app-input px-3 py-2"
                       >
                         {PAYMENT_METHODS.map(m => (
                           <option key={m} value={m}>{m}</option>
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">
+                      Description *
+                    </label>
+                    <input
+                      type="text"
+                      value={expenseForm.description}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                      placeholder="Ex: Paiement facture Orca, Réparation clim chambre 201..."
+                      className="w-full app-input px-3 py-2"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">Fournisseur</label>
+                      <label className="block text-sm font-medium app-text-secondary mb-1">
+                        Fournisseur / Bénéficiaire
+                      </label>
                       <input
                         type="text"
                         value={expenseForm.provider_name}
                         onChange={(e) => setExpenseForm({ ...expenseForm, provider_name: e.target.value })}
-                        placeholder="Nom du fournisseur"
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                        placeholder="Nom du fournisseur..."
+                        className="w-full app-input px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium app-text-secondary mb-1">
+                        N° Reçu / Facture
+                      </label>
+                      <input
+                        type="text"
+                        value={expenseForm.receipt_number}
+                        onChange={(e) => setExpenseForm({ ...expenseForm, receipt_number: e.target.value })}
+                        placeholder="Optionnel"
+                        className="w-full app-input px-3 py-2"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">N° Reçu / Facture</label>
-                    <input
-                      type="text"
-                      value={expenseForm.receipt_number}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, receipt_number: e.target.value })}
-                      placeholder="Optionnel"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                    />
-                  </div>
-
-                  <div className="border border-slate-300 rounded-lg p-4 bg-slate-50">
+                  <div className="border border-[var(--app-border)] rounded-lg p-4 bg-[var(--app-card-hover)]">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -619,18 +710,17 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                         onChange={(e) => setExpenseForm({ ...expenseForm, impact_stock: e.target.checked })}
                         className="w-4 h-4"
                       />
-                      <Package className="w-4 h-4 text-slate-600" />
-                      <span className="text-sm font-medium">Cette dépense impacte le stock</span>
+                      <Package className="w-4 h-4 app-text-secondary" />
+                      <span className="text-sm font-medium app-text">Cette dépense impacte le stock</span>
                     </label>
-
                     {expenseForm.impact_stock && (
                       <div className="mt-3 space-y-3">
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1">Article *</label>
+                          <label className="block text-xs font-medium app-text-secondary mb-1">Article *</label>
                           <select
                             value={expenseForm.stock_item_id}
                             onChange={(e) => setExpenseForm({ ...expenseForm, stock_item_id: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                            className="w-full app-input px-3 py-2"
                           >
                             <option value="">-- Sélectionner --</option>
                             {stockItems.map(item => (
@@ -641,13 +731,15 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1">Quantité achetée *</label>
+                          <label className="block text-xs font-medium app-text-secondary mb-1">
+                            Quantité achetée *
+                          </label>
                           <input
                             type="number"
                             value={expenseForm.stock_quantity}
                             onChange={(e) => setExpenseForm({ ...expenseForm, stock_quantity: e.target.value })}
                             placeholder="0"
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                            className="w-full app-input px-3 py-2"
                           />
                         </div>
                       </div>
@@ -655,20 +747,20 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">Notes</label>
                     <textarea
                       value={expenseForm.notes}
                       onChange={(e) => setExpenseForm({ ...expenseForm, notes: e.target.value })}
                       rows={2}
                       placeholder="Observations supplémentaires..."
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      className="w-full app-input px-3 py-2"
                     />
                   </div>
 
                   <div className="flex gap-3 pt-2">
                     <button
                       onClick={() => setActiveTab('dashboard')}
-                      className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
+                      className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg"
                     >
                       Annuler
                     </button>
@@ -677,7 +769,11 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                       disabled={loading}
                       className="flex-1 bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
                     >
-                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                      {loading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4" />
+                      )}
                       Enregistrer la dépense
                     </button>
                   </div>
@@ -686,30 +782,30 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
 
               {activeTab === 'dot' && (
                 <div className="space-y-4">
-                  <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                    <Plus className="w-5 h-5 text-emerald-600" />
-                    Dotation de caisse
+                  <h3 className="font-bold app-text flex items-center gap-2">
+                    <Plus className="w-5 h-5 text-emerald-600" /> Dotation de caisse
                   </h3>
-
                   <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                     <div className="text-sm text-amber-900">
                       <strong>Solde actuel :</strong> {money(balance)} FCFA
                     </div>
                   </div>
-
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Montant à ajouter (FCFA) *</label>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">
+                      Montant à ajouter (FCFA) *
+                    </label>
                     <input
                       type="number"
                       value={dotForm.amount}
                       onChange={(e) => setDotForm({ ...dotForm, amount: e.target.value })}
                       placeholder="0"
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-lg"
+                      className="w-full app-input px-3 py-2 text-lg"
                     />
                   </div>
-
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Mode de paiement *</label>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">
+                      Mode de paiement *
+                    </label>
                     <div className="grid grid-cols-3 gap-2">
                       {[
                         { value: 'CASH', label: '💵 Espèces' },
@@ -723,7 +819,7 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                           className={`p-3 rounded-lg border-2 text-xs font-medium transition-colors ${
                             dotForm.payment_method === method.value
                               ? METHOD_STYLES[method.value]
-                              : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                              : 'border-[var(--app-border)] app-text-secondary hover:bg-[var(--app-card-hover)]'
                           }`}
                         >
                           {method.label}
@@ -735,34 +831,30 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                   {dotForm.payment_method !== 'CASH' && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                        <label className="block text-sm font-medium app-text-secondary mb-1">
                           {dotForm.payment_method === 'CHECK' ? 'N° de chèque *' : 'N° de virement *'}
                         </label>
                         <input
                           type="text"
                           value={dotForm.reference}
                           onChange={(e) => setDotForm({ ...dotForm, reference: e.target.value })}
-                          placeholder={dotForm.payment_method === 'CHECK' ? 'Ex: CHQ-123456' : 'Ex: VIR-789012'}
-                          className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                          className="w-full app-input px-3 py-2"
                           required
                         />
                       </div>
-
-                      {/* Sélection du compte bancaire */}
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">
-                          <Landmark className="w-4 h-4 inline mr-1" />
-                          Compte bancaire de dépôt *
+                        <label className="block text-sm font-medium app-text-secondary mb-1">
+                          <Landmark className="w-4 h-4 inline mr-1" /> Compte bancaire de dépôt *
                         </label>
                         {bankAccounts.length === 0 ? (
                           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900">
-                            ⚠️ Aucun compte bancaire configuré. Créez-en un dans le module <strong>Banque</strong>.
+                            ⚠️ Aucun compte bancaire configuré.
                           </div>
                         ) : (
                           <select
                             value={selectedBankAccountId}
                             onChange={(e) => setSelectedBankAccountId(e.target.value)}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                            className="w-full app-input px-3 py-2"
                             required
                           >
                             {bankAccounts.map(acc => (
@@ -772,28 +864,24 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                             ))}
                           </select>
                         )}
-                        <p className="text-xs text-slate-500 mt-1">
-                          ℹ️ Une transaction sera automatiquement créée dans ce compte (statut: En attente de rapprochement)
-                        </p>
                       </div>
                     </>
                   )}
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+                    <label className="block text-sm font-medium app-text-secondary mb-1">Notes</label>
                     <textarea
                       value={dotForm.notes}
                       onChange={(e) => setDotForm({ ...dotForm, notes: e.target.value })}
                       rows={2}
-                      placeholder="Ex: Dotation hebdomadaire du lundi..."
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      className="w-full app-input px-3 py-2"
                     />
                   </div>
 
                   <div className="flex gap-3 pt-2">
                     <button
                       onClick={() => setActiveTab('dashboard')}
-                      className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
+                      className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg"
                     >
                       Annuler
                     </button>
@@ -806,147 +894,116 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
                       Doter la caisse
                     </button>
                   </div>
-
-                  {dots.length > 0 && (
-                    <div className="mt-6">
-                      <h4 className="font-semibold text-slate-900 mb-3">Dernières dotations</h4>
-                      <div className="space-y-2 max-h-40 overflow-y-auto">
-                        {dots.map(dot => (
-                          <div key={dot.id} className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
-                            <div>
-                              <div className="text-sm font-medium text-emerald-900">
-                                {new Date(dot.dot_date).toLocaleDateString('fr-FR')}
-                              </div>
-                              <div className="text-xs text-emerald-700 flex items-center gap-1">
-                                {dot.payment_method === 'CASH' && '💵 Espèces'}
-                                {dot.payment_method === 'CHECK' && `📝 Chèque N° ${dot.reference || '—'}`}
-                                {dot.payment_method === 'TRANSFER' && `🏦 Virement N° ${dot.reference || '—'}`}
-                              </div>
-                              {dot.notes && <div className="text-xs text-emerald-600 mt-0.5">{dot.notes}</div>}
-                            </div>
-                            <div className="text-right">
-                              <div className="font-bold text-emerald-900">+{money(dot.amount)} fcfa</div>
-                              <div className="text-xs text-emerald-700">Solde: {money(dot.balance_after)}</div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 
               {activeTab === 'history' && (
                 <div className="space-y-4">
-                  <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-slate-600" />
-                    Historique complet (Dotations + Dépenses)
+                  <h3 className="font-bold app-text flex items-center gap-2">
+                    <FileText className="w-5 h-5 app-text-secondary" /> Historique complet
                   </h3>
-
-                  {/* Filtres rapides */}
                   <div className="flex gap-2 flex-wrap">
                     <button
                       onClick={() => setHistoryFilter('all')}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                        historyFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium ${
+                        historyFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-[var(--app-card-hover)] app-text'
                       }`}
                     >
                       📋 Tout ({dots.length + expenses.length})
                     </button>
                     <button
                       onClick={() => setHistoryFilter('dots')}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                        historyFilter === 'dots' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium ${
+                        historyFilter === 'dots' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'
                       }`}
                     >
                       💰 Dotations ({dots.length})
                     </button>
                     <button
                       onClick={() => setHistoryFilter('expenses')}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                        historyFilter === 'expenses' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700 hover:bg-red-100'
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium ${
+                        historyFilter === 'expenses' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700'
                       }`}
                     >
                       💸 Dépenses ({expenses.length})
                     </button>
                   </div>
 
-                  {/* Historique unifié */}
-                  {unifiedHistory.length === 0 ? (
-                    <p className="text-sm text-slate-500 text-center py-8">Aucune opération enregistrée</p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200">
-                          <tr>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Date</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Type</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Description</th>
-                            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Détail</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Montant</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Solde après</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {unifiedHistory.map((item) => (
-                            <tr key={`${item.type}-${item.id}`} className={`hover:bg-slate-50 ${item.type === 'dot' ? 'bg-emerald-50/30' : 'bg-red-50/30'}`}>
-                              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
-                                {new Date(item.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                                <div className="text-[10px] text-slate-400">
-                                  {new Date(item.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                                </div>
+                  <div className="overflow-x-auto border border-[var(--app-border)] rounded-lg">
+                    <table className="w-full text-sm">
+                      <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
+                        <tr>
+                          <th className="px-3 py-2 text-left text-xs font-semibold">Date</th>
+                          <th className="px-3 py-2 text-left text-xs font-semibold">Type</th>
+                          <th className="px-3 py-2 text-left text-xs font-semibold">Description</th>
+                          <th className="px-3 py-2 text-left text-xs font-semibold">Catégorie</th>
+                          <th className="px-3 py-2 text-right text-xs font-semibold">Montant</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--app-border)]">
+                        {[
+                          ...dots.map(d => ({
+                            type: 'dot' as const,
+                            date: d.dot_date,
+                            description: `Dotation (${d.payment_method || 'CASH'})`,
+                            category: 'DOTATION',
+                            amount: Number(d.amount),
+                          })),
+                          ...expenses.map(e => ({
+                            type: 'expense' as const,
+                            date: e.expense_date,
+                            description: e.description,
+                            category: e.category,
+                            amount: Number(e.amount),
+                          })),
+                        ]
+                          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                          .map((item, idx) => (
+                            <tr
+                              key={idx}
+                              className={item.type === 'dot' ? 'bg-emerald-50/30' : 'bg-red-50/30'}
+                            >
+                              <td className="px-3 py-2">
+                                {new Date(item.date).toLocaleDateString('fr-FR')}
                               </td>
                               <td className="px-3 py-2">
-                                {item.type === 'dot' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
-                                    💰 Dotation
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                    💸 Dépense
-                                  </span>
-                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    item.type === 'dot'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-red-100 text-red-800'
+                                  }`}
+                                >
+                                  {item.type === 'dot' ? '💰 Dotation' : '💸 Dépense'}
+                                </span>
                               </td>
-                              <td className="px-3 py-2 text-slate-900 max-w-xs truncate" title={item.description}>
-                                {item.description}
+                              <td className="px-3 py-2 app-text">{item.description}</td>
+                              <td className="px-3 py-2">
+                                <span className={`text-xs px-2 py-0.5 rounded ${GROUP_COLORS[ALL_CATEGORIES.find(c => c.id === item.category)?.group || 'Divers']}`}>
+                                  {item.category}
+                                </span>
                               </td>
-                              <td className="px-3 py-2 text-slate-600 text-xs">
-                                {item.type === 'dot' ? (
-                                  <>
-                                    <div>{item.paymentMethod === 'CASH' && '💵 Espèces'}</div>
-                                    {item.paymentMethod === 'CHECK' && `📝 Chèque N° ${item.reference || '—'}`}
-                                    {item.paymentMethod === 'TRANSFER' && `🏦 Virement N° ${item.reference || '—'}`}
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="inline-flex px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
-                                      {item.category}
-                                    </div>
-                                    {item.provider && <div className="mt-0.5">Fourn: {item.provider}</div>}
-                                    {item.impactStock && <div className="text-amber-600 mt-0.5">📦 Stock +{item.stockQty}</div>}
-                                  </>
-                                )}
-                              </td>
-                              <td className={`px-3 py-2 text-right font-bold ${item.type === 'dot' ? 'text-emerald-600' : 'text-red-600'}`}>
-                                {item.type === 'dot' ? '+' : '-'}{money(item.amount)} fcfa
-                              </td>
-                              <td className="px-3 py-2 text-right text-slate-700 font-medium">
-                                {item.balanceAfter ? money(item.balanceAfter) + ' fcfa' : '—'}
+                              <td
+                                className={`px-3 py-2 text-right font-bold ${
+                                  item.type === 'dot' ? 'text-emerald-600' : 'text-red-600'
+                                }`}
+                              >
+                                {item.type === 'dot' ? '+' : '-'}
+                                {money(item.amount)} fcfa
                               </td>
                             </tr>
                           ))}
-                        </tbody>
-                        <tfoot className="bg-slate-100 font-bold">
-                          <tr>
-                            <td colSpan={4} className="px-3 py-2 text-right text-slate-900">SOLDE ACTUEL :</td>
-                            <td colSpan={2} className={`px-3 py-2 text-right text-lg ${balance >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                              {money(balance)} fcfa
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-                  )}
+                      </tbody>
+                      <tfoot className="bg-[var(--app-card-hover)] font-bold">
+                        <tr>
+                          <td colSpan={4} className="px-3 py-2 text-right">SOLDE ACTUEL :</td>
+                          <td className={`px-3 py-2 text-right text-lg ${balance >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                            {money(balance)} fcfa
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
               )}
             </>

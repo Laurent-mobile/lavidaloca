@@ -23,7 +23,7 @@ interface OrderItem {
   stock_item_id: string;
   item_name: string;
   unit: string;
-  purchase_unit: string;        // ✅ AJOUTÉ
+  purchase_unit: string;
   conversion_factor: number; 
   quantity: number;
   unit_price: number;
@@ -43,23 +43,20 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   
-  // Formulaire de base
   const [supplierId, setSupplierId] = useState('');
   const [orderDate, setOrderDate] = useState(new Date().toISOString().split('T')[0]);
   const [expectedDate, setExpectedDate] = useState('');
   const [notes, setNotes] = useState('');
   
-  // Articles
   const [items, setItems] = useState<OrderItem[]>([]);
   const [selectedStockId, setSelectedStockId] = useState('');
   const [itemQuantity, setItemQuantity] = useState('');
   const [itemPrice, setItemPrice] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   
-  // Modal création rapide
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [prefillName, setPrefillName] = useState('');
-    const [purchaseUnit, setPurchaseUnit] = useState('unité');
+  const [purchaseUnit, setPurchaseUnit] = useState('unité');
   const [conversionFactor, setConversionFactor] = useState('1');
 
   useEffect(() => {
@@ -102,7 +99,6 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
     setItemSearch('');
   };
 
-  // Filtrer les articles du stock selon la recherche
   const filteredStockItems = useMemo(() => {
     if (!itemSearch.trim()) return stockItems;
     const search = itemSearch.toLowerCase();
@@ -112,18 +108,15 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
     );
   }, [stockItems, itemSearch]);
 
-  // Sélectionner un article du stock
-    const handleSelectStockItem = (stockItem: StockItem) => {
+  const handleSelectStockItem = (stockItem: StockItem) => {
     setSelectedStockId(stockItem.id);
     setItemPrice(stockItem.last_purchase_price?.toString() || '');
-    // ✅ Pré-remplir avec les valeurs par défaut du stock si elles existent
     setPurchaseUnit((stockItem as any).default_purchase_unit || 'unité');
     setConversionFactor((stockItem as any).default_conversion_factor?.toString() || '1');
     setItemSearch('');
   };
 
-  // Ajouter un article à la commande
-    const addItem = () => {
+  const addItem = () => {
     if (!selectedStockId) { alert('Veuillez sélectionner un article'); return; }
     if (!itemQuantity || parseFloat(itemQuantity) <= 0) { alert('Quantité invalide'); return; }
     if (!itemPrice || parseFloat(itemPrice) <= 0) { alert('Prix invalide'); return; }
@@ -140,11 +133,11 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
       id: Date.now().toString(),
       stock_item_id: stockItem.id,
       item_name: stockItem.name,
-      unit: stockItem.unit || 'unité', // Unité de vente
-      purchase_unit: purchaseUnit,     // Unité d'achat (ex: Carton)
-      conversion_factor: factor,       // Facteur (ex: 24)
-      quantity: qty,                   // Quantité achetée (ex: 2 cartons)
-      unit_price: pricePerUnit,        // Prix par unité d'achat
+      unit: stockItem.unit || 'unité',
+      purchase_unit: purchaseUnit,
+      conversion_factor: factor,
+      quantity: qty,
+      unit_price: pricePerUnit,
       total_price: qty * pricePerUnit
     };
 
@@ -177,7 +170,6 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
       const { data: { user } } = await supabase.auth.getUser();
       const orderNumber = `CMD-${Date.now().toString().slice(-13)}`;
 
-      // 1. Créer la commande
       const { data: order, error: orderError } = await supabase
         .from('supplier_orders')
         .insert({
@@ -196,8 +188,7 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
 
       if (orderError) throw orderError;
 
-      // 2. Ajouter les articles (avec lien vers stock_item_id)
-            const orderItems = items.map(item => ({
+      const orderItems = items.map(item => ({
         order_id: order.id,
         stock_item_id: item.stock_item_id,
         item_name: item.item_name,
@@ -233,16 +224,16 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
     setItemPrice(newItem.last_purchase_price?.toString() || '');
     setShowQuickCreate(false);
     setPrefillName('');
-    loadStockItems(); // Recharger pour être sûr
+    loadStockItems();
   };
 
-  if (!isOpen) return null;
+ if (!isOpen) return null;
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] overflow-y-auto">
-          <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+        <div className="app-card-solid w-full max-w-5xl max-h-[95vh] overflow-y-auto rounded-xl">
+          <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
             <h3 className="text-xl font-bold">Nouvelle Commande Fournisseur</h3>
             <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
               <X className="w-5 h-5" />
@@ -253,97 +244,56 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
             {/* Informations de base */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Fournisseur *
-                </label>
-                <select
-                  value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                >
+                <label className="block text-sm font-medium app-text-secondary mb-2">Fournisseur *</label>
+                <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="w-full app-input px-3 py-2">
                   <option value="">-- Sélectionner un fournisseur --</option>
                   {suppliers.map(supplier => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </option>
+                    <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Date de commande *
-                </label>
-                <input
-                  type="date"
-                  value={orderDate}
-                  onChange={(e) => setOrderDate(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Date de commande *</label>
+                <input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} className="w-full app-input px-3 py-2" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Date de livraison prévue
-                </label>
-                <input
-                  type="date"
-                  value={expectedDate}
-                  onChange={(e) => setExpectedDate(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Date de livraison prévue</label>
+                <input type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} className="w-full app-input px-3 py-2" />
               </div>
             </div>
 
-            {/* Ajout d'articles depuis le stock */}
-            <div className="border border-slate-200 rounded-lg p-4">
+            {/* Ajout d'articles */}
+            <div className="border border-[var(--app-border)] rounded-lg p-4">
               <div className="flex items-center justify-between mb-4">
-                <h4 className="font-semibold text-slate-900 flex items-center gap-2">
+                <h4 className="font-semibold app-text flex items-center gap-2">
                   <Package className="w-5 h-5 text-indigo-600" />
                   Articles de la commande
                 </h4>
-                <span className="text-sm text-slate-500">
-                  {items.length} article(s) ajouté(s)
-                </span>
+                <span className="text-sm app-text-muted">{items.length} article(s) ajouté(s)</span>
               </div>
-              
+
               {/* Recherche dans le stock */}
               <div className="mb-4">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Rechercher un article en stock *
-                </label>
+                <label className="block text-xs font-medium app-text-secondary mb-1">Rechercher un article en stock *</label>
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input
-                    type="text"
-                    value={itemSearch}
-                    onChange={(e) => setItemSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                    placeholder="Tapez pour rechercher dans le stock..."
-                  />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+                  <input type="text" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} className="w-full app-input pl-9 pr-4 py-2" placeholder="Tapez pour rechercher dans le stock..." />
                 </div>
 
-                {/* Liste des résultats */}
                 {itemSearch && filteredStockItems.length > 0 && (
-                  <div className="mt-2 border border-slate-200 rounded-lg max-h-48 overflow-y-auto bg-white shadow-lg">
+                  <div className="mt-2 border border-[var(--app-border)] rounded-lg max-h-48 overflow-y-auto app-card-solid shadow-lg">
                     {filteredStockItems.map(item => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectStockItem(item)}
-                        className={`w-full text-left px-4 py-2 hover:bg-indigo-50 border-b border-slate-100 last:border-0 ${
+                      <button key={item.id} type="button" onClick={() => handleSelectStockItem(item)}
+                        className={`w-full text-left px-4 py-2 hover:bg-[var(--app-card-hover)] border-b border-[var(--app-border)] last:border-0 ${
                           selectedStockId === item.id ? 'bg-indigo-100' : ''
-                        }`}
-                      >
+                        }`}>
                         <div className="flex justify-between items-center">
                           <div>
-                            <div className="font-medium text-slate-900">{item.name}</div>
-                            <div className="text-xs text-slate-500">
-                              {item.category} • Stock: {item.current_stock} {item.unit}
-                            </div>
+                            <div className="font-medium app-text">{item.name}</div>
+                            <div className="text-xs app-text-muted">{item.category} • Stock: {item.current_stock} {item.unit}</div>
                           </div>
                           <div className="text-right">
-                            <div className="text-sm font-bold text-indigo-600">
-                              {item.last_purchase_price?.toLocaleString('fr-FR')} fcfa
-                            </div>
+                            <div className="text-sm font-bold text-indigo-600">{item.last_purchase_price?.toLocaleString('fr-FR')} fcfa</div>
                           </div>
                         </div>
                       </button>
@@ -355,30 +305,18 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
                   <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="text-sm text-amber-900 font-medium">
-                        Aucun article "{itemSearch}" dans le stock
-                      </p>
-                      <p className="text-xs text-amber-700 mt-1">
-                        Créez-le rapidement pour l'ajouter à cette commande.
-                      </p>
+                      <p className="text-sm text-amber-900 font-medium">Aucun article "{itemSearch}" dans le stock</p>
+                      <p className="text-xs text-amber-700 mt-1">Créez-le rapidement pour l'ajouter à cette commande.</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrefillName(itemSearch);
-                        setShowQuickCreate(true);
-                      }}
-                      className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Créer
+                    <button type="button" onClick={() => { setPrefillName(itemSearch); setShowQuickCreate(true); }} className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 whitespace-nowrap">
+                      <Plus className="w-3 h-3" /> Créer
                     </button>
                   </div>
                 )}
               </div>
 
               {/* Formulaire d'ajout */}
-                            {selectedStockId && (
+              {selectedStockId && (
                 <div className="bg-indigo-50 border-2 border-indigo-200 rounded-lg p-4 mb-4">
                   <div className="flex items-center justify-between mb-3">
                     <div>
@@ -394,60 +332,34 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 mb-3">
-                    
-<div>
-  <label className="block text-xs font-medium text-indigo-800 mb-1">Unité d'achat *</label>
-  <select
-    value={purchaseUnit}
-    onChange={(e) => setPurchaseUnit(e.target.value)}
-    className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
-  >
-    <option value="unité">Unité / Pièce</option>
-    <option value="carton">Carton</option>
-    <option value="caisse">Caisse</option>
-    <option value="sachet">Sachet</option>
-    <option value="sac">Sac</option>
-    <option value="bouteille">Bouteille</option>
-    <option value="litre">Litre</option>
-    <option value="kg">Kilogramme (kg)</option>
-    <option value="palette">Palette</option>
-  </select>
-</div>
+                    <div>
+                      <label className="block text-xs font-medium text-indigo-800 mb-1">Unité d'achat *</label>
+                      <select value={purchaseUnit} onChange={(e) => setPurchaseUnit(e.target.value)} className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="unité">Unité / Pièce</option>
+                        <option value="carton">Carton</option>
+                        <option value="caisse">Caisse</option>
+                        <option value="sachet">Sachet</option>
+                        <option value="sac">Sac</option>
+                        <option value="bouteille">Bouteille</option>
+                        <option value="litre">Litre</option>
+                        <option value="kg">Kilogramme (kg)</option>
+                        <option value="palette">Palette</option>
+                      </select>
+                    </div>
                     <div>
                       <label className="block text-xs font-medium text-indigo-800 mb-1">Contenance (Facteur) *</label>
-                      <input
-                        type="number"
-                        value={conversionFactor}
-                        onChange={(e) => setConversionFactor(e.target.value)}
-                        className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm"
-                        placeholder="Ex: 24"
-                        min="1"
-                        step="1"
-                      />
+                      <input type="number" value={conversionFactor} onChange={(e) => setConversionFactor(e.target.value)} className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 24" min="1" step="1" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-indigo-800 mb-1">Quantité achetée *</label>
-                      <input
-                        type="number"
-                        value={itemQuantity}
-                        onChange={(e) => setItemQuantity(e.target.value)}
-                        className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm"
-                        placeholder="Ex: 2"
-                        step="0.5"
-                      />
+                      <input type="number" value={itemQuantity} onChange={(e) => setItemQuantity(e.target.value)} className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 2" step="0.5" />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 mb-3">
                     <div>
                       <label className="block text-xs font-medium text-indigo-800 mb-1">Prix unitaire d'achat (fcfa) *</label>
-                      <input
-                        type="number"
-                        value={itemPrice}
-                        onChange={(e) => setItemPrice(e.target.value)}
-                        className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm"
-                        placeholder="Ex: 1500"
-                      />
+                      <input type="number" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} className="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 1500" />
                     </div>
                     <div className="flex items-end pb-2">
                       <div className="text-sm text-indigo-900 bg-white p-2 rounded border border-indigo-200 w-full text-center">
@@ -458,37 +370,25 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={addItem}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg font-medium flex items-center justify-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Ajouter à la commande
+                  <button type="button" onClick={addItem} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg font-medium flex items-center justify-center gap-2">
+                    <Plus className="w-4 h-4" /> Ajouter à la commande
                   </button>
                 </div>
               )}
 
-              {/* Bouton de création rapide (toujours visible) */}
+              {/* Bouton création rapide */}
               {!selectedStockId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPrefillName(itemSearch);
-                    setShowQuickCreate(true);
-                  }}
-                  className="w-full border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 py-3 rounded-lg font-medium flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Plus className="w-5 h-5" />
-                  Créer un nouvel article en stock
+                <button type="button" onClick={() => { setPrefillName(itemSearch); setShowQuickCreate(true); }}
+                  className="w-full border-2 border-dashed border-[var(--app-border)] hover:border-emerald-500 hover:bg-emerald-50 app-text-secondary hover:text-emerald-700 py-3 rounded-lg font-medium flex items-center justify-center gap-2 transition-colors">
+                  <Plus className="w-5 h-5" /> Créer un nouvel article en stock
                 </button>
               )}
 
               {/* Liste des articles ajoutés */}
               {items.length > 0 ? (
-                <div className="mt-4 border border-slate-200 rounded-lg overflow-hidden">
+                <div className="mt-4 border border-[var(--app-border)] rounded-lg overflow-hidden">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-50">
+                    <thead className="bg-[var(--app-card-hover)]">
                       <tr>
                         <th className="px-4 py-2 text-left">Article</th>
                         <th className="px-4 py-2 text-center">Unité</th>
@@ -498,46 +398,38 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
                         <th className="px-4 py-2 text-center">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[var(--app-border)]">
                       {items.map(item => (
                         <tr key={item.id}>
-                          <td className="px-4 py-2 font-medium">{item.item_name}</td>
+                          <td className="px-4 py-2 font-medium app-text">{item.item_name}</td>
                           <td className="px-4 py-2 text-center">
-        <div className="text-sm">
-          <div className="font-medium text-slate-900">{item.purchase_unit || item.unit}</div>
-          <div className="text-xs text-slate-500">
-            ×{item.conversion_factor} = {item.quantity * item.conversion_factor} {item.unit}
-          </div>
-        </div>
-      </td>
-                          <td className="px-4 py-2 text-center">{item.quantity}</td>
-                          <td className="px-4 py-2 text-right">{item.unit_price.toLocaleString('fr-FR')}</td>
-                          <td className="px-4 py-2 text-right font-bold">{item.total_price.toLocaleString('fr-FR')}</td>
+                            <div className="text-sm">
+                              <div className="font-medium app-text">{item.purchase_unit || item.unit}</div>
+                              <div className="text-xs app-text-muted">×{item.conversion_factor} = {item.quantity * item.conversion_factor} {item.unit}</div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2 text-center app-text">{item.quantity}</td>
+                          <td className="px-4 py-2 text-right app-text">{item.unit_price.toLocaleString('fr-FR')}</td>
+                          <td className="px-4 py-2 text-right font-bold app-text">{item.total_price.toLocaleString('fr-FR')}</td>
                           <td className="px-4 py-2 text-center">
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              className="text-red-600 hover:text-red-800"
-                            >
+                            <button type="button" onClick={() => removeItem(item.id)} className="text-red-600 hover:text-red-800">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot className="bg-slate-50 font-bold">
+                    <tfoot className="bg-[var(--app-card-hover)] font-bold">
                       <tr>
-                        <td colSpan={4} className="px-4 py-2 text-right">Total:</td>
-                        <td className="px-4 py-2 text-right text-lg text-indigo-600">
-                          {totalAmount.toLocaleString('fr-FR')} fcfa
-                        </td>
+                        <td colSpan={4} className="px-4 py-2 text-right app-text">Total:</td>
+                        <td className="px-4 py-2 text-right text-lg text-indigo-600">{totalAmount.toLocaleString('fr-FR')} fcfa</td>
                         <td></td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
               ) : (
-                <div className="mt-4 text-center py-8 text-slate-400 border-2 border-dashed border-slate-200 rounded-lg">
+                <div className="mt-4 text-center py-8 app-text-muted border-2 border-dashed border-[var(--app-border)] rounded-lg">
                   <Package className="w-12 h-12 mx-auto mb-2 opacity-50" />
                   <p>Aucun article ajouté à la commande</p>
                   <p className="text-sm mt-1">Recherchez un article dans le stock ci-dessus</p>
@@ -547,31 +439,17 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
 
             {/* Notes */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Notes (optionnel)
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                rows={2}
-                placeholder="Notes supplémentaires..."
-              />
+              <label className="block text-sm font-medium app-text-secondary mb-2">Notes (optionnel)</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full app-input px-3 py-2" rows={2} placeholder="Notes supplémentaires..." />
             </div>
 
             {/* Actions */}
-            <div className="flex gap-3 pt-4 border-t border-slate-200">
-              <button
-                onClick={onClose}
-                className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
-              >
+            <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+              <button onClick={onClose} className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
                 Annuler
               </button>
-              <button
-                onClick={handleSubmit}
-                disabled={loading || items.length === 0 || !supplierId}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg"
-              >
+              <button onClick={handleSubmit} disabled={loading || items.length === 0 || !supplierId}
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg">
                 {loading ? 'Création...' : 'Créer la commande'}
               </button>
             </div>
@@ -579,14 +457,10 @@ export default function NewSupplierOrderModal({ siteId, isOpen, onClose, onSucce
         </div>
       </div>
 
-      {/* Modal de création rapide d'article en stock */}
       <QuickCreateStockItemModal
         siteId={siteId}
         isOpen={showQuickCreate}
-        onClose={() => {
-          setShowQuickCreate(false);
-          setPrefillName('');
-        }}
+        onClose={() => { setShowQuickCreate(false); setPrefillName(''); }}
         onSuccess={handleQuickCreateSuccess}
         prefillName={prefillName}
       />

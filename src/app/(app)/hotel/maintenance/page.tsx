@@ -1,3 +1,4 @@
+//src/app/(app)/hotel/maintenance/page.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -480,7 +481,11 @@ export default function MaintenancePage() {
     setLoading(false);
   };
 
-  if (profileLoading) return <div className="flex items-center justify-center py-12"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>;
+ if (profileLoading) return (
+    <div className="flex items-center justify-center py-12 app-bg">
+      <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+    </div>
+  );
   if (!siteId) return null;
 
   const filteredRequests = requests.filter(r => {
@@ -499,531 +504,512 @@ export default function MaintenancePage() {
 
   return (
     <RequirePermission perm="maintenance">
-    <div className="p-6 space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Wrench className="w-7 h-7 text-slate-700" /> Maintenance
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {stats.pending} en attente • {stats.inProgress} en cours • {stats.urgent} urgentes
-          </p>
+      <div className="p-6 space-y-4 app-bg">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold app-text flex items-center gap-2">
+              <Wrench className="w-7 h-7 text-slate-700 dark:text-slate-300" /> Maintenance
+            </h1>
+            <p className="text-sm app-text-muted mt-1">
+              {stats.pending} en attente • {stats.inProgress} en cours • {stats.urgent} urgentes
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => { setEditingEquipment(null); setEquipmentForm({ name: '', category: 'HVAC', location: '', brand: '', model: '', serial_number: '', installation_date: '', warranty_expiry: '', notes: '' }); setShowEquipmentForm(true); }}
+              className="flex items-center gap-2 bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+              <Settings className="w-4 h-4" /> Équipement
+            </button>
+            <button onClick={() => setShowPreventiveForm(true)}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+              <Shield className="w-4 h-4" /> Préventive
+            </button>
+            <button onClick={() => setShowRequestForm(true)}
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+              <Plus className="w-4 h-4" /> Nouvelle demande
+            </button>
+          </div>
         </div>
-              <div className="flex gap-2">
-          <button onClick={() => { setEditingEquipment(null); setEquipmentForm({ name: '', category: 'HVAC', location: '', brand: '', model: '', serial_number: '', installation_date: '', warranty_expiry: '', notes: '' }); setShowEquipmentForm(true); }} className="flex items-center gap-2 bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-            <Settings className="w-4 h-4" /> Équipement
+
+        {/* Stats */}
+        <div className="grid grid-cols-4 gap-3">
+          <div className="bg-amber-50 border-2 border-amber-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-amber-700 mb-1">⏳ En attente</div>
+            <div className="text-2xl font-bold text-amber-900">{stats.pending}</div>
+          </div>
+          <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-blue-700 mb-1">🔧 En cours</div>
+            <div className="text-2xl font-bold text-blue-900">{stats.inProgress}</div>
+          </div>
+          <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-emerald-700 mb-1">✅ Terminées</div>
+            <div className="text-2xl font-bold text-emerald-900">{stats.completed}</div>
+          </div>
+          <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-red-700 mb-1">🚨 Urgentes</div>
+            <div className="text-2xl font-bold text-red-900">{stats.urgent}</div>
+          </div>
+        </div>
+
+        {/* Onglets */}
+        <div className="flex gap-2 border-b border-[var(--app-border)]">
+          <button onClick={() => setActiveTab('requests')}
+            className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'requests' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'app-text-secondary hover:app-text'}`}>
+            <Wrench className="w-4 h-4" /> Demandes ({requests.length})
           </button>
-          <button onClick={() => setShowPreventiveForm(true)} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+          <button onClick={() => setActiveTab('equipment')}
+            className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'equipment' ? 'border-b-2 border-slate-600 text-slate-600' : 'app-text-secondary hover:app-text'}`}>
+            <Settings className="w-4 h-4" /> Équipements
+          </button>
+          <button onClick={() => setActiveTab('preventive')}
+            className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'preventive' ? 'border-b-2 border-blue-600 text-blue-600' : 'app-text-secondary hover:app-text'}`}>
             <Shield className="w-4 h-4" /> Préventive
           </button>
-          <button onClick={() => setShowRequestForm(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-            <Plus className="w-4 h-4" /> Nouvelle demande
+          <button onClick={() => setActiveTab('history')}
+            className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'history' ? 'border-b-2 border-slate-600 text-slate-600' : 'app-text-secondary hover:app-text'}`}>
+            <History className="w-4 h-4" /> Historique
           </button>
         </div>
-      </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-4 gap-3">
-        <div className="bg-amber-50 border-2 border-amber-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-amber-700 mb-1">⏳ En attente</div>
-          <div className="text-2xl font-bold text-amber-900">{stats.pending}</div>
-        </div>
-        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-blue-700 mb-1">🔧 En cours</div>
-          <div className="text-2xl font-bold text-blue-900">{stats.inProgress}</div>
-        </div>
-        <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-emerald-700 mb-1">✅ Terminées</div>
-          <div className="text-2xl font-bold text-emerald-900">{stats.completed}</div>
-        </div>
-        <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-red-700 mb-1">🚨 Urgentes</div>
-          <div className="text-2xl font-bold text-red-900">{stats.urgent}</div>
-        </div>
-      </div>
-
-      {/* Onglets */}
-      <div className="flex gap-2 border-b border-slate-200">
-        <button onClick={() => setActiveTab('requests')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'requests' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Wrench className="w-4 h-4" /> Demandes ({requests.length})
-        </button>
-        <button onClick={() => setActiveTab('equipment')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'equipment' ? 'border-b-2 border-slate-600 text-slate-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Settings className="w-4 h-4" /> Équipements
-        </button>
-        <button onClick={() => setActiveTab('preventive')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'preventive' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Shield className="w-4 h-4" /> Préventive
-        </button>
-        <button onClick={() => setActiveTab('history')} className={`flex items-center gap-2 px-4 py-2 font-medium text-sm transition-colors ${activeTab === 'history' ? 'border-b-2 border-slate-600 text-slate-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <History className="w-4 h-4" /> Historique
-        </button>
-      </div>
-
-      {/* Filtres */}
-      {activeTab === 'requests' && (
-        <div className="flex gap-2 items-center flex-wrap">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Rechercher..." className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm" />
+        {/* Filtres */}
+        {activeTab === 'requests' && (
+          <div className="flex gap-2 items-center flex-wrap">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+              <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Rechercher..." className="w-full app-input pl-9 pr-4 py-2 text-sm" />
+            </div>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="app-input px-3 py-2 text-sm">
+              <option value="ALL">Tous statuts</option>
+              <option value="PENDING">En attente</option>
+              <option value="IN_PROGRESS">En cours</option>
+              <option value="COMPLETED">Terminée</option>
+            </select>
           </div>
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm">
-            <option value="ALL">Tous statuts</option>
-            <option value="PENDING">En attente</option>
-            <option value="IN_PROGRESS">En cours</option>
-            <option value="COMPLETED">Terminée</option>
-          </select>
-        </div>
-      )}
-{activeTab === 'equipment' && (
-  <div className="space-y-3">
-    {equipment.length === 0 ? (
-      <div className="text-center py-12 bg-slate-50 rounded-lg">
-        <Settings className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-        <p className="text-sm text-slate-500">Aucun équipement enregistré</p>
-      </div>
-    ) : (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {equipment.map(eq => (
-          <div key={eq.id} className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="flex justify-between items-start mb-2">
-              <div>
-                <h4 className="font-bold text-slate-900">{eq.name}</h4>
-                <span className="text-xs text-slate-500">
-                  {equipmentCategories.find(c => c.id === eq.category)?.icon}{' '}
-                  {equipmentCategories.find(c => c.id === eq.category)?.label || eq.category}
-                </span>
+        )}
+
+        {/* Équipements */}
+        {activeTab === 'equipment' && (
+          <div className="space-y-3">
+            {equipment.length === 0 ? (
+              <div className="text-center py-12 app-card-solid">
+                <Settings className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+                <p className="text-sm app-text-muted">Aucun équipement enregistré</p>
               </div>
-              <button
-                onClick={() => {
-                  setEditingEquipment(eq);
-                  setEquipmentForm({
-                    name: eq.name, category: eq.category, location: eq.location || '',
-                    brand: eq.brand || '', model: eq.model || '', serial_number: eq.serial_number || '',
-                    installation_date: eq.installation_date || '', warranty_expiry: eq.warranty_expiry || '',
-                    notes: eq.notes || '',
-                  });
-                  setShowEquipmentForm(true);
-                }}
-                className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"
-              >
-                <Edit className="w-4 h-4" />
-              </button>
-            </div>
-            {eq.location && <p className="text-xs text-slate-600">📍 {eq.location}</p>}
-            {eq.brand && <p className="text-xs text-slate-500">Marque : {eq.brand}</p>}
-            {eq.model && <p className="text-xs text-slate-500">Modèle : {eq.model}</p>}
-          </div>
-        ))}
-      </div>
-    )}
-  </div>
-)}
-
-{activeTab === 'preventive' && (
-  <div className="space-y-3">
-    {preventiveTasks.length === 0 ? (
-      <div className="text-center py-12 bg-slate-50 rounded-lg">
-        <Shield className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-        <p className="text-sm text-slate-500">Aucune tâche préventive planifiée</p>
-      </div>
-    ) : (
-      <div className="space-y-2">
-        {preventiveTasks.map(task => {
-          const freqLabels: Record<string, string> = {
-            WEEKLY: 'Hebdomadaire', MONTHLY: 'Mensuelle', QUARTERLY: 'Trimestrielle',
-            SEMI_ANNUAL: 'Semestrielle', ANNUAL: 'Annuelle',
-          };
-          const nextDate = new Date(task.next_date);
-          const isOverdue = nextDate < new Date();
-          return (
-            <div key={task.id} className="bg-white border border-slate-200 rounded-lg p-4 flex justify-between items-center">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-bold text-slate-900">{task.title}</span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800">{freqLabels[task.frequency] || task.frequency}</span>
-                  {isOverdue && <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-800">⏰ En retard</span>}
-                </div>
-                {task.description && <p className="text-xs text-slate-600">{task.description}</p>}
-                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
-                  {task.equipment && <span>⚙️ {task.equipment.name}</span>}
-                  <span>📅 Prochaine : {nextDate.toLocaleDateString('fr-FR')}</span>
-                  {task.assigned_to && <span>👷 {task.assigned_to}</span>}
-                </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {equipment.map(eq => (
+                  <div key={eq.id} className="app-card-solid border border-[var(--app-border)] rounded-lg p-4">
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <h4 className="font-bold app-text">{eq.name}</h4>
+                        <span className="text-xs app-text-muted">
+                          {equipmentCategories.find(c => c.id === eq.category)?.icon}{' '}
+                          {equipmentCategories.find(c => c.id === eq.category)?.label || eq.category}
+                        </span>
+                      </div>
+                      <button onClick={() => {
+                          setEditingEquipment(eq);
+                          setEquipmentForm({
+                            name: eq.name, category: eq.category, location: eq.location || '',
+                            brand: eq.brand || '', model: eq.model || '', serial_number: eq.serial_number || '',
+                            installation_date: eq.installation_date || '', warranty_expiry: eq.warranty_expiry || '',
+                            notes: eq.notes || '',
+                          });
+                          setShowEquipmentForm(true);
+                        }}
+                        className="text-blue-600 hover:bg-blue-50 p-1.5 rounded">
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {eq.location && <p className="text-xs app-text-secondary">📍 {eq.location}</p>}
+                    {eq.brand && <p className="text-xs app-text-muted">Marque : {eq.brand}</p>}
+                    {eq.model && <p className="text-xs app-text-muted">Modèle : {eq.model}</p>}
+                  </div>
+                ))}
               </div>
-            </div>
-          );
-        })}
-      </div>
-    )}
-  </div>
-)}
+            )}
+          </div>
+        )}
 
-{activeTab === 'history' && (
-  <div className="space-y-3">
-    {(() => {
-      const historyRequests = requests.filter(r => ['COMPLETED', 'CANCELLED'].includes(r.status));
-      if (historyRequests.length === 0) {
-        return (
-          <div className="text-center py-12 bg-slate-50 rounded-lg">
-            <History className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-            <p className="text-sm text-slate-500">Aucune maintenance clôturée</p>
-          </div>
-        );
-      }
-      return historyRequests.map(req => {
-        const status = statusConfig[req.status as keyof typeof statusConfig];
-        const priority = priorities.find(p => p.id === req.priority);
-        const type = maintenanceTypes.find(t => t.id === req.type);
-        const selectedRoom = rooms.find(r => r.id === req.room_id);
-        return (
-          <div key={req.id} className="bg-white border border-slate-200 rounded-lg p-4 opacity-90">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 flex-wrap mb-1">
-                  <span className="font-bold text-slate-900">{req.title}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded font-medium ${type?.color}`}>{type?.icon} {type?.label}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded font-medium ${status?.color}`}>{status?.icon} {status?.label}</span>
-                </div>
-                <p className="text-xs text-slate-600">{req.description}</p>
-                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
-                  {selectedRoom && <span>🚪 Ch. {selectedRoom.number}</span>}
-                  {req.completed_at && <span>✅ Terminée le {new Date(req.completed_at).toLocaleDateString('fr-FR')}</span>}
-                  {req.actual_cost > 0 && <span>💰 {Number(req.actual_cost).toLocaleString('fr-FR')} FCFA</span>}
-                </div>
+        {/* Préventive */}
+        {activeTab === 'preventive' && (
+          <div className="space-y-3">
+            {preventiveTasks.length === 0 ? (
+              <div className="text-center py-12 app-card-solid">
+                <Shield className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+                <p className="text-sm app-text-muted">Aucune tâche préventive planifiée</p>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-2">
+                {preventiveTasks.map(task => {
+                  const freqLabels: Record<string, string> = {
+                    WEEKLY: 'Hebdomadaire', MONTHLY: 'Mensuelle', QUARTERLY: 'Trimestrielle',
+                    SEMI_ANNUAL: 'Semestrielle', ANNUAL: 'Annuelle',
+                  };
+                  const nextDate = new Date(task.next_date);
+                  const isOverdue = nextDate < new Date();
+                  return (
+                    <div key={task.id} className="app-card-solid border border-[var(--app-border)] rounded-lg p-4 flex justify-between items-center">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-bold app-text">{task.title}</span>
+                          <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800">{freqLabels[task.frequency] || task.frequency}</span>
+                          {isOverdue && <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-800">⏰ En retard</span>}
+                        </div>
+                        {task.description && <p className="text-xs app-text-secondary">{task.description}</p>}
+                        <div className="flex items-center gap-3 text-xs app-text-muted mt-1">
+                          {task.equipment && <span>⚙️ {task.equipment.name}</span>}
+                          <span>📅 Prochaine : {nextDate.toLocaleDateString('fr-FR')}</span>
+                          {task.assigned_to && <span>👷 {task.assigned_to}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        );
-      });
-    })()}
-  </div>
-)}
-      {/* Liste des demandes */}
-      {activeTab === 'requests' && (
-        <div>
-          {filteredRequests.length === 0 ? (
-            <div className="text-center py-12 bg-slate-50 rounded-lg">
-              <Wrench className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm text-slate-500">Aucune demande de maintenance</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredRequests.map(req => {
+        )}
+
+        {/* Historique */}
+        {activeTab === 'history' && (
+          <div className="space-y-3">
+            {(() => {
+              const historyRequests = requests.filter(r => ['COMPLETED', 'CANCELLED'].includes(r.status));
+              if (historyRequests.length === 0) {
+                return (
+                  <div className="text-center py-12 app-card-solid">
+                    <History className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+                    <p className="text-sm app-text-muted">Aucune maintenance clôturée</p>
+                  </div>
+                );
+              }
+              return historyRequests.map(req => {
                 const status = statusConfig[req.status as keyof typeof statusConfig];
                 const priority = priorities.find(p => p.id === req.priority);
                 const type = maintenanceTypes.find(t => t.id === req.type);
-                const category = equipmentCategories.find(c => c.id === req.category);
                 const selectedRoom = rooms.find(r => r.id === req.room_id);
-                const selectedSupplier = suppliers.find(s => s.id === req.supplier_id);
-                
                 return (
-                  <div key={req.id} className="bg-white border border-slate-200 rounded-lg p-4 hover:shadow-md transition">
-                    <div className="flex items-start justify-between mb-3">
+                  <div key={req.id} className="app-card-solid border border-[var(--app-border)] rounded-lg p-4 opacity-90">
+                    <div className="flex items-start justify-between">
                       <div className="flex-1">
-                        <div className="flex items-center gap-2 flex-wrap mb-2">
-                          <span className="font-bold text-slate-900 text-lg">{req.title}</span>
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <span className="font-bold app-text">{req.title}</span>
                           <span className={`text-xs px-2 py-0.5 rounded font-medium ${type?.color}`}>{type?.icon} {type?.label}</span>
-                          <span className={`text-xs px-2 py-0.5 rounded font-medium ${priority?.color}`}>{priority?.label}</span>
                           <span className={`text-xs px-2 py-0.5 rounded font-medium ${status?.color}`}>{status?.icon} {status?.label}</span>
                         </div>
-                        <p className="text-sm text-slate-600 mb-2">{req.description}</p>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                          <span className="flex items-center gap-1">{category?.icon} {category?.label}</span>
-                          {selectedRoom && <span className="flex items-center gap-1 text-indigo-600 font-medium">🚪 Ch. {selectedRoom.number}</span>}
-                          {selectedSupplier && <span className="flex items-center gap-1 text-slate-700 font-medium">🏢 {selectedSupplier.name}</span>}
-                          {req.assigned_to && <span>👷 {req.assigned_to}</span>}
-                          {req.estimated_cost > 0 && <span>💰 Est: {req.estimated_cost.toLocaleString('fr-FR')} FCFA</span>}
-                          <span>📅 {new Date(req.created_at).toLocaleDateString('fr-FR')}</span>
+                        <p className="text-xs app-text-secondary">{req.description}</p>
+                        <div className="flex items-center gap-3 text-xs app-text-muted mt-1">
+                          {selectedRoom && <span>🚪 Ch. {selectedRoom.number}</span>}
+                          {req.completed_at && <span>✅ Terminée le {new Date(req.completed_at).toLocaleDateString('fr-FR')}</span>}
+                          {req.actual_cost > 0 && <span>💰 {Number(req.actual_cost).toLocaleString('fr-FR')} FCFA</span>}
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {req.status === 'PENDING' && (
-                          <button onClick={() => handleStatusChange(req.id, 'IN_PROGRESS')} className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-medium">▶️ Démarrer</button>
-                        )}
-                        {req.status === 'IN_PROGRESS' && (
-                          <button onClick={() => handleStatusChange(req.id, 'COMPLETED')} className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">✅ Terminer</button>
-                        )}
-                        
-                        {/* ✅ VERROUILLAGE : On n'affiche le bouton modifier que si ce n'est pas terminé ou annulé */}
-                        {req.status !== 'COMPLETED' && req.status !== 'CANCELLED' ? (
-                          <button
-                            onClick={() => {
-                              setEditingRequest(req);
-                              setRequestForm({
-                                room_id: req.room_id || '',
-                                supplier_id: req.supplier_id || '',
-                                equipment_id: req.equipment_id || '',
-                                category: req.category || 'HVAC',
-                                type: req.type || 'CURATIVE',
-                                title: req.title || '',
-                                description: req.description || '',
-                                priority: req.priority || 'MEDIUM',
-                                estimated_cost: Number(req.estimated_cost) || 0,
-                                actual_cost: Number(req.actual_cost) || 0,
-                                payment_method: req.payment_method || 'Espèces',
-                                payment_reference: req.payment_reference || '',
-                                assigned_to: req.assigned_to || '',
-                                notes: req.notes || '',
-                              });
-                              setShowRequestForm(true);
-                            }}
-                            className="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg font-medium"
-                            title="Modifier"
-                          >
-                            <Edit className="w-3 h-3" />
-                          </button>
-                        ) : (
-                          <span className="text-xs text-emerald-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 bg-emerald-50 border border-emerald-200" title="Cette maintenance est clôturée et ne peut plus être modifiée">
-                            <CheckCircle className="w-3 h-3" /> Verrouillé
-                          </span>
-                        )}
-
-                        <button onClick={() => handleDeleteRequest(req.id)} className="text-xs bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded-lg font-medium">
-                          <Trash2 className="w-3 h-3" />
-                        </button>
                       </div>
                     </div>
                   </div>
                 );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+              });
+            })()}
+          </div>
+        )}
 
-      {/* ================= MODALE NOUVELLE / MODIFICATION DEMANDE ================= */}
-      {showRequestForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 rounded-t-xl flex items-center justify-between sticky top-0">
-              <h3 className="text-lg font-bold">{editingRequest ? 'Modifier la demande' : 'Nouvelle demande de maintenance'}</h3>
-              <button onClick={() => { setShowRequestForm(false); setEditingRequest(null); }} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Chambre concernée</label>
-                  <select value={requestForm.room_id} onChange={(e) => setRequestForm({ ...requestForm, room_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    <option value="">-- Aucune (Équipement commun) --</option>
-                    {rooms.map(r => <option key={r.id} value={r.id}>Chambre {r.number} {r.status === 'OUT_OF_ORDER' ? '(Hors service)' : ''}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Prestataire (Fournisseur)</label>
-                  <select value={requestForm.supplier_id} onChange={(e) => setRequestForm({ ...requestForm, supplier_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    <option value="">-- Sélectionner un prestataire --</option>
-                    {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
+        {/* Demandes */}
+        {activeTab === 'requests' && (
+          <div>
+            {filteredRequests.length === 0 ? (
+              <div className="text-center py-12 app-card-solid">
+                <Wrench className="w-12 h-12 mx-auto mb-2 app-text-muted" />
+                <p className="text-sm app-text-muted">Aucune demande de maintenance</p>
               </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredRequests.map(req => {
+                  const status = statusConfig[req.status as keyof typeof statusConfig];
+                  const priority = priorities.find(p => p.id === req.priority);
+                  const type = maintenanceTypes.find(t => t.id === req.type);
+                  const category = equipmentCategories.find(c => c.id === req.category);
+                  const selectedRoom = rooms.find(r => r.id === req.room_id);
+                  const selectedSupplier = suppliers.find(s => s.id === req.supplier_id);
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Type *</label>
-                  <select value={requestForm.type} onChange={(e) => setRequestForm({ ...requestForm, type: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    {maintenanceTypes.map(t => <option key={t.id} value={t.id}>{t.icon} {t.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                  <select value={requestForm.category} onChange={(e) => setRequestForm({ ...requestForm, category: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    {equipmentCategories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
-                  </select>
-                </div>
+                  return (
+                    <div key={req.id} className="app-card-solid border border-[var(--app-border)] rounded-lg p-4 hover:shadow-md transition">
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 flex-wrap mb-2">
+                            <span className="font-bold app-text text-lg">{req.title}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded font-medium ${type?.color}`}>{type?.icon} {type?.label}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded font-medium ${priority?.color}`}>{priority?.label}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded font-medium ${status?.color}`}>{status?.icon} {status?.label}</span>
+                          </div>
+                          <p className="text-sm app-text-secondary mb-2">{req.description}</p>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs app-text-muted">
+                            <span className="flex items-center gap-1">{category?.icon} {category?.label}</span>
+                            {selectedRoom && <span className="flex items-center gap-1 text-indigo-600 font-medium">🚪 Ch. {selectedRoom.number}</span>}
+                            {selectedSupplier && <span className="flex items-center gap-1 app-text font-medium">🏢 {selectedSupplier.name}</span>}
+                            {req.assigned_to && <span>👷 {req.assigned_to}</span>}
+                            {req.estimated_cost > 0 && <span>💰 Est: {req.estimated_cost.toLocaleString('fr-FR')} FCFA</span>}
+                            <span>📅 {new Date(req.created_at).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {req.status === 'PENDING' && (
+                            <button onClick={() => handleStatusChange(req.id, 'IN_PROGRESS')} className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-medium">▶️ Démarrer</button>
+                          )}
+                          {req.status === 'IN_PROGRESS' && (
+                            <button onClick={() => handleStatusChange(req.id, 'COMPLETED')} className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">✅ Terminer</button>
+                          )}
+                          {req.status !== 'COMPLETED' && req.status !== 'CANCELLED' ? (
+                            <button onClick={() => {
+                                setEditingRequest(req);
+                                setRequestForm({
+                                  room_id: req.room_id || '', supplier_id: req.supplier_id || '',
+                                  equipment_id: req.equipment_id || '', category: req.category || 'HVAC',
+                                  type: req.type || 'CURATIVE', title: req.title || '',
+                                  description: req.description || '', priority: req.priority || 'MEDIUM',
+                                  estimated_cost: Number(req.estimated_cost) || 0,
+                                  actual_cost: Number(req.actual_cost) || 0,
+                                  payment_method: req.payment_method || 'Espèces',
+                                  payment_reference: req.payment_reference || '',
+                                  assigned_to: req.assigned_to || '', notes: req.notes || '',
+                                });
+                                setShowRequestForm(true);
+                              }}
+                              className="text-xs bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] px-3 py-1.5 rounded-lg font-medium" title="Modifier">
+                              <Edit className="w-3 h-3" />
+                            </button>
+                          ) : (
+                            <span className="text-xs text-emerald-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 bg-emerald-50 border border-emerald-200" title="Cette maintenance est clôturée et ne peut plus être modifiée">
+                              <CheckCircle className="w-3 h-3" /> Verrouillé
+                            </span>
+                          )}
+                          <button onClick={() => handleDeleteRequest(req.id)} className="text-xs bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1.5 rounded-lg font-medium">
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+            )}
+          </div>
+        )}
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Titre *</label>
-                <input type="text" value={requestForm.title} onChange={(e) => setRequestForm({ ...requestForm, title: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: Climatisation chambre 201 en panne" />
+        {/* MODALE DEMANDE — modal-overlay + app-card-solid */}
+        {showRequestForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+            <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+              <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+                <h3 className="text-lg font-bold">{editingRequest ? 'Modifier la demande' : 'Nouvelle demande de maintenance'}</h3>
+                <button onClick={() => { setShowRequestForm(false); setEditingRequest(null); }} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Description *</label>
-                <textarea value={requestForm.description || ''} onChange={(e) => setRequestForm({ ...requestForm, description: e.target.value })} rows={3} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Décrivez le problème ou l'entretien nécessaire..." />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Priorité</label>
-                  <select value={requestForm.priority} onChange={(e) => setRequestForm({ ...requestForm, priority: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    {priorities.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Coût estimé (FCFA)</label>
-                  <input type="number" value={requestForm.estimated_cost} onChange={(e) => setRequestForm({ ...requestForm, estimated_cost: Number(e.target.value) })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Coût réel (FCFA) <span className="text-slate-400 font-normal">(sera utilisé pour la dépense)</span></label>
-                <input type="number" value={requestForm.actual_cost} onChange={(e) => setRequestForm({ ...requestForm, actual_cost: Number(e.target.value) })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Laisser vide si identique à l'estimé" />
-              </div>
-
-              {/* ✅ NOUVEAU : Mode de paiement + Référence */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Mode de paiement</label>
-                  <select
-                    value={requestForm.payment_method}
-                    onChange={(e) => setRequestForm({ ...requestForm, payment_method: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
-                  >
-                    <option value="Espèces">🪙 Espèces</option>
-                    <option value="Carte bancaire">💳 Carte bancaire</option>
-                    <option value="Virement">🏦 Virement</option>
-                    <option value="Chèque">📝 Chèque</option>
-                    <option value="Mobile Money">📱 Mobile Money</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* ✅ Champ Référence conditionnel (visible si paiement bancaire) */}
-              {['Virement', 'Chèque', 'Mobile Money', 'Carte bancaire'].includes(requestForm.payment_method) && (
-                <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
-                    <Receipt className="w-4 h-4" />
-                    Référence du paiement
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Chambre concernée</label>
+                    <select value={requestForm.room_id} onChange={(e) => setRequestForm({ ...requestForm, room_id: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      <option value="">-- Aucune (Équipement commun) --</option>
+                      {rooms.map(r => <option key={r.id} value={r.id}>Chambre {r.number} {r.status === 'OUT_OF_ORDER' ? '(Hors service)' : ''}</option>)}
+                    </select>
                   </div>
-                  <input
-                    type="text"
-                    value={requestForm.payment_reference || ''}
-                    onChange={(e) => setRequestForm({ ...requestForm, payment_reference: e.target.value })}
-                    className="w-full border border-blue-300 rounded-lg px-3 py-2.5 bg-white text-sm"
-                    placeholder={
-                      requestForm.payment_method === 'Virement' ? 'N° de virement (ex: VIR-2026-1118)' :
-                      requestForm.payment_method === 'Chèque' ? 'N° de chèque (ex: CHQ-0012345)' :
-                      requestForm.payment_method === 'Mobile Money' ? 'ID transaction Orange/MTN' :
-                      'Référence de la transaction carte'
-                    }
-                  />
-                  <p className="text-xs text-blue-700 flex items-center gap-1">
-                    <ArrowUpCircle className="w-3 h-3" />
-                    ℹ️ Une transaction "En attente" sera créée dans le menu <b>Banque</b> pour le rapprochement.
-                  </p>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Prestataire (Fournisseur)</label>
+                    <select value={requestForm.supplier_id} onChange={(e) => setRequestForm({ ...requestForm, supplier_id: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      <option value="">-- Sélectionner un prestataire --</option>
+                      {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
                 </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Assigné à</label>
-                <input type="text" value={requestForm.assigned_to} onChange={(e) => setRequestForm({ ...requestForm, assigned_to: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Nom du technicien..." />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => { setShowRequestForm(false); setEditingRequest(null); }} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">Annuler</button>
-                <button onClick={handleSaveRequest} disabled={loading} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                  {loading ? 'Enregistrement...' : 'Enregistrer'}
-                </button>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Type *</label>
+                    <select value={requestForm.type} onChange={(e) => setRequestForm({ ...requestForm, type: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      {maintenanceTypes.map(t => <option key={t.id} value={t.id}>{t.icon} {t.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                    <select value={requestForm.category} onChange={(e) => setRequestForm({ ...requestForm, category: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      {equipmentCategories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Titre *</label>
+                  <input type="text" value={requestForm.title} onChange={(e) => setRequestForm({ ...requestForm, title: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Ex: Climatisation chambre 201 en panne" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Description *</label>
+                  <textarea value={requestForm.description || ''} onChange={(e) => setRequestForm({ ...requestForm, description: e.target.value })} rows={3} className="w-full app-input px-3 py-2 text-sm" placeholder="Décrivez le problème ou l'entretien nécessaire..." />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Priorité</label>
+                    <select value={requestForm.priority} onChange={(e) => setRequestForm({ ...requestForm, priority: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      {priorities.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Coût estimé (FCFA)</label>
+                    <input type="number" value={requestForm.estimated_cost} onChange={(e) => setRequestForm({ ...requestForm, estimated_cost: Number(e.target.value) })} className="w-full app-input px-3 py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Coût réel (FCFA) <span className="opacity-60 font-normal">(sera utilisé pour la dépense)</span></label>
+                  <input type="number" value={requestForm.actual_cost} onChange={(e) => setRequestForm({ ...requestForm, actual_cost: Number(e.target.value) })} className="w-full app-input px-3 py-2 text-sm" placeholder="Laisser vide si identique à l'estimé" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Mode de paiement</label>
+                    <select value={requestForm.payment_method} onChange={(e) => setRequestForm({ ...requestForm, payment_method: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      <option value="Espèces">🪙 Espèces</option>
+                      <option value="Carte bancaire">💳 Carte bancaire</option>
+                      <option value="Virement">🏦 Virement</option>
+                      <option value="Chèque">📝 Chèque</option>
+                      <option value="Mobile Money">📱 Mobile Money</option>
+                    </select>
+                  </div>
+                </div>
+                {['Virement', 'Chèque', 'Mobile Money', 'Carte bancaire'].includes(requestForm.payment_method) && (
+                  <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 space-y-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-blue-900"><Receipt className="w-4 h-4" /> Référence du paiement</div>
+                    <input type="text" value={requestForm.payment_reference || ''} onChange={(e) => setRequestForm({ ...requestForm, payment_reference: e.target.value })}
+                      className="w-full app-input px-3 py-2.5 text-sm"
+                      placeholder={requestForm.payment_method === 'Virement' ? 'N° de virement (ex: VIR-2026-1118)' : requestForm.payment_method === 'Chèque' ? 'N° de chèque (ex: CHQ-0012345)' : requestForm.payment_method === 'Mobile Money' ? 'ID transaction Orange/MTN' : 'Référence de la transaction carte'} />
+                    <p className="text-xs text-blue-700 flex items-center gap-1"><ArrowUpCircle className="w-3 h-3" /> ℹ️ Une transaction "En attente" sera créée dans le menu <b>Banque</b> pour le rapprochement.</p>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Assigné à</label>
+                  <input type="text" value={requestForm.assigned_to} onChange={(e) => setRequestForm({ ...requestForm, assigned_to: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Nom du technicien..." />
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => { setShowRequestForm(false); setEditingRequest(null); }}
+                    className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
+                    Annuler
+                  </button>
+                  <button onClick={handleSaveRequest} disabled={loading}
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                    {loading ? 'Enregistrement...' : 'Enregistrer'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal Équipement */}
-      {showEquipmentForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-r from-slate-600 to-slate-800 text-white px-6 py-4 rounded-t-xl flex items-center justify-between sticky top-0">
-              <h3 className="text-lg font-bold">{editingEquipment ? 'Modifier l\'équipement' : 'Nouvel équipement'}</h3>
-              <button onClick={() => { setShowEquipmentForm(false); setEditingEquipment(null); }} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Nom *</label>
-                  <input type="text" value={equipmentForm.name} onChange={(e) => setEquipmentForm({ ...equipmentForm, name: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: Clim split 2CV" />
+        {/* MODALE ÉQUIPEMENT — modal-overlay + app-card-solid */}
+        {showEquipmentForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+            <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+              <div className="bg-gradient-to-r from-slate-600 to-slate-800 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+                <h3 className="text-lg font-bold">{editingEquipment ? 'Modifier l\'équipement' : 'Nouvel équipement'}</h3>
+                <button onClick={() => { setShowEquipmentForm(false); setEditingEquipment(null); }} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Nom *</label>
+                    <input type="text" value={equipmentForm.name} onChange={(e) => setEquipmentForm({ ...equipmentForm, name: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Ex: Clim split 2CV" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Catégorie *</label>
+                    <select value={equipmentForm.category} onChange={(e) => setEquipmentForm({ ...equipmentForm, category: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      {equipmentCategories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+                    </select>
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Catégorie *</label>
-                  <select value={equipmentForm.category} onChange={(e) => setEquipmentForm({ ...equipmentForm, category: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    {equipmentCategories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Emplacement</label>
+                  <input type="text" value={equipmentForm.location} onChange={(e) => setEquipmentForm({ ...equipmentForm, location: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Ex: Chambre 201, Cuisine, Local technique..." />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div><label className="block text-xs font-medium app-text-secondary mb-1">Marque</label><input type="text" value={equipmentForm.brand} onChange={(e) => setEquipmentForm({ ...equipmentForm, brand: e.target.value })} className="w-full app-input px-3 py-2 text-sm" /></div>
+                  <div><label className="block text-xs font-medium app-text-secondary mb-1">Modèle</label><input type="text" value={equipmentForm.model} onChange={(e) => setEquipmentForm({ ...equipmentForm, model: e.target.value })} className="w-full app-input px-3 py-2 text-sm" /></div>
+                  <div><label className="block text-xs font-medium app-text-secondary mb-1">N° Série</label><input type="text" value={equipmentForm.serial_number} onChange={(e) => setEquipmentForm({ ...equipmentForm, serial_number: e.target.value })} className="w-full app-input px-3 py-2 text-sm" /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div><label className="block text-xs font-medium app-text-secondary mb-1">Date d'installation</label><input type="date" value={equipmentForm.installation_date} onChange={(e) => setEquipmentForm({ ...equipmentForm, installation_date: e.target.value })} className="w-full app-input px-3 py-2 text-sm" /></div>
+                  <div><label className="block text-xs font-medium app-text-secondary mb-1">Fin de garantie</label><input type="date" value={equipmentForm.warranty_expiry} onChange={(e) => setEquipmentForm({ ...equipmentForm, warranty_expiry: e.target.value })} className="w-full app-input px-3 py-2 text-sm" /></div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Notes</label>
+                  <textarea value={equipmentForm.notes || ''} onChange={(e) => setEquipmentForm({ ...equipmentForm, notes: e.target.value })} rows={2} className="w-full app-input px-3 py-2 text-sm" />
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => { setShowEquipmentForm(false); setEditingEquipment(null); }}
+                    className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
+                    Annuler
+                  </button>
+                  <button onClick={handleSaveEquipment} disabled={loading}
+                    className="flex-1 bg-slate-600 hover:bg-slate-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                    {loading ? 'Enregistrement...' : 'Enregistrer'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODALE PRÉVENTIVE — modal-overlay + app-card-solid */}
+        {showPreventiveForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+            <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+              <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-4 flex items-center justify-between">
+                <h3 className="text-lg font-bold">Nouvelle tâche préventive</h3>
+                <button onClick={() => setShowPreventiveForm(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Équipement (optionnel)</label>
+                  <select value={preventiveForm.equipment_id} onChange={(e) => setPreventiveForm({ ...preventiveForm, equipment_id: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                    <option value="">-- Aucun --</option>
+                    {equipment.map(eq => <option key={eq.id} value={eq.id}>{eq.name}</option>)}
                   </select>
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Emplacement</label>
-                <input type="text" value={equipmentForm.location} onChange={(e) => setEquipmentForm({ ...equipmentForm, location: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: Chambre 201, Cuisine, Local technique..." />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div><label className="block text-xs font-medium text-slate-700 mb-1">Marque</label><input type="text" value={equipmentForm.brand} onChange={(e) => setEquipmentForm({ ...equipmentForm, brand: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-                <div><label className="block text-xs font-medium text-slate-700 mb-1">Modèle</label><input type="text" value={equipmentForm.model} onChange={(e) => setEquipmentForm({ ...equipmentForm, model: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-                <div><label className="block text-xs font-medium text-slate-700 mb-1">N° Série</label><input type="text" value={equipmentForm.serial_number} onChange={(e) => setEquipmentForm({ ...equipmentForm, serial_number: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-xs font-medium text-slate-700 mb-1">Date d'installation</label><input type="date" value={equipmentForm.installation_date} onChange={(e) => setEquipmentForm({ ...equipmentForm, installation_date: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-                <div><label className="block text-xs font-medium text-slate-700 mb-1">Fin de garantie</label><input type="date" value={equipmentForm.warranty_expiry} onChange={(e) => setEquipmentForm({ ...equipmentForm, warranty_expiry: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Notes</label>
-                <textarea value={equipmentForm.notes || ''} onChange={(e) => setEquipmentForm({ ...equipmentForm, notes: e.target.value })} rows={2} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => { setShowEquipmentForm(false); setEditingEquipment(null); }} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">Annuler</button>
-                <button onClick={handleSaveEquipment} disabled={loading} className="flex-1 bg-slate-600 hover:bg-slate-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                  {loading ? 'Enregistrement...' : 'Enregistrer'}
-                </button>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Titre *</label>
+                  <input type="text" value={preventiveForm.title} onChange={(e) => setPreventiveForm({ ...preventiveForm, title: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Ex: Révision climatiseurs" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Description</label>
+                  <textarea value={preventiveForm.description || ''} onChange={(e) => setPreventiveForm({ ...preventiveForm, description: e.target.value })} rows={2} className="w-full app-input px-3 py-2 text-sm" placeholder="Détails de l'entretien..." />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Fréquence</label>
+                    <select value={preventiveForm.frequency} onChange={(e) => setPreventiveForm({ ...preventiveForm, frequency: e.target.value })} className="w-full app-input px-3 py-2 text-sm">
+                      <option value="WEEKLY">Hebdomadaire</option>
+                      <option value="MONTHLY">Mensuelle</option>
+                      <option value="QUARTERLY">Trimestrielle</option>
+                      <option value="SEMI_ANNUAL">Semestrielle</option>
+                      <option value="ANNUAL">Annuelle</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium app-text-secondary mb-1">Prochaine date *</label>
+                    <input type="date" value={preventiveForm.next_date} onChange={(e) => setPreventiveForm({ ...preventiveForm, next_date: e.target.value })} className="w-full app-input px-3 py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Assigné à</label>
+                  <input type="text" value={preventiveForm.assigned_to} onChange={(e) => setPreventiveForm({ ...preventiveForm, assigned_to: e.target.value })} className="w-full app-input px-3 py-2 text-sm" placeholder="Nom du technicien..." />
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => setShowPreventiveForm(false)}
+                    className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-2.5 rounded-lg">
+                    Annuler
+                  </button>
+                  <button onClick={handleSavePreventive} disabled={loading}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                    {loading ? 'Enregistrement...' : 'Créer'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Modal Préventive */}
-      {showPreventiveForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-4 rounded-t-xl flex items-center justify-between sticky top-0">
-              <h3 className="text-lg font-bold">Nouvelle tâche préventive</h3>
-              <button onClick={() => setShowPreventiveForm(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Équipement (optionnel)</label>
-                <select value={preventiveForm.equipment_id} onChange={(e) => setPreventiveForm({ ...preventiveForm, equipment_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                  <option value="">-- Aucun --</option>
-                  {equipment.map(eq => <option key={eq.id} value={eq.id}>{eq.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Titre *</label>
-                <input type="text" value={preventiveForm.title} onChange={(e) => setPreventiveForm({ ...preventiveForm, title: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: Révision climatiseurs" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Description</label>
-                <textarea value={preventiveForm.description || ''} onChange={(e) => setPreventiveForm({ ...preventiveForm, description: e.target.value })} rows={2} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Détails de l'entretien..." />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Fréquence</label>
-                  <select value={preventiveForm.frequency} onChange={(e) => setPreventiveForm({ ...preventiveForm, frequency: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    <option value="WEEKLY">Hebdomadaire</option>
-                    <option value="MONTHLY">Mensuelle</option>
-                    <option value="QUARTERLY">Trimestrielle</option>
-                    <option value="SEMI_ANNUAL">Semestrielle</option>
-                    <option value="ANNUAL">Annuelle</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Prochaine date *</label>
-                  <input type="date" value={preventiveForm.next_date} onChange={(e) => setPreventiveForm({ ...preventiveForm, next_date: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Assigné à</label>
-                <input type="text" value={preventiveForm.assigned_to} onChange={(e) => setPreventiveForm({ ...preventiveForm, assigned_to: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Nom du technicien..." />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setShowPreventiveForm(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">Annuler</button>
-                <button onClick={handleSavePreventive} disabled={loading} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                  {loading ? 'Enregistrement...' : 'Créer'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
     </RequirePermission>
   );
 }

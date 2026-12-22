@@ -82,12 +82,12 @@ export default function DashboardPage() {
 
     try {
       const { data: paidOrders } = await supabase
-  .from('restaurant_orders')
-  .select('*, order_type, restaurant_order_items(item_name, quantity, unit_price, total_price)') // ✅ order_type ajouté
-  .eq('site_id', siteId)
-  .eq('status', 'PAID')
-  .gte('paid_at', start)
-  .lte('paid_at', end);
+        .from('restaurant_orders')
+        .select('*, order_type, restaurant_order_items(item_name, quantity, unit_price, total_price)')
+        .eq('site_id', siteId)
+        .eq('status', 'PAID')
+        .gte('paid_at', start)
+        .lte('paid_at', end);
 
       const { data: activeOrders } = await supabase
         .from('restaurant_orders')
@@ -158,34 +158,34 @@ export default function DashboardPage() {
           .sort((a, b) => b.qty - a.qty)
           .slice(0, 5)
       );
-// ✅ NOUVEAU : Calcul des statistiques par type de commande
-const byOrderType: Record<string, { count: number; amount: number }> = {};
-paidOrders?.forEach((o: any) => {
-  const type = o.order_type || 'DINE_IN'; // Par défaut "Sur place" si non défini
-  if (!byOrderType[type]) byOrderType[type] = { count: 0, amount: 0 };
-  byOrderType[type].count += 1;
-  byOrderType[type].amount += Number(o.total_amount || 0);
-});
 
-const orderTypeLabels: Record<string, { label: string; icon: string; color: string }> = {
-  DINE_IN: { label: 'Sur place', icon: '🍽️', color: 'from-slate-500 to-slate-700' },
-  TAKEAWAY: { label: 'À emporter', icon: '🥡', color: 'from-amber-500 to-orange-500' },
-  DELIVERY: { label: 'Livraison', icon: '🛵', color: 'from-blue-500 to-cyan-500' },
-  ROOM_SERVICE: { label: 'Chambre', icon: '🛏️', color: 'from-purple-500 to-indigo-500' },
-};
+      const byOrderType: Record<string, { count: number; amount: number }> = {};
+      paidOrders?.forEach((o: any) => {
+        const type = o.order_type || 'DINE_IN';
+        if (!byOrderType[type]) byOrderType[type] = { count: 0, amount: 0 };
+        byOrderType[type].count += 1;
+        byOrderType[type].amount += Number(o.total_amount || 0);
+      });
 
-const formattedOrderTypeStats = Object.entries(byOrderType)
-  .map(([type, data]) => ({
-    type,
-    label: orderTypeLabels[type]?.label || type,
-    icon: orderTypeLabels[type]?.icon || '📦',
-    color: orderTypeLabels[type]?.color || 'from-slate-500 to-gray-500',
-    count: data.count,
-    amount: data.amount,
-  }))
-  .sort((a, b) => b.amount - a.amount);
+      const orderTypeLabels: Record<string, { label: string; icon: string; color: string }> = {
+        DINE_IN: { label: 'Sur place', icon: '🍽️', color: 'from-slate-500 to-slate-700' },
+        TAKEAWAY: { label: 'À emporter', icon: '🥡', color: 'from-amber-500 to-orange-500' },
+        DELIVERY: { label: 'Livraison', icon: '🛵', color: 'from-blue-500 to-cyan-500' },
+        ROOM_SERVICE: { label: 'Chambre', icon: '🛏️', color: 'from-purple-500 to-indigo-500' },
+      };
 
-setOrderTypeStats(formattedOrderTypeStats);
+      const formattedOrderTypeStats = Object.entries(byOrderType)
+        .map(([type, data]) => ({
+          type,
+          label: orderTypeLabels[type]?.label || type,
+          icon: orderTypeLabels[type]?.icon || '📦',
+          color: orderTypeLabels[type]?.color || 'from-slate-500 to-gray-500',
+          count: data.count,
+          amount: data.amount,
+        }))
+        .sort((a, b) => b.amount - a.amount);
+
+      setOrderTypeStats(formattedOrderTypeStats);
 
       const { data: payments } = await supabase
         .from('restaurant_payments')
@@ -211,25 +211,25 @@ setOrderTypeStats(formattedOrderTypeStats);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-screen app-bg">
         <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-6 bg-slate-50 min-h-screen">
+    <div className="p-4 lg:p-6 space-y-6 app-bg min-h-screen">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">LA VIDA LOCA</h1>
-          <p className="text-slate-500 capitalize">{today}</p>
+          <h1 className="text-3xl font-bold app-text">LA VIDA LOCA</h1>
+          <p className="app-text-muted capitalize">{today}</p>
         </div>
-        <div className="flex bg-white rounded-lg border border-slate-200 p-1">
+        <div className="flex app-card p-1">
           {([['today', "Aujourd'hui"], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']] as const).map(([key, label]) => (
             <button
               key={key}
               onClick={() => setPeriod(key as Period)}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${period === key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${period === key ? 'bg-slate-900 text-white' : 'app-text-secondary hover:app-text'}`}
             >
               {label}
             </button>
@@ -281,104 +281,102 @@ setOrderTypeStats(formattedOrderTypeStats);
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="app-card p-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-semibold text-slate-900">Commandes actives</div>
+            <div className="text-sm font-semibold app-text">Commandes actives</div>
             <Clock className="w-5 h-5 text-orange-500" />
           </div>
-          <div className="text-2xl font-bold text-slate-900">{kpi.activeOrders}</div>
-          <div className="text-xs text-slate-500 mt-1">En cours de préparation</div>
+          <div className="text-2xl font-bold app-text">{kpi.activeOrders}</div>
+          <div className="text-xs app-text-muted mt-1">En cours de préparation</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="app-card p-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-semibold text-slate-900">Stock faible</div>
+            <div className="text-sm font-semibold app-text">Stock faible</div>
             <AlertTriangle className="w-5 h-5 text-amber-500" />
           </div>
           <div className="text-2xl font-bold text-amber-600">{kpi.lowStock}</div>
-          <div className="text-xs text-slate-500 mt-1">Articles à réapprovisionner</div>
+          <div className="text-xs app-text-muted mt-1">Articles à réapprovisionner</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="app-card p-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-semibold text-slate-900">Nombre de ventes</div>
+            <div className="text-sm font-semibold app-text">Nombre de ventes</div>
             <Tag className="w-5 h-5 text-purple-500" />
           </div>
           <div className="text-2xl font-bold text-purple-600">{kpi.totalSales_count}</div>
-          <div className="text-xs text-slate-500 mt-1">Transactions effectuées</div>
+          <div className="text-xs app-text-muted mt-1">Transactions effectuées</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="app-card p-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-semibold text-slate-900">Panier moyen</div>
+            <div className="text-sm font-semibold app-text">Panier moyen</div>
             <ShoppingCart className="w-5 h-5 text-cyan-500" />
           </div>
           <div className="text-2xl font-bold text-cyan-600">{money(kpi.avgBasket)} fcfa</div>
-          <div className="text-xs text-slate-500 mt-1">Par transaction</div>
+          <div className="text-xs app-text-muted mt-1">Par transaction</div>
         </div>
       </div>
 
-{/* ✅ NOUVELLE SECTION : Répartition par type de commande */}
-<div className="bg-white rounded-xl border border-slate-200 p-5">
-  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-    <ShoppingCart className="w-5 h-5 text-indigo-600" />
-    Répartition par type de commande
-  </h3>
-  
-  {orderTypeStats.length === 0 ? (
-    <div className="text-center text-slate-400 py-8 text-sm">Aucune vente sur cette période</div>
-  ) : (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {orderTypeStats.map((stat, i) => {
-        const totalAmount = orderTypeStats.reduce((s, x) => s + x.amount, 0);
-        const pct = totalAmount > 0 ? (stat.amount / totalAmount) * 100 : 0;
+      <div className="app-card p-5">
+        <h3 className="font-bold app-text mb-4 flex items-center gap-2">
+          <ShoppingCart className="w-5 h-5 text-indigo-600" />
+          Répartition par type de commande
+        </h3>
         
-        return (
-          <div key={i} className="bg-slate-50 border border-slate-200 rounded-xl p-4 relative overflow-hidden">
-            {/* Barre de progression en fond */}
-            <div 
-              className={`absolute bottom-0 left-0 h-1 bg-gradient-to-r ${stat.color}`} 
-              style={{ width: `${pct}%` }}
-            ></div>
-            
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{stat.icon}</span>
-                <span className="font-semibold text-slate-900 text-sm">{stat.label}</span>
-              </div>
-              <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-full">
-                {pct.toFixed(1)}%
-              </span>
-            </div>
-            
-            <div className="space-y-1 mt-3">
-              <div className="flex justify-between items-baseline">
-                <span className="text-xs text-slate-500">Montant</span>
-                <span className="font-bold text-slate-900">{money(stat.amount)} fcfa</span>
-              </div>
-              <div className="flex justify-between items-baseline">
-                <span className="text-xs text-slate-500">Commandes</span>
-                <span className="font-semibold text-slate-700">{stat.count}</span>
-              </div>
-              <div className="flex justify-between items-baseline">
-                <span className="text-xs text-slate-500">Panier moyen</span>
-                <span className="text-xs font-medium text-slate-600">
-                  {money(stat.count > 0 ? stat.amount / stat.count : 0)} fcfa
-                </span>
-              </div>
-            </div>
+        {orderTypeStats.length === 0 ? (
+          <div className="text-center app-text-muted py-8 text-sm">Aucune vente sur cette période</div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {orderTypeStats.map((stat, i) => {
+              const totalAmount = orderTypeStats.reduce((s, x) => s + x.amount, 0);
+              const pct = totalAmount > 0 ? (stat.amount / totalAmount) * 100 : 0;
+              
+              return (
+                <div key={i} className="bg-[var(--app-card-hover)] border border-[var(--app-border)] rounded-xl p-4 relative overflow-hidden">
+                  <div 
+                    className={`absolute bottom-0 left-0 h-1 bg-gradient-to-r ${stat.color}`} 
+                    style={{ width: `${pct}%` }}
+                  ></div>
+                  
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-2xl">{stat.icon}</span>
+                      <span className="font-semibold app-text text-sm">{stat.label}</span>
+                    </div>
+                    <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-full">
+                      {pct.toFixed(1)}%
+                    </span>
+                  </div>
+                  
+                  <div className="space-y-1 mt-3">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-xs app-text-muted">Montant</span>
+                      <span className="font-bold app-text">{money(stat.amount)} fcfa</span>
+                    </div>
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-xs app-text-muted">Commandes</span>
+                      <span className="font-semibold app-text-secondary">{stat.count}</span>
+                    </div>
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-xs app-text-muted">Panier moyen</span>
+                      <span className="text-xs font-medium app-text-secondary">
+                        {money(stat.count > 0 ? stat.amount / stat.count : 0)} fcfa
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
-    </div>
-  )}
-</div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+        <div className="app-card p-5">
+          <h3 className="font-bold app-text mb-4 flex items-center gap-2">
             <ShoppingCart className="w-5 h-5 text-orange-600" />
             Articles les plus vendus
           </h3>
           {topItems.length === 0 ? (
-            <div className="text-center text-slate-400 py-8 text-sm">Aucune vente sur cette période</div>
+            <div className="text-center app-text-muted py-8 text-sm">Aucune vente sur cette période</div>
           ) : (
             <div className="space-y-3">
               {topItems.map((item, i) => {
@@ -387,10 +385,10 @@ setOrderTypeStats(formattedOrderTypeStats);
                 return (
                   <div key={i} className="relative">
                     <div className="flex justify-between text-sm mb-1 z-10 relative">
-                      <span className="font-medium text-slate-900">{item.name}</span>
-                      <span className="text-slate-600">{item.qty} × ({money(item.total)} fcfa)</span>
+                      <span className="font-medium app-text">{item.name}</span>
+                      <span className="app-text-secondary">{item.qty} × ({money(item.total)} fcfa)</span>
                     </div>
-                    <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-3 bg-[var(--app-border)] rounded-full overflow-hidden">
                       <div className="h-full bg-indigo-500 rounded-full transition-all duration-500" style={{ width: `${widthPct}%` }}></div>
                     </div>
                   </div>
@@ -400,13 +398,13 @@ setOrderTypeStats(formattedOrderTypeStats);
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+        <div className="app-card p-5">
+          <h3 className="font-bold app-text mb-4 flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-purple-600" />
             Méthodes de paiement
           </h3>
           {paymentMethods.length === 0 ? (
-            <div className="text-center text-slate-400 py-8 text-sm">Aucun paiement enregistré</div>
+            <div className="text-center app-text-muted py-8 text-sm">Aucun paiement enregistré</div>
           ) : (
             <div className="space-y-3">
               {paymentMethods.map((m, i) => {
@@ -416,10 +414,10 @@ setOrderTypeStats(formattedOrderTypeStats);
                 return (
                   <div key={i} className="relative">
                     <div className="flex justify-between text-sm mb-1 z-10 relative">
-                      <span className="font-medium">{m.name}</span>
-                      <span className="text-slate-600">{pct.toFixed(1)}% ({money(m.value)} fcfa)</span>
+                      <span className="font-medium app-text">{m.name}</span>
+                      <span className="app-text-secondary">{pct.toFixed(1)}% ({money(m.value)} fcfa)</span>
                     </div>
-                    <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-3 bg-[var(--app-border)] rounded-full overflow-hidden">
                       <div className={`h-full ${colors[i % colors.length]} rounded-full transition-all duration-500`} style={{ width: `${pct}%` }}></div>
                     </div>
                   </div>
@@ -443,28 +441,28 @@ setOrderTypeStats(formattedOrderTypeStats);
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h4 className="font-bold text-slate-900 mb-3">Performance quotidienne</h4>
+        <div className="app-card p-5">
+          <h4 className="font-bold app-text mb-3">Performance quotidienne</h4>
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-slate-600">Ventes totales:</span><b>{money(kpi.totalSales)} fcfa</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Commandes:</span><b>{kpi.transactions}</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Panier moyen:</span><b>{money(kpi.avgBasket)} fcfa</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Ventes totales:</span><b className="app-text">{money(kpi.totalSales)} fcfa</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Commandes:</span><b className="app-text">{kpi.transactions}</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Panier moyen:</span><b className="app-text">{money(kpi.avgBasket)} fcfa</b></div>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h4 className="font-bold text-slate-900 mb-3">Efficacité des coûts</h4>
+        <div className="app-card p-5">
+          <h4 className="font-bold app-text mb-3">Efficacité des coûts</h4>
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-slate-600">Dépenses totales:</span><b>{money(kpi.totalExpenses)} fcfa</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Bénéfice net:</span><b className="text-emerald-600">{money(kpi.netProfit)} fcfa</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Marge nette:</span><b>{kpi.margin.toFixed(1)}%</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Dépenses totales:</span><b className="app-text">{money(kpi.totalExpenses)} fcfa</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Bénéfice net:</span><b className="text-emerald-600">{money(kpi.netProfit)} fcfa</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Marge nette:</span><b className="app-text">{kpi.margin.toFixed(1)}%</b></div>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h4 className="font-bold text-slate-900 mb-3">État du stock</h4>
+        <div className="app-card p-5">
+          <h4 className="font-bold app-text mb-3">État du stock</h4>
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-slate-600">Stock faible:</span><b className="text-amber-600">{kpi.lowStock}</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Stock moyen:</span><b className="text-blue-600">{kpi.mediumStock}</b></div>
-            <div className="flex justify-between"><span className="text-slate-600">Bon stock:</span><b className="text-emerald-600">{kpi.goodStock}</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Stock faible:</span><b className="text-amber-600">{kpi.lowStock}</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Stock moyen:</span><b className="text-blue-600">{kpi.mediumStock}</b></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Bon stock:</span><b className="text-emerald-600">{kpi.goodStock}</b></div>
           </div>
         </div>
       </div>

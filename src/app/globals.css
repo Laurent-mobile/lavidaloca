@@ -117,6 +117,79 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* ============================================================
+   ⭐ THÈMES APPLICATIFS (Classic / Glass / Neumo)
+   ============================================================ */
+
+/* Thème CLASSIC (par défaut — correspond à votre thème actuel) */
+:root,
+[data-theme="classic"] {
+  --app-bg: #f8fafc;
+  --app-card: #ffffff;
+  --app-card-hover: #ffffff;
+  --app-border: #e2e8f0;
+  --app-input-bg: #ffffff;
+  --app-input-border: #cbd5e1;
+  --app-text: #0f172a;
+  --app-text-secondary: #475569;
+  --app-text-muted: #94a3b8;
+  --app-accent: #4f46e5;
+  --app-accent-hover: #4338ca;
+  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  --app-backdrop: none;
+  --app-radius: 0.75rem;
+  --app-sidebar-bg: #0f172a;
+--app-sidebar-text: #ffffff;
+--app-card-solid: #ffffff;
+
+}
+
+/* Thème GLASSMORPHISM */
+[data-theme="glass"] {
+  --app-bg: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%);
+  --app-card: rgba(255, 255, 255, 0.08);
+  --app-card-hover: rgba(255, 255, 255, 0.12);
+  --app-border: rgba(255, 255, 255, 0.18);
+  --app-input-bg: rgba(255, 255, 255, 0.06);
+  --app-input-border: rgba(255, 255, 255, 0.15);
+  --app-text: #f8fafc;
+  --app-text-secondary: rgba(248, 250, 252, 0.7);
+  --app-text-muted: rgba(248, 250, 252, 0.5);
+  --app-accent: #8b5cf6;
+  --app-accent-hover: #7c3aed;
+  --app-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  --app-backdrop: blur(20px) saturate(180%);
+  --app-radius: 1rem;
+  --app-sidebar-bg: rgba(255, 255, 255, 0.05);
+--app-sidebar-text: #f8fafc;
+--app-card-solid: #1e1b4b;
+
+  
+}
+
+/* Thème NEUMORPHISM */
+[data-theme="neumo"] {
+  --app-bg: #e0e5ec;
+  --app-card: #e0e5ec;
+  --app-card-hover: #e6ebf2;
+  --app-border: transparent;
+  --app-input-bg: #e0e5ec;
+  --app-input-border: transparent;
+  --app-text: #2d3748;
+  --app-text-secondary: #4a5568;
+  --app-text-muted: #718096;
+  --app-accent: #6366f1;
+  --app-accent-hover: #4f46e5;
+  --app-shadow: 8px 8px 16px #b8bcc4, -8px -8px 16px #ffffff;
+  --app-backdrop: none;
+  --app-radius: 1.25rem;
+  --app-sidebar-bg: #e0e5ec;
+--app-sidebar-text: #2d3748;
+--app-input-bg: #e0e5ec;
+  --app-input-border: transparent;
+  --app-card-solid: #e0e5ec;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -129,19 +202,124 @@
   }
 }
 
-/* Styles d'impression pour les factures */
+/* ============================================================
+   CLASSES UTILITAIRES APPLICATIVES
+   ============================================================ */
+
+/* Fond global de l'application */
+.app-bg {
+  background: var(--app-bg);
+  min-height: 100vh;
+  color: var(--app-text);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Carte (remplace bg-white + border + shadow) */
+.app-card {
+  background: var(--app-card);
+  backdrop-filter: var(--app-backdrop);
+  -webkit-backdrop-filter: var(--app-backdrop);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
+  border-radius: var(--app-radius);
+  transition: all 0.3s ease;
+}
+
+.app-card:hover {
+  background: var(--app-card-hover);
+}
+
+/* Fond OPAQUE garanti pour modales, paniers, dropdowns (surtout en Glass) */
+.app-card-solid {
+  background: var(--app-card-solid);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
+  border-radius: var(--app-radius);
+}
+
+/* Overlay de modale */
+.modal-overlay {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Select : force la lisibilité des options en Glass */
+
+select.app-input option {
+  background: var(--app-card-solid, #1e1b4b);
+  color: var(--app-text, #f8fafc);
+  padding: 4px;
+}
+/* Input (remplace border-slate-300) */
+.app-input {
+  background: var(--app-input-bg);
+  border: 1px solid var(--app-input-border);
+  color: var(--app-text);
+  border-radius: 0.5rem;
+  transition: all 0.2s ease;
+}
+
+.app-input::placeholder {
+  color: var(--app-text-muted);
+}
+
+.app-input:focus {
+  outline: none;
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+}
+
+/* Bouton primaire */
+.app-btn-primary {
+  background: var(--app-accent);
+  color: #ffffff;
+  border-radius: 0.5rem;
+  transition: all 0.2s ease;
+}
+
+.app-btn-primary:hover {
+  background: var(--app-accent-hover);
+}
+
+/* Textes sémantiques */
+.app-text {
+  color: var(--app-text);
+}
+
+.app-text-secondary {
+  color: var(--app-text-secondary);
+}
+
+.app-text-muted {
+  color: var(--app-text-muted);
+}
+
+/* Effets spécifiques NEUMORPHISM */
+[data-theme="neumo"] .app-btn-primary {
+  box-shadow: 4px 4px 8px #b8bcc4, -4px -4px 8px #ffffff;
+}
+
+[data-theme="neumo"] .app-btn-primary:active {
+  box-shadow: inset 4px 4px 8px #b8bcc4, inset -4px -4px 8px #ffffff;
+}
+
+[data-theme="neumo"] .app-input:focus {
+  box-shadow: inset 4px 4px 8px #b8bcc4, inset -4px -4px 8px #ffffff;
+}
+
+/* ============================================================
+   STYLES D'IMPRESSION (factures)
+   ============================================================ */
 @media print {
   body {
     background: white !important;
     margin: 0;
     padding: 0;
   }
-  
-  /* Masquer tout sauf la facture */
   body > *:not(#invoice-content):not(#invoice-content *) {
     display: none !important;
   }
-  
   #invoice-content {
     position: absolute;
     top: 0;
@@ -149,14 +327,10 @@
     width: 100%;
     padding: 20px;
   }
-  
-  /* Optimiser pour A4 */
   @page {
     size: A4;
     margin: 15mm;
   }
-  
-  /* Éviter les coupures de page */
   table, .bg-slate-50 {
     page-break-inside: avoid;
   }

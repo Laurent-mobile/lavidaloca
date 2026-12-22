@@ -1,7 +1,5 @@
 'use client';
 
-'use client';
-
 import { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { 
@@ -16,7 +14,7 @@ interface Expense {
   category: string;
   description: string;
   type: 'COURANTE' | 'FIXE' | 'FOURNISSEUR' | 'SALAIRE';
-  subtype?: 'HOTEL' | 'RESTAURANT' | string; // ✅ Département
+  subtype?: 'HOTEL' | 'RESTAURANT' | string;
   reference?: string;
   amount: number;
   payment_method: string;
@@ -41,32 +39,28 @@ export default function DepensesPage() {
   const [userId, setUserId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   
-  // États de filtrage
   const [activeTab, setActiveTab] = useState<'courantes' | 'fixes' | 'fournisseurs' | 'salaires'>('courantes');
-  // Dates dynamiques : premier et dernier jour du mois en cours
-const getCurrentMonthRange = () => {
-  const now = new Date();
-  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return {
-    start: `${pad(firstDay.getDate())}/${pad(firstDay.getMonth() + 1)}/${firstDay.getFullYear()}`,
-    end: `${pad(lastDay.getDate())}/${pad(lastDay.getMonth() + 1)}/${lastDay.getFullYear()}`
+  const getCurrentMonthRange = () => {
+    const now = new Date();
+    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return {
+      start: `${pad(firstDay.getDate())}/${pad(firstDay.getMonth() + 1)}/${firstDay.getFullYear()}`,
+      end: `${pad(lastDay.getDate())}/${pad(lastDay.getMonth() + 1)}/${lastDay.getFullYear()}`
+    };
   };
-};
 
-const monthRange = getCurrentMonthRange();
-const [startDate, setStartDate] = useState(monthRange.start);
-const [endDate, setEndDate] = useState(monthRange.end);
-const [showPeriodPicker, setShowPeriodPicker] = useState(false);
+  const monthRange = getCurrentMonthRange();
+  const [startDate, setStartDate] = useState(monthRange.start);
+  const [endDate, setEndDate] = useState(monthRange.end);
+  const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [search, setSearch] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState<'ALL' | 'HOTEL' | 'RESTAURANT'>('ALL'); // ✅ NOUVEAU
+  const [departmentFilter, setDepartmentFilter] = useState<'ALL' | 'HOTEL' | 'RESTAURANT'>('ALL');
   
-  // Données
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   
-  // Stats
   const [stats, setStats] = useState({
     courantes: 0,
     fixes: 0,
@@ -79,7 +73,6 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     countSalaires: 0
   });
 
-  // Modales
   const [showNewExpenseModal, setShowNewExpenseModal] = useState(false);
   const [showCategoriesModal, setShowCategoriesModal] = useState(false);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
@@ -88,14 +81,14 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [loadingSupplierPayments, setLoadingSupplierPayments] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   
-    const [newExpenseForm, setNewExpenseForm] = useState({
+  const [newExpenseForm, setNewExpenseForm] = useState({
     type: 'COURANTE',
     subtype: 'HOTEL' as 'HOTEL' | 'RESTAURANT',
     category: '',
     date: new Date().toISOString().split('T')[0],
     amount: '',
     payment_method: 'Espèces',
-    reference: '', // ✅ NOUVEAU : Référence de paiement
+    reference: '',
     description: '',
     notes: '',
     is_recurring: false
@@ -117,7 +110,6 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
-    // ✅ Fonction pour appliquer une période prédéfinie
   const applyPeriod = (period: 'today' | 'week' | 'month' | 'year' | 'custom') => {
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -224,7 +216,7 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       
-            const { error } = await supabase.from('expenses').insert({
+      const { error } = await supabase.from('expenses').insert({
         site_id: siteId,
         date: newExpenseForm.date,
         category: newExpenseForm.category,
@@ -233,7 +225,7 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
         subtype: newExpenseForm.subtype,
         amount: parseFloat(newExpenseForm.amount),
         payment_method: newExpenseForm.payment_method,
-        reference: newExpenseForm.reference?.trim() || null, // ✅ Sauvegarde la référence
+        reference: newExpenseForm.reference?.trim() || null,
         notes: newExpenseForm.notes || null,
         is_recurring: newExpenseForm.is_recurring,
         created_by: user?.id
@@ -241,7 +233,6 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
 
       if (error) throw error;
 
-      // ✅ NOUVEAU : Si c'est un paiement bancaire, créer une transaction banque
       const bankMethods = ['Virement', 'Chèque', 'Mobile Money'];
       if (bankMethods.includes(newExpenseForm.payment_method) && newExpenseForm.reference?.trim()) {
         const { data: bankAccount } = await supabase
@@ -268,14 +259,14 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
           source_table: 'expenses',
         });
       }
-          setNewExpenseForm({
+      setNewExpenseForm({
         type: 'COURANTE',
         subtype: 'HOTEL',
         category: '',
         date: new Date().toISOString().split('T')[0],
         amount: '',
         payment_method: 'Espèces',
-        reference: '', // ✅ Reset
+        reference: '',
         description: '',
         notes: '',
         is_recurring: false
@@ -420,7 +411,6 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     );
   }, [supplierPayments, search]);
 
-  // ✅ Filtrage unifié avec le Département
   const filteredExpenses = useMemo(() => {
     let filtered = expenses;
     
@@ -438,7 +428,7 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     return filtered;
   }, [expenses, search, departmentFilter]);
 
-    const openEditModal = (expense: Expense) => {
+  const openEditModal = (expense: Expense) => {
     setEditingExpense(expense);
     setEditForm({
       type: expense.type,
@@ -447,7 +437,7 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
       date: expense.date ? new Date(expense.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
       amount: expense.amount.toString(),
       payment_method: expense.payment_method,
-      reference: expense.reference || '', // ✅ CETTE LIGNE DOIT EXISTER
+      reference: expense.reference || '',
       description: expense.description,
       notes: expense.notes || '',
       is_recurring: expense.is_recurring || false
@@ -467,7 +457,7 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
         date: editForm.date,
         amount: parseFloat(editForm.amount),
         payment_method: editForm.payment_method,
-        reference: editForm.reference?.trim() || null, // ✅ CETTE LIGNE DOIT EXISTER
+        reference: editForm.reference?.trim() || null,
         description: editForm.description,
         notes: editForm.notes || null,
         is_recurring: editForm.is_recurring
@@ -588,7 +578,6 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     return iconMap[name] || '📋';
   };
 
-  // ✅ AJOUTEZ CES 2 FONCTIONS ICI :
   const getTypeBadge = (type: string, isSystem: boolean) => {
     if (type === 'current') {
       return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">Courante</span>;
@@ -624,431 +613,425 @@ const [showPeriodPicker, setShowPeriodPicker] = useState(false);
     if (m?.includes('cheque') || m?.includes('chèque')) return '📝';
     return '';
   };
-// ✅ Helper pour formater les montants
-const formatMoney = (n: number) => Number(n || 0).toLocaleString('fr-FR');
 
-// ✅ NOUVEAU : Imprimer un reçu de dépense individuelle
-const handlePrintExpenseReceipt = (expense: Expense) => {
-  const reportId = `DEP-${expense.id.slice(0, 8).toUpperCase()}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_EXPENSE|${reportId}|${expense.reference || expense.description}|${expense.amount}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-  
-  const printWindow = window.open('', '_blank', 'width=800,height=1000');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-  
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>Reçu de Dépense - ${expense.reference || expense.description}</title>
-      <style>
-        @page { size: A4; margin: 15mm; }
-        body { font-family: Arial, sans-serif; font-size: 12px; color: #1f2937; margin: 0; padding: 20px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #dc2626; padding-bottom: 15px; margin-bottom: 20px; }
-        .header-left h1 { color: #dc2626; margin: 0; font-size: 24px; }
-        .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-        .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-        .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-        .section { margin-bottom: 20px; }
-        .section-title { font-size: 14px; font-weight: bold; color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 5px; margin-bottom: 10px; }
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #dc2626; }
-        .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-        .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; display: block; }
-        .highlight-box { background: #fef2f2; border: 2px solid #dc2626; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
-        .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-        .highlight-box .value { font-size: 24px; font-weight: bold; color: #dc2626; }
-        .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-        .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-        .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-        .text-center { text-align: center; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-          <div class="subtitle">📞 +226 01 04 11 11</div>
-          <div class="title">📤 REÇU DE DÉPENSE</div>
-          <div class="subtitle">N° ${reportId}</div>
-        </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code d'authenticité" />
-          <small>Document unique<br/>ID: ${reportId}</small>
-        </div>
-      </div>
+  const formatMoney = (n: number) => Number(n || 0).toLocaleString('fr-FR');
 
-      <div class="section">
-        <div class="section-title">📋 Informations générales</div>
-        <div class="info-grid">
-          <div class="info-box"><label>Date</label><value>${new Date(expense.date).toLocaleDateString('fr-FR')}</value></div>
-          <div class="info-box"><label>Type</label><value>${expense.type === 'COURANTE' ? 'Dépense courante' : expense.type === 'FIXE' ? 'Dépense fixe' : expense.type === 'SALAIRE' ? 'Salaire' : 'Fournisseur'}</value></div>
-          <div class="info-box"><label>Département</label><value>${expense.subtype === 'HOTEL' ? '🏨 Hôtel' : '🍽️ Restaurant'}</value></div>
-          <div class="info-box"><label>Catégorie</label><value>${getCategoryEmoji(expense.category)} ${expense.category}</value></div>
-          <div class="info-box"><label>Mode de paiement</label><value>${getPaymentMethodIcon(expense.payment_method)} ${expense.payment_method}</value></div>
-          ${expense.reference ? `<div class="info-box"><label>Référence</label><value>${expense.reference}</value></div>` : ''}
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">📝 Description</div>
-        <div class="info-box" style="border-left-color: #6b7280;">
-          <value style="font-size: 14px;">${expense.description}</value>
-        </div>
-        ${expense.notes ? `
-        <div class="info-box" style="margin-top: 10px; border-left-color: #6b7280;">
-          <label>Notes</label>
-          <value style="font-size: 12px; font-weight: normal;">${expense.notes}</value>
-        </div>` : ''}
-      </div>
-
-      <div class="highlight-box">
-        <div class="label">MONTANT DE LA DÉPENSE</div>
-        <div class="value">${formatMoney(expense.amount)} FCFA</div>
-      </div>
-
-      <div class="footer">
-        <div class="authenticity">
-          🔐 <strong>Document certifié unique</strong> — Ce reçu est protégé par un QR code d'authenticité.
-        </div>
-        <div class="signatures">
-          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Demandeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur / Responsable</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-        </div>
-        <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
-          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-        </div>
-      </div>
-
-      <div class="no-print" style="text-align: center; margin-top: 30px;">
-        <button onclick="window.print()" style="padding: 12px 30px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le reçu</button>
-        <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
-
-// ✅ NOUVEAU : Imprimer l'état récapitulatif de la période
-const handlePrintPeriodReport = () => {
-  const reportId = `RPT-DEP-${Date.now().toString().slice(-8)}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_EXPENSE_REPORT|${reportId}|${startDate}|${endDate}|${stats.total}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-  
-  // Regrouper par catégorie
-  const byCategory: Record<string, { amount: number; count: number; items: Expense[] }> = {};
-  (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
-    if (!byCategory[e.category]) byCategory[e.category] = { amount: 0, count: 0, items: [] };
-    byCategory[e.category].amount += e.amount;
-    byCategory[e.category].count += 1;
-    byCategory[e.category].items.push(e);
-  });
-  
-  // Regrouper par département
-  const byDept: Record<string, number> = { HOTEL: 0, RESTAURANT: 0 };
-  (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
-    if (e.subtype === 'HOTEL') byDept.HOTEL += e.amount;
-    else if (e.subtype === 'RESTAURANT') byDept.RESTAURANT += e.amount;
-  });
-  
-  // Regrouper par mode de paiement
-  const byPayment: Record<string, number> = {};
-  (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
-    byPayment[e.payment_method] = (byPayment[e.payment_method] || 0) + e.amount;
-  });
-  
-  const categoryRows = Object.entries(byCategory)
-    .sort((a, b) => b[1].amount - a[1].amount)
-    .map(([cat, data]) => `
-      <tr>
-        <td>${getCategoryEmoji(cat)} ${cat}</td>
-        <td style="text-align:center;">${data.count}</td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(data.amount)} F</td>
-        <td style="text-align:right;">${stats.total > 0 ? ((data.amount / stats.total) * 100).toFixed(1) : 0}%</td>
-      </tr>
-    `).join('');
-  
-  const deptRows = Object.entries(byDept)
-    .filter(([, v]) => v > 0)
-    .map(([dept, amount]) => `
-      <tr>
-        <td>${dept === 'HOTEL' ? '🏨 Hôtel' : '🍽️ Restaurant'}</td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(amount)} F</td>
-        <td style="text-align:right;">${stats.total > 0 ? ((amount / stats.total) * 100).toFixed(1) : 0}%</td>
-      </tr>
-    `).join('');
-  
-  const paymentRows = Object.entries(byPayment)
-    .sort((a, b) => b[1] - a[1])
-    .map(([method, amount]) => `
-      <tr>
-        <td>${getPaymentMethodIcon(method)} ${method}</td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(amount)} F</td>
-        <td style="text-align:right;">${stats.total > 0 ? ((amount / stats.total) * 100).toFixed(1) : 0}%</td>
-      </tr>
-    `).join('');
-  
-  const expensesList = (activeTab === 'fournisseurs' ? [] : filteredExpenses)
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .map(e => `
-      <tr>
-        <td>${new Date(e.date).toLocaleDateString('fr-FR')}</td>
-        <td>${e.category}</td>
-        <td>${e.description}</td>
-        <td>${e.subtype === 'HOTEL' ? '🏨' : '🍽️'}</td>
-        <td>${e.payment_method}</td>
-        ${e.reference ? `<td style="font-family:monospace;font-size:10px;">${e.reference}</td>` : '<td>—</td>'}
-        <td style="text-align:right; font-weight: bold;">${formatMoney(e.amount)} F</td>
-      </tr>
-    `).join('');
-  
-  const printWindow = window.open('', '_blank', 'width=1000,height=1400');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-  
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>État des Dépenses - ${startDate} au ${endDate}</title>
-      <style>
-        @page { size: A4 landscape; margin: 12mm; }
-        body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 15px; }
-        .header-left h1 { color: #dc2626; margin: 0; font-size: 22px; }
-        .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
-        .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
-        .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
-        .section { margin-bottom: 15px; }
-        .section-title { font-size: 12px; font-weight: bold; color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 4px; margin-bottom: 8px; }
-        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-        .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
-        .stat-value { font-size: 18px; font-weight: bold; color: #dc2626; }
-        .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
-        .stat-card.blue { background: #eff6ff; border-color: #3b82f6; }
-        .stat-card.blue .stat-value { color: #1e40af; }
-        .stat-card.purple { background: #f5f3ff; border-color: #8b5cf6; }
-        .stat-card.purple .stat-value { color: #6d28d9; }
-        .stat-card.amber { background: #fffbeb; border-color: #f59e0b; }
-        .stat-card.amber .stat-value { color: #b45309; }
-        .stat-card.green { background: #ecfdf5; border-color: #10b981; }
-        .stat-card.green .stat-value { color: #047857; }
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-        .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #dc2626; }
-        .info-box label { font-size: 9px; color: #6b7280; display: block; margin-bottom: 2px; text-transform: uppercase; font-weight: bold; }
-        .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; }
-        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
-        th { background: #dc2626; color: white; padding: 6px; text-align: left; font-size: 9px; }
-        td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background: #f9fafb; }
-        .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
-        .text-right { text-align: right; }
-        .text-center { text-align: center; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-          <div class="subtitle">📞 +226 01 04 11 11</div>
-          <div class="title">📊 ÉTAT RÉCAPITULATIF DES DÉPENSES</div>
-          <div class="subtitle">N° ${reportId}</div>
-        </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code d'authenticité" />
-          <small>Document unique<br/>ID: ${reportId}</small>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">📋 Période concernée</div>
-        <div class="info-grid">
-          <div class="info-box"><label>Du</label><value>${startDate}</value></div>
-          <div class="info-box"><label>Au</label><value>${endDate}</value></div>
-          <div class="info-box"><label>Total opérations</label><value>${stats.countCourantes + stats.countFixes + stats.countFournisseurs + stats.countSalaires}</value></div>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">💰 Synthèse financière</div>
-        <div class="stats-grid">
-          <div class="stat-card blue">
-            <div class="stat-value">${formatMoney(stats.courantes)} F</div>
-            <div class="stat-label">Dépenses courantes</div>
+  const handlePrintExpenseReceipt = (expense: Expense) => {
+    const reportId = `DEP-${expense.id.slice(0, 8).toUpperCase()}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_EXPENSE|${reportId}|${expense.reference || expense.description}|${expense.amount}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+    
+    const printWindow = window.open('', '_blank', 'width=800,height=1000');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+    
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Reçu de Dépense - ${expense.reference || expense.description}</title>
+        <style>
+          @page { size: A4; margin: 15mm; }
+          body { font-family: Arial, sans-serif; font-size: 12px; color: #1f2937; margin: 0; padding: 20px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #dc2626; padding-bottom: 15px; margin-bottom: 20px; }
+          .header-left h1 { color: #dc2626; margin: 0; font-size: 24px; }
+          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
+          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
+          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
+          .section { margin-bottom: 20px; }
+          .section-title { font-size: 14px; font-weight: bold; color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 5px; margin-bottom: 10px; }
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #dc2626; }
+          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; display: block; }
+          .highlight-box { background: #fef2f2; border: 2px solid #dc2626; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
+          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+          .highlight-box .value { font-size: 24px; font-weight: bold; color: #dc2626; }
+          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
+          .text-center { text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">📤 REÇU DE DÉPENSE</div>
+            <div class="subtitle">N° ${reportId}</div>
           </div>
-          <div class="stat-card purple">
-            <div class="stat-value">${formatMoney(stats.fixes)} F</div>
-            <div class="stat-label">Dépenses fixes</div>
-          </div>
-          <div class="stat-card amber">
-            <div class="stat-value">${formatMoney(stats.fournisseurs)} F</div>
-            <div class="stat-label">Fournisseurs</div>
-          </div>
-          <div class="stat-card green">
-            <div class="stat-value">${formatMoney(stats.total)} F</div>
-            <div class="stat-label">TOTAL GÉNÉRAL</div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
           </div>
         </div>
-      </div>
 
-      <div class="two-col">
         <div class="section">
-          <div class="section-title">📊 Par catégorie</div>
+          <div class="section-title">📋 Informations générales</div>
+          <div class="info-grid">
+            <div class="info-box"><label>Date</label><value>${new Date(expense.date).toLocaleDateString('fr-FR')}</value></div>
+            <div class="info-box"><label>Type</label><value>${expense.type === 'COURANTE' ? 'Dépense courante' : expense.type === 'FIXE' ? 'Dépense fixe' : expense.type === 'SALAIRE' ? 'Salaire' : 'Fournisseur'}</value></div>
+            <div class="info-box"><label>Département</label><value>${expense.subtype === 'HOTEL' ? '🏨 Hôtel' : '🍽️ Restaurant'}</value></div>
+            <div class="info-box"><label>Catégorie</label><value>${getCategoryEmoji(expense.category)} ${expense.category}</value></div>
+            <div class="info-box"><label>Mode de paiement</label><value>${getPaymentMethodIcon(expense.payment_method)} ${expense.payment_method}</value></div>
+            ${expense.reference ? `<div class="info-box"><label>Référence</label><value>${expense.reference}</value></div>` : ''}
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📝 Description</div>
+          <div class="info-box" style="border-left-color: #6b7280;">
+            <value style="font-size: 14px;">${expense.description}</value>
+          </div>
+          ${expense.notes ? `
+          <div class="info-box" style="margin-top: 10px; border-left-color: #6b7280;">
+            <label>Notes</label>
+            <value style="font-size: 12px; font-weight: normal;">${expense.notes}</value>
+          </div>` : ''}
+        </div>
+
+        <div class="highlight-box">
+          <div class="label">MONTANT DE LA DÉPENSE</div>
+          <div class="value">${formatMoney(expense.amount)} FCFA</div>
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Ce reçu est protégé par un QR code d'authenticité.
+          </div>
+          <div class="signatures">
+            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Demandeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur / Responsable</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 30px;">
+          <button onclick="window.print()" style="padding: 12px 30px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer le reçu</button>
+          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const handlePrintPeriodReport = () => {
+    const reportId = `RPT-DEP-${Date.now().toString().slice(-8)}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_EXPENSE_REPORT|${reportId}|${startDate}|${endDate}|${stats.total}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+    
+    const byCategory: Record<string, { amount: number; count: number; items: Expense[] }> = {};
+    (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
+      if (!byCategory[e.category]) byCategory[e.category] = { amount: 0, count: 0, items: [] };
+      byCategory[e.category].amount += e.amount;
+      byCategory[e.category].count += 1;
+      byCategory[e.category].items.push(e);
+    });
+    
+    const byDept: Record<string, number> = { HOTEL: 0, RESTAURANT: 0 };
+    (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
+      if (e.subtype === 'HOTEL') byDept.HOTEL += e.amount;
+      else if (e.subtype === 'RESTAURANT') byDept.RESTAURANT += e.amount;
+    });
+    
+    const byPayment: Record<string, number> = {};
+    (activeTab === 'fournisseurs' ? [] : filteredExpenses).forEach(e => {
+      byPayment[e.payment_method] = (byPayment[e.payment_method] || 0) + e.amount;
+    });
+    
+    const categoryRows = Object.entries(byCategory)
+      .sort((a, b) => b[1].amount - a[1].amount)
+      .map(([cat, data]) => `
+        <tr>
+          <td>${getCategoryEmoji(cat)} ${cat}</td>
+          <td style="text-align:center;">${data.count}</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(data.amount)} F</td>
+          <td style="text-align:right;">${stats.total > 0 ? ((data.amount / stats.total) * 100).toFixed(1) : 0}%</td>
+        </tr>
+      `).join('');
+    
+    const deptRows = Object.entries(byDept)
+      .filter(([, v]) => v > 0)
+      .map(([dept, amount]) => `
+        <tr>
+          <td>${dept === 'HOTEL' ? '🏨 Hôtel' : '🍽️ Restaurant'}</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(amount)} F</td>
+          <td style="text-align:right;">${stats.total > 0 ? ((amount / stats.total) * 100).toFixed(1) : 0}%</td>
+        </tr>
+      `).join('');
+    
+    const paymentRows = Object.entries(byPayment)
+      .sort((a, b) => b[1] - a[1])
+      .map(([method, amount]) => `
+        <tr>
+          <td>${getPaymentMethodIcon(method)} ${method}</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(amount)} F</td>
+          <td style="text-align:right;">${stats.total > 0 ? ((amount / stats.total) * 100).toFixed(1) : 0}%</td>
+        </tr>
+      `).join('');
+    
+    const expensesList = (activeTab === 'fournisseurs' ? [] : filteredExpenses)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .map(e => `
+        <tr>
+          <td>${new Date(e.date).toLocaleDateString('fr-FR')}</td>
+          <td>${e.category}</td>
+          <td>${e.description}</td>
+          <td>${e.subtype === 'HOTEL' ? '🏨' : '🍽️'}</td>
+          <td>${e.payment_method}</td>
+          ${e.reference ? `<td style="font-family:monospace;font-size:10px;">${e.reference}</td>` : '<td>—</td>'}
+          <td style="text-align:right; font-weight: bold;">${formatMoney(e.amount)} F</td>
+        </tr>
+      `).join('');
+    
+    const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+    
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>État des Dépenses - ${startDate} au ${endDate}</title>
+        <style>
+          @page { size: A4 landscape; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 15px; }
+          .header-left h1 { color: #dc2626; margin: 0; font-size: 22px; }
+          .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
+          .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+          .section { margin-bottom: 15px; }
+          .section-title { font-size: 12px; font-weight: bold; color: #dc2626; border-bottom: 2px solid #dc2626; padding-bottom: 4px; margin-bottom: 8px; }
+          .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+          .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
+          .stat-value { font-size: 18px; font-weight: bold; color: #dc2626; }
+          .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
+          .stat-card.blue { background: #eff6ff; border-color: #3b82f6; }
+          .stat-card.blue .stat-value { color: #1e40af; }
+          .stat-card.purple { background: #f5f3ff; border-color: #8b5cf6; }
+          .stat-card.purple .stat-value { color: #6d28d9; }
+          .stat-card.amber { background: #fffbeb; border-color: #f59e0b; }
+          .stat-card.amber .stat-value { color: #b45309; }
+          .stat-card.green { background: #ecfdf5; border-color: #10b981; }
+          .stat-card.green .stat-value { color: #047857; }
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+          .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #dc2626; }
+          .info-box label { font-size: 9px; color: #6b7280; display: block; margin-bottom: 2px; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; }
+          .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+          th { background: #dc2626; color: white; padding: 6px; text-align: left; font-size: 9px; }
+          td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+          tr:nth-child(even) { background: #f9fafb; }
+          .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">📊 ÉTAT RÉCAPITULATIF DES DÉPENSES</div>
+            <div class="subtitle">N° ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📋 Période concernée</div>
+          <div class="info-grid">
+            <div class="info-box"><label>Du</label><value>${startDate}</value></div>
+            <div class="info-box"><label>Au</label><value>${endDate}</value></div>
+            <div class="info-box"><label>Total opérations</label><value>${stats.countCourantes + stats.countFixes + stats.countFournisseurs + stats.countSalaires}</value></div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">💰 Synthèse financière</div>
+          <div class="stats-grid">
+            <div class="stat-card blue">
+              <div class="stat-value">${formatMoney(stats.courantes)} F</div>
+              <div class="stat-label">Dépenses courantes</div>
+            </div>
+            <div class="stat-card purple">
+              <div class="stat-value">${formatMoney(stats.fixes)} F</div>
+              <div class="stat-label">Dépenses fixes</div>
+            </div>
+            <div class="stat-card amber">
+              <div class="stat-value">${formatMoney(stats.fournisseurs)} F</div>
+              <div class="stat-label">Fournisseurs</div>
+            </div>
+            <div class="stat-card green">
+              <div class="stat-value">${formatMoney(stats.total)} F</div>
+              <div class="stat-label">TOTAL GÉNÉRAL</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="section">
+            <div class="section-title">📊 Par catégorie</div>
+            <table>
+              <thead><tr><th>Catégorie</th><th style="text-align:center;">Nb</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
+              <tbody>${categoryRows}</tbody>
+              <tfoot>
+                <tr style="background:#fef2f2; font-weight:bold;">
+                  <td>TOTAL</td>
+                  <td style="text-align:center;">${Object.values(byCategory).reduce((s, c) => s + c.count, 0)}</td>
+                  <td style="text-align:right;">${formatMoney(stats.total)} F</td>
+                  <td style="text-align:right;">100%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div>
+            <div class="section">
+              <div class="section-title">🏢 Par département</div>
+              <table>
+                <thead><tr><th>Département</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
+                <tbody>${deptRows}</tbody>
+              </table>
+            </div>
+
+            <div class="section">
+              <div class="section-title">💳 Par mode de paiement</div>
+              <table>
+                <thead><tr><th>Mode</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
+                <tbody>${paymentRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📜 Détail des dépenses (${filteredExpenses.length})</div>
           <table>
-            <thead><tr><th>Catégorie</th><th style="text-align:center;">Nb</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
-            <tbody>${categoryRows}</tbody>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Catégorie</th>
+                <th>Description</th>
+                <th>Dépt</th>
+                <th>Paiement</th>
+                <th>Référence</th>
+                <th style="text-align:right;">Montant</th>
+              </tr>
+            </thead>
+            <tbody>${expensesList}</tbody>
             <tfoot>
               <tr style="background:#fef2f2; font-weight:bold;">
-                <td>TOTAL</td>
-                <td style="text-align:center;">${Object.values(byCategory).reduce((s, c) => s + c.count, 0)}</td>
+                <td colspan="6" style="text-align:right;">TOTAL GÉNÉRAL :</td>
                 <td style="text-align:right;">${formatMoney(stats.total)} F</td>
-                <td style="text-align:right;">100%</td>
               </tr>
             </tfoot>
           </table>
         </div>
 
-        <div>
-          <div class="section">
-            <div class="section-title">🏢 Par département</div>
-            <table>
-              <thead><tr><th>Département</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
-              <tbody>${deptRows}</tbody>
-            </table>
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Cet état est protégé par un QR code d'authenticité.
           </div>
-
-          <div class="section">
-            <div class="section-title">💳 Par mode de paiement</div>
-            <table>
-              <thead><tr><th>Mode</th><th style="text-align:right;">Montant</th><th style="text-align:right;">%</th></tr></thead>
-              <tbody>${paymentRows}</tbody>
-            </table>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 20px;">
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Comptable</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Financier</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+          <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
           </div>
         </div>
-      </div>
 
-      <div class="section">
-        <div class="section-title">📜 Détail des dépenses (${filteredExpenses.length})</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Catégorie</th>
-              <th>Description</th>
-              <th>Dépt</th>
-              <th>Paiement</th>
-              <th>Référence</th>
-              <th style="text-align:right;">Montant</th>
-            </tr>
-          </thead>
-          <tbody>${expensesList}</tbody>
-          <tfoot>
-            <tr style="background:#fef2f2; font-weight:bold;">
-              <td colspan="6" style="text-align:right;">TOTAL GÉNÉRAL :</td>
-              <td style="text-align:right;">${formatMoney(stats.total)} F</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      <div class="footer">
-        <div class="authenticity">
-          🔐 <strong>Document certifié unique</strong> — Cet état est protégé par un QR code d'authenticité.
+        <div class="no-print" style="text-align: center; margin-top: 20px;">
+          <button onclick="window.print()" style="padding: 10px 25px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
+          <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 20px;">
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Comptable</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Financier</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-        </div>
-        <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
-          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-        </div>
-      </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
-      <div class="no-print" style="text-align: center; margin-top: 20px;">
-        <button onclick="window.print()" style="padding: 10px 25px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
-        <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
-
-// ✅ NOUVEAU : Export CSV amélioré avec toutes les colonnes
-const handleExportCSV = () => {
-  const isFournisseurs = activeTab === 'fournisseurs';
-  const data = isFournisseurs ? filteredSupplierPayments : filteredExpenses;
-  
-  const headers = isFournisseurs 
-    ? ['Date', 'Fournisseur', 'Référence', 'Montant', 'Mode paiement', 'Notes']
-    : ['Date', 'Type', 'Département', 'Catégorie', 'Description', 'Montant', 'Mode paiement', 'Référence', 'Notes'];
-  
-  const rows = data.map((item: any) => {
-    if (isFournisseurs) {
+  const handleExportCSV = () => {
+    const isFournisseurs = activeTab === 'fournisseurs';
+    const data = isFournisseurs ? filteredSupplierPayments : filteredExpenses;
+    
+    const headers = isFournisseurs 
+      ? ['Date', 'Fournisseur', 'Référence', 'Montant', 'Mode paiement', 'Notes']
+      : ['Date', 'Type', 'Département', 'Catégorie', 'Description', 'Montant', 'Mode paiement', 'Référence', 'Notes'];
+    
+    const rows = data.map((item: any) => {
+      if (isFournisseurs) {
+        return [
+          new Date(item.paid_at).toLocaleDateString('fr-FR'),
+          item.suppliers?.name || '-',
+          item.reference_number || '-',
+          item.amount.toString(),
+          item.payment_method || '-',
+          item.notes || ''
+        ];
+      }
       return [
-        new Date(item.paid_at).toLocaleDateString('fr-FR'),
-        item.suppliers?.name || '-',
-        item.reference_number || '-',
+        new Date(item.date).toLocaleDateString('fr-FR'),
+        item.type,
+        item.subtype || '-',
+        item.category,
+        item.description,
         item.amount.toString(),
-        item.payment_method || '-',
+        item.payment_method,
+        item.reference || '',
         item.notes || ''
       ];
-    }
-    return [
-      new Date(item.date).toLocaleDateString('fr-FR'),
-      item.type,
-      item.subtype || '-',
-      item.category,
-      item.description,
-      item.amount.toString(),
-      item.payment_method,
-      item.reference || '',
-      item.notes || ''
-    ];
-  });
+    });
 
-  const csvContent = [headers, ...rows].map(row => row.join(';')).join('\n');
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `depenses_${activeTab}_${startDate.replace(/\//g, '-')}_au_${endDate.replace(/\//g, '-')}.csv`;
-  link.click();
-};
+    const csvContent = [headers, ...rows].map(row => row.join(';')).join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `depenses_${activeTab}_${startDate.replace(/\//g, '-')}_au_${endDate.replace(/\//g, '-')}.csv`;
+    link.click();
+  };
+
   return (
-    <div className="p-4 lg:p-6 space-y-6">
+    <div className="p-4 lg:p-6 space-y-6 app-bg">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-          <h1 className="text-2xl font-bold text-slate-900">Gestion Centralisée des Dépenses</h1>
+        <div>
+          <h1 className="text-2xl font-bold app-text">Gestion Centralisée des Dépenses</h1>
           <div className="flex items-center gap-3 flex-wrap mt-1">
-            <p className="text-sm text-slate-500">
-              Hôtel & Restaurant • Période : <span className="font-semibold text-slate-700">{startDate} au {endDate}</span>
+            <p className="text-sm app-text-muted">
+              Hôtel & Restaurant • Période : <span className="font-semibold app-text-secondary">{startDate} au {endDate}</span>
             </p>
             
-            {/* ✅ Bouton sélecteur de période */}
             <div className="relative">
               <button
                 onClick={() => setShowPeriodPicker(!showPeriodPicker)}
-                className="flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 transition-colors"
+                className="flex items-center gap-1.5 app-card hover:bg-[var(--app-card-hover)] px-3 py-1.5 text-xs font-medium app-text-secondary transition-colors"
               >
                 <Calendar className="w-3.5 h-3.5" />
                 Changer
@@ -1057,21 +1040,19 @@ const handleExportCSV = () => {
               
               {showPeriodPicker && (
                 <>
-                  {/* Overlay pour fermer au clic extérieur */}
                   <div className="fixed inset-0 z-40" onClick={() => setShowPeriodPicker(false)} />
                   
-                  {/* Menu déroulant */}
-                  <div className="absolute top-full mt-1 left-0 bg-white border border-slate-200 rounded-lg shadow-lg p-2 z-50 min-w-[200px]">
-                    <div className="text-xs font-semibold text-slate-500 uppercase px-2 py-1">Périodes rapides</div>
-                    <button onClick={() => applyPeriod('today')} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded flex items-center gap-2">📅 Aujourd'hui</button>
-                    <button onClick={() => applyPeriod('week')} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded flex items-center gap-2">📆 Cette semaine</button>
-                    <button onClick={() => applyPeriod('month')} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded flex items-center gap-2">🗓️ Ce mois</button>
-                    <button onClick={() => applyPeriod('year')} className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded flex items-center gap-2">📊 Cette année</button>
+                  <div className="absolute top-full mt-1 left-0 app-card p-2 z-50 min-w-[200px]">
+                    <div className="text-xs font-semibold app-text-muted uppercase px-2 py-1">Périodes rapides</div>
+                    <button onClick={() => applyPeriod('today')} className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--app-card-hover)] rounded flex items-center gap-2 app-text">📅 Aujourd'hui</button>
+                    <button onClick={() => applyPeriod('week')} className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--app-card-hover)] rounded flex items-center gap-2 app-text">📆 Cette semaine</button>
+                    <button onClick={() => applyPeriod('month')} className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--app-card-hover)] rounded flex items-center gap-2 app-text">🗓️ Ce mois</button>
+                    <button onClick={() => applyPeriod('year')} className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--app-card-hover)] rounded flex items-center gap-2 app-text">📊 Cette année</button>
                     
-                    <div className="border-t border-slate-200 my-1"></div>
+                    <div className="border-t border-[var(--app-border)] my-1"></div>
                     <button 
                       onClick={() => { setShowPeriodPicker(false); setShowFiltersModal(true); }} 
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded flex items-center gap-2"
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--app-card-hover)] rounded flex items-center gap-2 app-text"
                     >
                       ✏️ Saisir les dates manuellement...
                     </button>
@@ -1082,43 +1063,41 @@ const handleExportCSV = () => {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-  <button onClick={loadExpenses} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-    <RefreshCw className="w-4 h-4" /> Rafraîchir
-  </button>
-  
-  {/* ✅ NOUVEAU : Bouton Imprimer l'état PDF */}
-  <button 
-    onClick={handlePrintPeriodReport}
-    disabled={filteredExpenses.length === 0 && filteredSupplierPayments.length === 0}
-    className="flex items-center gap-2 bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
-    title="Générer l'état PDF de la période avec QR Code"
-  >
-    <Printer className="w-4 h-4" /> État PDF
-  </button>
-  
-  {/* ✅ NOUVEAU : Bouton Export CSV amélioré */}
-  <button 
-    onClick={handleExportCSV}
-    disabled={filteredExpenses.length === 0 && filteredSupplierPayments.length === 0}
-    className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <FileText className="w-4 h-4" /> Export CSV
-  </button>
-  
-  <button onClick={() => setShowFiltersModal(true)} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium">
-    <Filter className="w-4 h-4" /> Filtres
-  </button>
-  <button onClick={() => setShowCategoriesModal(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-    <Settings className="w-4 h-4" /> Catégories
-  </button>
-  <button onClick={() => setShowNewExpenseModal(true)} className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium">
-    <Plus className="w-4 h-4" /> Nouvelle Dépense
-  </button>
-</div>
+          <button onClick={loadExpenses} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <RefreshCw className="w-4 h-4" /> Rafraîchir
+          </button>
+          
+          <button 
+            onClick={handlePrintPeriodReport}
+            disabled={filteredExpenses.length === 0 && filteredSupplierPayments.length === 0}
+            className="flex items-center gap-2 bg-red-600 hover:bg-red-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
+            title="Générer l'état PDF de la période avec QR Code"
+          >
+            <Printer className="w-4 h-4" /> État PDF
+          </button>
+          
+          <button 
+            onClick={handleExportCSV}
+            disabled={filteredExpenses.length === 0 && filteredSupplierPayments.length === 0}
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
+          >
+            <FileText className="w-4 h-4" /> Export CSV
+          </button>
+          
+          <button onClick={() => setShowFiltersModal(true)} className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium">
+            <Filter className="w-4 h-4" /> Filtres
+          </button>
+          <button onClick={() => setShowCategoriesModal(true)} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <Settings className="w-4 h-4" /> Catégories
+          </button>
+          <button onClick={() => setShowNewExpenseModal(true)} className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <Plus className="w-4 h-4" /> Nouvelle Dépense
+          </button>
+        </div>
       </div>
 
       {/* Onglets */}
-      <div className="flex gap-6 border-b border-slate-200 overflow-x-auto">
+      <div className="flex gap-6 border-b border-[var(--app-border)] overflow-x-auto">
         {(['courantes', 'fixes', 'fournisseurs', 'salaires'] as const).map(tab => {
           const labels = { courantes: 'Dépenses Courantes', fixes: 'Dépenses Fixes', fournisseurs: 'Fournisseurs', salaires: 'Salaires' };
           const icons = { courantes: Wallet, fixes: Calendar, fournisseurs: ShoppingCart, salaires: Users };
@@ -1131,7 +1110,7 @@ const handleExportCSV = () => {
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`flex items-center gap-2 pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === tab ? `border-${colors[tab]}-600 text-${colors[tab]}-600` : 'border-transparent text-slate-500 hover:text-slate-700'
+                activeTab === tab ? `border-${colors[tab]}-600 text-${colors[tab]}-600` : 'border-transparent app-text-secondary hover:app-text'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -1152,12 +1131,12 @@ const handleExportCSV = () => {
           { label: 'Paiements Fournisseurs', value: stats.fournisseurs, count: stats.countFournisseurs, color: 'amber', icon: ShoppingCart },
           { label: 'Total des dépenses', value: stats.total, count: stats.countCourantes + stats.countFixes + stats.countFournisseurs + stats.countSalaires, color: 'emerald', icon: DollarSign },
         ].map((stat, idx) => (
-          <div key={idx} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div key={idx} className="app-card p-5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-slate-500 mb-1">{stat.label}</p>
-                <p className="text-2xl font-bold text-slate-900">{stat.value.toLocaleString('fr-FR')} f CFA</p>
-                <p className="text-xs text-slate-400 mt-2">{stat.count} opération(s)</p>
+                <p className="text-sm app-text-muted mb-1">{stat.label}</p>
+                <p className="text-2xl font-bold app-text">{stat.value.toLocaleString('fr-FR')} f CFA</p>
+                <p className="text-xs app-text-muted mt-2">{stat.count} opération(s)</p>
               </div>
               <div className={`p-3 bg-${stat.color}-50 rounded-lg`}>
                 <stat.icon className={`w-6 h-6 text-${stat.color}-600`} />
@@ -1168,10 +1147,10 @@ const handleExportCSV = () => {
       </div>
 
       {/* Tableau des dépenses */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
-        <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="app-card">
+        <div className="p-4 border-b border-[var(--app-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 className="font-semibold text-slate-900">
+            <h3 className="font-semibold app-text">
               {activeTab === 'courantes' && 'Dépenses Courantes'}
               {activeTab === 'fixes' && 'Dépenses Fixes'}
               {activeTab === 'fournisseurs' && 'Paiements Fournisseurs'}
@@ -1179,12 +1158,11 @@ const handleExportCSV = () => {
             </h3>
           </div>
           <div className="flex items-center gap-3 flex-1 sm:justify-end">
-            {/* ✅ Filtre Département */}
             {activeTab !== 'fournisseurs' && (
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value as any)}
-                className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                className="app-input px-3 py-2 text-sm"
               >
                 <option value="ALL">🏢 Tous les départements</option>
                 <option value="HOTEL">🏨 Hôtel</option>
@@ -1192,13 +1170,13 @@ const handleExportCSV = () => {
               </select>
             )}
             <div className="relative flex-1 sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
               <input
                 type="text"
                 placeholder="Rechercher..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                className="w-full app-input pl-9 pr-4 py-2 text-sm"
               />
             </div>
           </div>
@@ -1206,7 +1184,7 @@ const handleExportCSV = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 font-semibold">
+            <thead className="bg-slate-50/50 text-xs uppercase app-text-muted font-semibold border-b border-[var(--app-border)]">
               <tr>
                 <th className="px-4 py-3 text-left">Date</th>
                 {activeTab !== 'fournisseurs' && <th className="px-4 py-3 text-left">Département</th>}
@@ -1217,57 +1195,57 @@ const handleExportCSV = () => {
                 <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--app-border)]">
               {activeTab === 'fournisseurs' ? (
                 loadingSupplierPayments ? (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-slate-400" /></td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center"><RefreshCw className="w-5 h-5 animate-spin mx-auto app-text-muted" /></td></tr>
                 ) : filteredSupplierPayments.length === 0 ? (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Aucun paiement fournisseur trouvé</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center app-text-muted">Aucun paiement fournisseur trouvé</td></tr>
                 ) : (
                   filteredSupplierPayments.map((payment) => (
-                    <tr key={payment.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 text-slate-600">{new Date(payment.paid_at).toLocaleDateString('fr-FR')}</td>
+                    <tr key={payment.id} className="hover:bg-black/5 transition-colors">
+                      <td className="px-4 py-3 app-text-secondary">{new Date(payment.paid_at).toLocaleDateString('fr-FR')}</td>
                       <td className="px-4 py-3"><span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">Fournisseur</span></td>
-                      <td className="px-4 py-3 font-medium text-slate-900">{payment.suppliers?.name || 'Fournisseur'}</td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900">{payment.amount.toLocaleString('fr-FR')} f CFA</td>
-                      <td className="px-4 py-3 text-slate-600">💰 {payment.payment_method || 'Espèces'}</td>
+                      <td className="px-4 py-3 font-medium app-text">{payment.suppliers?.name || 'Fournisseur'}</td>
+                      <td className="px-4 py-3 text-right font-bold app-text">{payment.amount.toLocaleString('fr-FR')} f CFA</td>
+                      <td className="px-4 py-3 app-text-secondary">💰 {payment.payment_method || 'Espèces'}</td>
                       <td className="px-4 py-3 text-center">
-  <div className="flex items-center justify-center gap-1">
-    <button 
-      onClick={() => handlePrintExpenseReceipt({
-        id: payment.id,
-        date: payment.paid_at,
-        category: payment.suppliers?.name || 'Fournisseur',
-        description: `Paiement fournisseur - ${payment.reference_number || 'N/A'}`,
-        type: 'FOURNISSEUR',
-        subtype: 'HOTEL',
-        reference: payment.reference_number,
-        amount: payment.amount,
-        payment_method: payment.payment_method || 'Espèces',
-        notes: payment.notes || '',
-        created_at: payment.created_at
-      })}
-      className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" 
-      title="Imprimer le reçu"
-    >
-      <Printer className="w-4 h-4" />
-    </button>
-    <button className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Modifier">
-      <Edit2 className="w-4 h-4" />
-    </button>
-  </div>
-</td>
+                        <div className="flex items-center justify-center gap-1">
+                          <button 
+                            onClick={() => handlePrintExpenseReceipt({
+                              id: payment.id,
+                              date: payment.paid_at,
+                              category: payment.suppliers?.name || 'Fournisseur',
+                              description: `Paiement fournisseur - ${payment.reference_number || 'N/A'}`,
+                              type: 'FOURNISSEUR',
+                              subtype: 'HOTEL',
+                              reference: payment.reference_number,
+                              amount: payment.amount,
+                              payment_method: payment.payment_method || 'Espèces',
+                              notes: payment.notes || '',
+                              created_at: payment.created_at
+                            })}
+                            className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" 
+                            title="Imprimer le reçu"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                          <button className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Modifier">
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 )
               ) : loading ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-slate-400" /></td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center"><RefreshCw className="w-5 h-5 animate-spin mx-auto app-text-muted" /></td></tr>
               ) : filteredExpenses.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Aucune dépense trouvée</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center app-text-muted">Aucune dépense trouvée</td></tr>
               ) : (
                 filteredExpenses.map((expense) => (
-                  <tr key={expense.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 text-slate-600">{new Date(expense.date).toLocaleDateString('fr-FR')}</td>
+                  <tr key={expense.id} className="hover:bg-black/5 transition-colors">
+                    <td className="px-4 py-3 app-text-secondary">{new Date(expense.date).toLocaleDateString('fr-FR')}</td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
                         expense.subtype === 'HOTEL' ? 'bg-indigo-100 text-indigo-800' : 'bg-orange-100 text-orange-800'
@@ -1276,14 +1254,14 @@ const handleExportCSV = () => {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium app-text">
                         {getCategoryEmoji(expense.category)} {expense.category}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{expense.description}</td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900">{expense.amount.toLocaleString('fr-FR')} f CFA</td>
-                                        <td className="px-4 py-3">
-                      <div className="text-slate-600">
+                    <td className="px-4 py-3 font-medium app-text">{expense.description}</td>
+                    <td className="px-4 py-3 text-right font-bold app-text">{expense.amount.toLocaleString('fr-FR')} f CFA</td>
+                    <td className="px-4 py-3">
+                      <div className="app-text-secondary">
                         {getPaymentMethodIcon(expense.payment_method)} {expense.payment_method}
                       </div>
                       {expense.reference && (
@@ -1294,23 +1272,22 @@ const handleExportCSV = () => {
                       )}
                     </td>
                     <td className="px-4 py-3 text-center">
-  <div className="flex items-center justify-center gap-1">
-    {/* ✅ NOUVEAU : Bouton Imprimer le reçu */}
-    <button 
-      onClick={() => handlePrintExpenseReceipt(expense)}
-      className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" 
-      title="Imprimer le reçu PDF"
-    >
-      <Printer className="w-4 h-4" />
-    </button>
-    <button onClick={() => openEditModal(expense)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Modifier">
-      <Edit2 className="w-4 h-4" />
-    </button>
-    <button onClick={() => setDeletingExpense(expense)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Supprimer">
-      <Trash2 className="w-4 h-4" />
-    </button>
-  </div>
-</td>
+                      <div className="flex items-center justify-center gap-1">
+                        <button 
+                          onClick={() => handlePrintExpenseReceipt(expense)}
+                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" 
+                          title="Imprimer le reçu PDF"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => openEditModal(expense)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Modifier">
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => setDeletingExpense(expense)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Supprimer">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -1319,18 +1296,18 @@ const handleExportCSV = () => {
         </div>
       </div>
 
-      {/* ================= MODALE NOUVELLE DÉPENSE ================= */}
+      {/* MODALE NOUVELLE DÉPENSE */}
       {showNewExpenseModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+          <div className="app-card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-lg font-bold">Nouvelle dépense</h3>
               <button onClick={() => setShowNewExpenseModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleCreateExpense} className="p-6 space-y-5">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Type de Dépense <span className="text-red-500">*</span></label>
-                <select value={newExpenseForm.type} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, type: e.target.value as any, category: '' })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white" required>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Type de Dépense <span className="text-red-500">*</span></label>
+                <select value={newExpenseForm.type} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, type: e.target.value as any, category: '' })} className="w-full app-input px-3 py-2.5" required>
                   <option value="COURANTE">Dépense Courante</option>
                   <option value="FIXE">Dépense Fixe (Admin/Manager)</option>
                   <option value="SALAIRE">Salaire</option>
@@ -1339,15 +1316,15 @@ const handleExportCSV = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Catégorie <span className="text-red-500">*</span></label>
-                  <select value={newExpenseForm.category} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, category: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white" required>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Catégorie <span className="text-red-500">*</span></label>
+                  <select value={newExpenseForm.category} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, category: e.target.value })} className="w-full app-input px-3 py-2.5" required>
                     <option value="">-- Sélectionner --</option>
                     {getCategoriesByType(newExpenseForm.type).map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Département <span className="text-red-500">*</span></label>
-                  <select value={newExpenseForm.subtype} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, subtype: e.target.value as any })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white" required>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Département <span className="text-red-500">*</span></label>
+                  <select value={newExpenseForm.subtype} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, subtype: e.target.value as any })} className="w-full app-input px-3 py-2.5" required>
                     <option value="HOTEL">🏨 Hôtel</option>
                     <option value="RESTAURANT">🍽️ Restaurant</option>
                   </select>
@@ -1356,22 +1333,22 @@ const handleExportCSV = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date <span className="text-red-500">*</span></label>
-                  <input type="date" value={newExpenseForm.date} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, date: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required />
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Date <span className="text-red-500">*</span></label>
+                  <input type="date" value={newExpenseForm.date} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, date: e.target.value })} className="w-full app-input px-3 py-2.5" required />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Montant (f CFA) <span className="text-red-500">*</span></label>
-                  <input type="number" min="0" step="100" value={newExpenseForm.amount} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, amount: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" placeholder="0" required />
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Montant (f CFA) <span className="text-red-500">*</span></label>
+                  <input type="number" min="0" step="100" value={newExpenseForm.amount} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, amount: e.target.value })} className="w-full app-input px-3 py-2.5" placeholder="0" required />
                 </div>
               </div>
 
-                          <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Mode de paiement <span className="text-red-500">*</span></label>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Mode de paiement <span className="text-red-500">*</span></label>
                   <select 
                     value={newExpenseForm.payment_method} 
                     onChange={(e) => setNewExpenseForm({ ...newExpenseForm, payment_method: e.target.value })} 
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white" 
+                    className="w-full app-input px-3 py-2.5" 
                     required
                   >
                     <option value="Espèces">Espèces</option>
@@ -1382,19 +1359,18 @@ const handleExportCSV = () => {
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <label className="flex items-center gap-2 cursor-pointer p-3 border border-slate-300 rounded-lg hover:bg-slate-50 w-full">
+                  <label className="flex items-center gap-2 cursor-pointer p-3 app-card w-full">
                     <input 
                       type="checkbox" 
                       checked={newExpenseForm.is_recurring} 
                       onChange={(e) => setNewExpenseForm({ ...newExpenseForm, is_recurring: e.target.checked })} 
                       className="w-4 h-4 text-blue-600 rounded" 
                     />
-                    <span className="text-sm font-medium text-slate-700">Dépense récurrente</span>
+                    <span className="text-sm font-medium app-text-secondary">Dépense récurrente</span>
                   </label>
                 </div>
               </div>
 
-              {/* ✅ NOUVEAU : Champ Référence (visible si paiement bancaire) */}
               {['Virement', 'Chèque', 'Mobile Money', 'Carte bancaire'].includes(newExpenseForm.payment_method) && (
                 <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
@@ -1420,17 +1396,17 @@ const handleExportCSV = () => {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Description <span className="text-red-500">*</span></label>
-                <input type="text" value={newExpenseForm.description} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, description: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" placeholder="Ex: Loyer mensuel, Facture d'électricité..." required />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Description <span className="text-red-500">*</span></label>
+                <input type="text" value={newExpenseForm.description} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, description: e.target.value })} className="w-full app-input px-3 py-2.5" placeholder="Ex: Loyer mensuel, Facture d'électricité..." required />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Notes</label>
-                <textarea value={newExpenseForm.notes} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, notes: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2.5 resize-y" rows={3} placeholder="Notes supplémentaires (optionnel)..." />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Notes</label>
+                <textarea value={newExpenseForm.notes} onChange={(e) => setNewExpenseForm({ ...newExpenseForm, notes: e.target.value })} className="w-full app-input px-3 py-2.5 resize-y" rows={3} placeholder="Notes supplémentaires (optionnel)..." />
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setShowNewExpenseModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg" disabled={isCreating}>Annuler</button>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => setShowNewExpenseModal(false)} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-3" disabled={isCreating}>Annuler</button>
                 <button type="submit" disabled={isCreating} className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   {isCreating ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <><Plus className="w-4 h-4" /> Créer</>}
                 </button>
@@ -1440,269 +1416,258 @@ const handleExportCSV = () => {
         </div>
       )}
 
-      
-
-      {/* ================= MODALE GÉRER LES CATÉGORIES ================= */}
-{showCategoriesModal && (
-  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-    <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-      {/* Header */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
-        <h3 className="text-lg font-bold text-slate-900">Gérer les catégories</h3>
-        <button 
-          onClick={() => setShowCategoriesModal(false)} 
-          className="hover:bg-slate-100 p-2 rounded-lg transition-colors"
-        >
-          <X className="w-5 h-5 text-slate-500" />
-        </button>
-      </div>
-
-      <div className="p-6 space-y-6">
-        {/* Formulaire de création */}
-        <div className="bg-slate-50 rounded-lg p-5 border border-slate-200">
-          <h4 className="font-semibold text-slate-900 mb-4">Nouvelle catégorie</h4>
-          <form onSubmit={handleCreateCategory} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Nom de la catégorie <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
-                placeholder="Ex: Loyer, Électricité, Fournitures..."
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Description
-              </label>
-              <textarea
-                value={newCategoryDescription}
-                onChange={(e) => setNewCategoryDescription(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none resize-y"
-                rows={2}
-                placeholder="Description optionnelle..."
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Type de catégorie <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={newCategoryType}
-                onChange={(e) => setNewCategoryType(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-                required
+      {/* MODALE GÉRER LES CATÉGORIES */}
+      {showCategoriesModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="app-card w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+            <div className="border-b border-[var(--app-border)] px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+              <h3 className="text-lg font-bold app-text">Gérer les catégories</h3>
+              <button 
+                onClick={() => setShowCategoriesModal(false)} 
+                className="hover:bg-black/10 p-2 rounded-lg transition-colors"
               >
-                <option value="current">Courante</option>
-                <option value="fixed">Fixe</option>
-                <option value="salary">Salaire</option>
-              </select>
-              <p className="text-xs text-blue-600 mt-2 flex items-center gap-1">
-                <input type="checkbox" checked readOnly className="w-3 h-3" />
-                Visible par tous les utilisateurs. Pour les dépenses courantes quotidiennes.
+                <X className="w-5 h-5 app-text-muted" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              <div className="bg-[var(--app-card-hover)] rounded-lg p-5 border border-[var(--app-border)]">
+                <h4 className="font-semibold app-text mb-4">Nouvelle catégorie</h4>
+                <form onSubmit={handleCreateCategory} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium app-text-secondary mb-2">
+                      Nom de la catégorie <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      className="w-full app-input px-3 py-2.5"
+                      placeholder="Ex: Loyer, Électricité, Fournitures..."
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium app-text-secondary mb-2">
+                      Description
+                    </label>
+                    <textarea
+                      value={newCategoryDescription}
+                      onChange={(e) => setNewCategoryDescription(e.target.value)}
+                      className="w-full app-input px-3 py-2.5 resize-y"
+                      rows={2}
+                      placeholder="Description optionnelle..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium app-text-secondary mb-2">
+                      Type de catégorie <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={newCategoryType}
+                      onChange={(e) => setNewCategoryType(e.target.value)}
+                      className="w-full app-input px-3 py-2.5"
+                      required
+                    >
+                      <option value="current">Courante</option>
+                      <option value="fixed">Fixe</option>
+                      <option value="salary">Salaire</option>
+                    </select>
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCategoriesModal(false)}
+                      className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-2.5"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCreatingCategory || !newCategoryName.trim()}
+                      className="flex-1 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isCreatingCategory ? 'Création...' : 'Créer'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div>
+                <h4 className="font-semibold app-text mb-4">Catégories existantes</h4>
+                <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-semibold app-text-secondary uppercase">Nom</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold app-text-secondary uppercase">Type</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold app-text-secondary uppercase">Description</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold app-text-secondary uppercase">Système</th>
+                        <th className="px-4 py-3 text-center text-xs font-semibold app-text-secondary uppercase">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--app-border)]">
+                      {categories.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-8 text-center app-text-muted">
+                            Aucune catégorie trouvée
+                          </td>
+                        </tr>
+                      ) : (
+                        categories.map((cat) => (
+                          <tr key={cat.id} className="hover:bg-black/5 transition-colors">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <span className="text-base">{getCategoryEmoji(cat.name)}</span>
+                                <span className="font-medium app-text">{cat.name}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              {getTypeBadge(cat.category_type, cat.is_system_category)}
+                            </td>
+                            <td className="px-4 py-3 app-text-secondary">
+                              {cat.description || '-'}
+                            </td>
+                            <td className="px-4 py-3">
+                              {getSystemBadge(cat.is_system_category)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  onClick={() => openEditCategoryModal(cat)}
+                                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                  title="Modifier"
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => setDeletingCategory(cat)}
+                                  className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
+                                  title="Supprimer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between text-sm app-text-secondary">
+                  <span>{categories.length} catégories au total</span>
+                  <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                      Courantes: {categories.filter(c => c.category_type === 'current').length}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                      Fixes: {categories.filter(c => c.category_type === 'fixed').length}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE MODIFICATION CATÉGORIE */}
+      {editingCategory && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div className="app-card w-full max-w-lg">
+            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+              <h3 className="text-lg font-bold">Modifier la catégorie</h3>
+              <button onClick={() => setEditingCategory(null)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateCategory} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Nom *</label>
+                <input
+                  type="text"
+                  value={editingCategory.name}
+                  onChange={(e) => setEditingCategory({...editingCategory, name: e.target.value})}
+                  className="w-full app-input px-3 py-2.5"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Description</label>
+                <textarea
+                  value={editingCategory.description || ''}
+                  onChange={(e) => setEditingCategory({...editingCategory, description: e.target.value})}
+                  className="w-full app-input px-3 py-2.5"
+                  rows={2}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Type *</label>
+                <select
+                  value={editingCategory.category_type}
+                  onChange={(e) => setEditingCategory({...editingCategory, category_type: e.target.value})}
+                  className="w-full app-input px-3 py-2.5"
+                  required
+                >
+                  <option value="current">Courante</option>
+                  <option value="fixed">Fixe</option>
+                  <option value="salary">Salaire</option>
+                </select>
+              </div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => setEditingCategory(null)} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-2.5">
+                  Annuler
+                </button>
+                <button type="submit" disabled={isEditingCategory} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                  {isEditingCategory ? 'Modification...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE SUPPRESSION CATÉGORIE */}
+      {deletingCategory && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div className="app-card w-full max-w-md">
+            <div className="bg-red-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+              <h3 className="text-lg font-bold">Confirmer la suppression</h3>
+              <button onClick={() => setDeletingCategory(null)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6">
+              <p className="app-text-secondary mb-6">
+                Êtes-vous sûr de vouloir supprimer la catégorie :<br/>
+                <strong className="app-text">"{deletingCategory.name}"</strong> ?<br/>
+                <span className="text-sm text-red-600">Cette action est irréversible.</span>
               </p>
-            </div>
-
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCategoriesModal(false)}
-                className="flex-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold py-2.5 rounded-lg transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={isCreatingCategory || !newCategoryName.trim()}
-                className="flex-1 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isCreatingCategory ? 'Création...' : 'Créer'}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Liste des catégories existantes */}
-        <div>
-          <h4 className="font-semibold text-slate-900 mb-4">Catégories existantes</h4>
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Nom</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Type</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Description</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Système</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {categories.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                      Aucune catégorie trouvée
-                    </td>
-                  </tr>
-                ) : (
-                  categories.map((cat) => (
-                    <tr key={cat.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-base">{getCategoryEmoji(cat.name)}</span>
-                          <span className="font-medium text-slate-900">{cat.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {getTypeBadge(cat.category_type, cat.is_system_category)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {cat.description || '-'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {getSystemBadge(cat.is_system_category)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => openEditCategoryModal(cat)}
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                            title="Modifier"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setDeletingCategory(cat)}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Footer avec compteur */}
-          <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
-            <span>{categories.length} catégories au total</span>
-            <div className="flex items-center gap-4">
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                Courantes: {categories.filter(c => c.category_type === 'current').length}
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                Fixes: {categories.filter(c => c.category_type === 'fixed').length}
-              </span>
+              <div className="flex gap-3">
+                <button onClick={() => setDeletingCategory(null)} disabled={isDeletingCategory} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-2.5">
+                  Annuler
+                </button>
+                <button onClick={handleDeleteCategory} disabled={isDeletingCategory} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                  {isDeletingCategory ? 'Suppression...' : 'Supprimer'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
 
-{/* ================= MODALE MODIFICATION CATÉGORIE ================= */}
-{editingCategory && (
-  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-    <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-      <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-        <h3 className="text-lg font-bold">Modifier la catégorie</h3>
-        <button onClick={() => setEditingCategory(null)} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <form onSubmit={handleUpdateCategory} className="p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Nom *</label>
-          <input
-            type="text"
-            value={editingCategory.name}
-            onChange={(e) => setEditingCategory({...editingCategory, name: e.target.value})}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2.5"
-            required
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Description</label>
-          <textarea
-            value={editingCategory.description || ''}
-            onChange={(e) => setEditingCategory({...editingCategory, description: e.target.value})}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2.5"
-            rows={2}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Type *</label>
-          <select
-            value={editingCategory.category_type}
-            onChange={(e) => setEditingCategory({...editingCategory, category_type: e.target.value})}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2.5 bg-white"
-            required
-          >
-            <option value="current">Courante</option>
-            <option value="fixed">Fixe</option>
-            <option value="salary">Salaire</option>
-          </select>
-        </div>
-        <div className="flex gap-3 pt-4 border-t border-slate-200">
-          <button type="button" onClick={() => setEditingCategory(null)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">
-            Annuler
-          </button>
-          <button type="submit" disabled={isEditingCategory} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-            {isEditingCategory ? 'Modification...' : 'Enregistrer'}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
-
-{/* ================= MODALE SUPPRESSION CATÉGORIE ================= */}
-{deletingCategory && (
-  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-    <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
-      <div className="bg-red-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-        <h3 className="text-lg font-bold">Confirmer la suppression</h3>
-        <button onClick={() => setDeletingCategory(null)} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <div className="p-6">
-        <p className="text-slate-700 mb-6">
-          Êtes-vous sûr de vouloir supprimer la catégorie :<br/>
-          <strong className="text-slate-900">"{deletingCategory.name}"</strong> ?<br/>
-          <span className="text-sm text-red-600">Cette action est irréversible.</span>
-        </p>
-        <div className="flex gap-3">
-          <button onClick={() => setDeletingCategory(null)} disabled={isDeletingCategory} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-lg">
-            Annuler
-          </button>
-          <button onClick={handleDeleteCategory} disabled={isDeletingCategory} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-            {isDeletingCategory ? 'Suppression...' : 'Supprimer'}
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-)}
-
-     
-            {/* ================= MODALE D'ÉDITION ================= */}
+      {/* MODALE D'ÉDITION */}
       {editingExpense && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+          <div className="app-card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <h3 className="text-lg font-bold">Modifier la dépense</h3>
               <button onClick={() => setEditingExpense(null)} className="hover:bg-white/20 p-2 rounded-lg">
                 <X className="w-5 h-5" />
@@ -1711,16 +1676,16 @@ const handleExportCSV = () => {
             <form onSubmit={handleUpdateExpense} className="p-6 space-y-5">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Type</label>
-                  <select value={editForm.type} onChange={(e) => setEditForm({...editForm, type: e.target.value, category: ''})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Type</label>
+                  <select value={editForm.type} onChange={(e) => setEditForm({...editForm, type: e.target.value, category: ''})} className="w-full app-input px-3 py-2.5" required>
                     <option value="COURANTE">Dépense Courante</option>
                     <option value="FIXE">Dépense Fixe</option>
                     <option value="SALAIRE">Salaire</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Catégorie</label>
-                  <select value={editForm.category} onChange={(e) => setEditForm({...editForm, category: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Catégorie</label>
+                  <select value={editForm.category} onChange={(e) => setEditForm({...editForm, category: e.target.value})} className="w-full app-input px-3 py-2.5" required>
                     <option value="">-- Sélectionner --</option>
                     {getCategoriesByType(editForm.type).map(cat => (
                       <option key={cat.id} value={cat.name}>{cat.name}</option>
@@ -1731,27 +1696,27 @@ const handleExportCSV = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date</label>
-                  <input type="date" value={editForm.date} onChange={(e) => setEditForm({...editForm, date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required />
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Date</label>
+                  <input type="date" value={editForm.date} onChange={(e) => setEditForm({...editForm, date: e.target.value})} className="w-full app-input px-3 py-2.5" required />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Montant (f CFA)</label>
-                  <input type="number" min="0" value={editForm.amount} onChange={(e) => setEditForm({...editForm, amount: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required />
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Montant (f CFA)</label>
+                  <input type="number" min="0" value={editForm.amount} onChange={(e) => setEditForm({...editForm, amount: e.target.value})} className="w-full app-input px-3 py-2.5" required />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Description</label>
-                <input type="text" value={editForm.description} onChange={(e) => setEditForm({...editForm, description: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" required />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Description</label>
+                <input type="text" value={editForm.description} onChange={(e) => setEditForm({...editForm, description: e.target.value})} className="w-full app-input px-3 py-2.5" required />
               </div>
 
-                          <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Mode de paiement</label>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Mode de paiement</label>
                   <select 
                     value={editForm.payment_method} 
                     onChange={(e) => setEditForm({...editForm, payment_method: e.target.value})} 
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2.5" 
+                    className="w-full app-input px-3 py-2.5" 
                     required
                   >
                     <option value="Espèces">Espèces</option>
@@ -1762,19 +1727,18 @@ const handleExportCSV = () => {
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <label className="flex items-center gap-2 cursor-pointer p-3 border border-slate-300 rounded-lg w-full">
+                  <label className="flex items-center gap-2 cursor-pointer p-3 app-card w-full">
                     <input 
                       type="checkbox" 
                       checked={editForm.is_recurring} 
                       onChange={(e) => setEditForm({...editForm, is_recurring: e.target.checked})} 
                       className="w-4 h-4 text-blue-600 rounded" 
                     />
-                    <span className="text-sm font-medium text-slate-700">Dépense récurrente</span>
+                    <span className="text-sm font-medium app-text-secondary">Dépense récurrente</span>
                   </label>
                 </div>
               </div>
 
-              {/* ✅ CHAMP RÉFÉRENCE CONDITIONNEL */}
               {['Virement', 'Chèque', 'Mobile Money', 'Carte bancaire'].includes(editForm.payment_method) && (
                 <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
@@ -1800,12 +1764,12 @@ const handleExportCSV = () => {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Notes</label>
-                <textarea value={editForm.notes} onChange={(e) => setEditForm({...editForm, notes: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2.5" rows={2} />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Notes</label>
+                <textarea value={editForm.notes} onChange={(e) => setEditForm({...editForm, notes: e.target.value})} className="w-full app-input px-3 py-2.5" rows={2} />
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setEditingExpense(null)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => setEditingExpense(null)} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-3">Annuler</button>
                 <button type="submit" disabled={isEditing} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">
                   {isEditing ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <><Edit2 className="w-4 h-4" /> Enregistrer les modifications</>}
                 </button>
@@ -1815,10 +1779,10 @@ const handleExportCSV = () => {
         </div>
       )}
 
-      {/* ================= MODALE DE SUPPRESSION ================= */}
+      {/* MODALE DE SUPPRESSION */}
       {deletingExpense && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
+          <div className="app-card w-full max-w-md">
             <div className="bg-red-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5" />
@@ -1829,13 +1793,13 @@ const handleExportCSV = () => {
               </button>
             </div>
             <div className="p-6">
-              <p className="text-slate-700 mb-6">
+              <p className="app-text-secondary mb-6">
                 Êtes-vous sûr de vouloir supprimer définitivement la dépense :<br/>
-                <strong className="text-slate-900">"{deletingExpense.description}"</strong> ({deletingExpense.amount.toLocaleString('fr-FR')} f CFA) ?<br/>
+                <strong className="app-text">"{deletingExpense.description}"</strong> ({deletingExpense.amount.toLocaleString('fr-FR')} f CFA) ?<br/>
                 <span className="text-sm text-red-600">Cette action est irréversible.</span>
               </p>
               <div className="flex gap-3">
-                <button onClick={() => setDeletingExpense(null)} disabled={isDeleting} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">
+                <button onClick={() => setDeletingExpense(null)} disabled={isDeleting} className="flex-1 app-card hover:bg-[var(--app-card-hover)] app-text-secondary font-semibold py-3">
                   Annuler
                 </button>
                 <button onClick={handleDeleteExpense} disabled={isDeleting} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2">

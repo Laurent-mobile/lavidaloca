@@ -290,32 +290,32 @@ export default function UnifiedDashboard() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-screen app-bg">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-slate-500 font-medium">Chargement du tableau de bord...</p>
+          <div className="w-10 h-10 border-4 border-[var(--app-accent)] border-t-transparent rounded-full animate-spin" />
+          <p className="app-text-muted font-medium">Chargement du tableau de bord...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 space-y-6">
-      {/* En-tête avec sélecteur de période */}
+    <div className="p-6 space-y-6 app-bg">
+      {/* En-tête */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-            <div className="w-9 h-9 bg-white rounded-lg flex items-center justify-center p-1 shadow-sm border border-slate-200">
+          <h1 className="text-2xl font-bold app-text flex items-center gap-3">
+            <div className="w-9 h-9 bg-white rounded-lg flex items-center justify-center p-1 shadow-sm border border-[var(--app-border)]">
               <img src="/logo.png" alt="LA VIDA-LOCA" className="w-full h-full object-contain" />
             </div>
             Tableau de bord unifié
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Vue d'ensemble financière et opérationnelle • <span className="font-medium text-slate-700">{periodLabel}</span>
+          <p className="text-sm app-text-muted mt-1">
+            Vue d'ensemble financière et opérationnelle • <span className="font-medium app-text-secondary">{periodLabel}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex bg-slate-100 rounded-lg p-1 border border-slate-200">
+          <div className="flex bg-[var(--app-card-hover)] rounded-lg p-1 border border-[var(--app-border)]">
             {([
               { id: 'day', label: 'Jour', icon: CalendarDays },
               { id: 'week', label: 'Semaine', icon: Calendar },
@@ -324,71 +324,53 @@ export default function UnifiedDashboard() {
             ] as const).map(p => {
               const Icon = p.icon;
               return (
-                <button
-                  key={p.id}
-                  onClick={() => handlePeriodChange(p.id)}
+                <button key={p.id} onClick={() => handlePeriodChange(p.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                     period === p.id
-                      ? 'bg-white text-indigo-700 shadow-sm border border-indigo-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {p.label}
+                      ? 'app-card-solid text-indigo-600 shadow-sm border border-indigo-200'
+                      : 'app-text-secondary hover:app-text'
+                  }`}>
+                  <Icon className="w-3.5 h-3.5" /> {p.label}
                 </button>
               );
             })}
           </div>
-          <button onClick={() => loadDashboardData(siteId, period)} className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+          <button onClick={() => loadDashboardData(siteId, period)}
+            className="flex items-center gap-2 app-card-solid border border-[var(--app-border)] hover:bg-[var(--app-card-hover)] app-text px-4 py-2 rounded-lg text-sm font-medium transition-colors">
             <TrendingUp className="w-4 h-4" /> Actualiser
           </button>
         </div>
       </div>
 
-      {/* 💰 KPIs FINANCIERS GLOBAUX */}
+      {/* KPIs financiers globaux */}
       <div>
-        <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+        <h2 className="text-sm font-bold app-text-muted uppercase tracking-wider mb-3 flex items-center gap-2">
           <DollarSign className="w-4 h-4" /> Performance financière globale
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <KPICard 
-            icon={DollarSign} 
-            label="Chiffre d'affaires total" 
-            value={`${stats.totalRevenue.toLocaleString('fr-FR')} fcfa`} 
+          <KPICard icon={DollarSign} label="Chiffre d'affaires total"
+            value={`${stats.totalRevenue.toLocaleString('fr-FR')} fcfa`}
             subValue={`Hôtel: ${stats.hotelRevenue.toLocaleString('fr-FR')} fcfa • Resto: ${stats.restoRevenue.toLocaleString('fr-FR')} fcfa`}
-            color="emerald" 
-            trend="up"
-          />
-          <KPICard 
-            icon={TrendingDown} 
-            label="Dépenses totales" 
-            value={`${stats.totalExpenses.toLocaleString('fr-FR')} fcfa`} 
-            subValue="Toutes catégories et entités confondues"
-            color="red" 
-          />
-          <KPICard 
-            icon={Wallet} 
-            label="Flux net de trésorerie" 
-            value={`${stats.netCashFlow.toLocaleString('fr-FR')} fcfa`} 
+            color="emerald" trend="up" />
+          <KPICard icon={TrendingDown} label="Dépenses totales"
+            value={`${stats.totalExpenses.toLocaleString('fr-FR')} fcfa`}
+            subValue="Toutes catégories et entités confondues" color="red" />
+          <KPICard icon={Wallet} label="Flux net de trésorerie"
+            value={`${stats.netCashFlow.toLocaleString('fr-FR')} fcfa`}
             subValue={stats.netCashFlow >= 0 ? '✅ Excédentaire' : '⚠️ Déficitaire'}
-            color={stats.netCashFlow >= 0 ? "blue" : "red"} 
-          />
-          <KPICard 
-            icon={Bed} 
-            label="Taux d'occupation" 
-            value={`${occupancyRate}%`} 
-            subValue={`${stats.occupiedRooms} / ${stats.totalRooms} chambres`}
-            color="indigo" 
-          />
+            color={stats.netCashFlow >= 0 ? "blue" : "red"} />
+          <KPICard icon={Bed} label="Taux d'occupation"
+            value={`${occupancyRate}%`}
+            subValue={`${stats.occupiedRooms} / ${stats.totalRooms} chambres`} color="indigo" />
         </div>
       </div>
 
-      {/* 📊 RÉPARTITION FINANCIÈRE DÉTAILLÉE PAR ENTITÉ */}
+      {/* Répartition financière détaillée */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Hôtel */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div className="app-card-solid p-5">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
+            <h3 className="font-bold app-text flex items-center gap-2">
               <span className="p-2 bg-indigo-100 rounded-lg"><Bed className="w-4 h-4 text-indigo-600" /></span>
               Hôtel
             </h3>
@@ -401,14 +383,14 @@ export default function UnifiedDashboard() {
             <FinanceRow icon={TrendingDown} label="Dépenses" value={stats.hotelExpenses} color="red" />
             <FinanceRow icon={Users} label="Arrivées (période)" value={stats.periodCheckIns} color="blue" isCount />
             <FinanceRow icon={Calendar} label="Départs (période)" value={stats.periodCheckOuts} color="purple" isCount />
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-3 border-t border-[var(--app-border)]">
               <div className="flex justify-between items-center">
-                <span className="text-xs font-medium text-slate-600">Flux net (CA - Dépenses)</span>
+                <span className="text-xs font-medium app-text-secondary">Flux net (CA - Dépenses)</span>
                 <span className={`text-sm font-bold ${stats.hotelRevenue - stats.hotelExpenses >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                   {(stats.hotelRevenue - stats.hotelExpenses).toLocaleString('fr-FR')} fcfa
                 </span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2 mt-2">
+              <div className="w-full bg-[var(--app-card-hover)] rounded-full h-2 mt-2">
                 <div className="bg-indigo-600 h-2 rounded-full" style={{ width: `${occupancyRate}%` }} />
               </div>
             </div>
@@ -416,9 +398,9 @@ export default function UnifiedDashboard() {
         </div>
 
         {/* Restaurant */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div className="app-card-solid p-5">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
+            <h3 className="font-bold app-text flex items-center gap-2">
               <span className="p-2 bg-amber-100 rounded-lg"><Utensils className="w-4 h-4 text-amber-600" /></span>
               Restaurant
             </h3>
@@ -431,44 +413,37 @@ export default function UnifiedDashboard() {
             <FinanceRow icon={TrendingDown} label="Dépenses (incl. fournisseurs)" value={stats.restoExpenses} color="red" />
             <FinanceRow icon={ShoppingCart} label="Commandes actives" value={stats.activeOrders} color="indigo" isCount />
             <FinanceRow icon={ChefHat} label="En cuisine" value={stats.kitchenOrders} color="amber" isCount />
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-3 border-t border-[var(--app-border)]">
               <div className="flex justify-between items-center">
-                <span className="text-xs font-medium text-slate-600">Flux net (CA - Dépenses)</span>
+                <span className="text-xs font-medium app-text-secondary">Flux net (CA - Dépenses)</span>
                 <span className={`text-sm font-bold ${stats.restoRevenue - stats.restoExpenses >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                   {(stats.restoRevenue - stats.restoExpenses).toLocaleString('fr-FR')} fcfa
                 </span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2 mt-2">
-                <div 
-                  className="bg-amber-500 h-2 rounded-full" 
-                  style={{ width: `${stats.totalRevenue > 0 ? (stats.restoRevenue / stats.totalRevenue) * 100 : 0}%` }} 
-                />
+              <div className="w-full bg-[var(--app-card-hover)] rounded-full h-2 mt-2">
+                <div className="bg-amber-500 h-2 rounded-full" style={{ width: `${stats.totalRevenue > 0 ? (stats.restoRevenue / stats.totalRevenue) * 100 : 0}%` }} />
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 📋 Flux financier & Indicateurs */}
+      {/* Flux financier & Indicateurs */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Alertes & Indicateurs */}
+        {/* Alertes */}
         <div className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+          <h3 className="text-sm font-bold app-text-muted uppercase tracking-wider flex items-center gap-2">
             <AlertCircle className="w-4 h-4" /> Indicateurs clés
           </h3>
-          
           <div className={`rounded-xl border-2 p-4 ${stats.urgentMaintenance > 0 ? 'bg-red-50 border-red-200' : 'bg-emerald-50 border-emerald-200'}`}>
             <div className="flex items-center gap-3">
               <Wrench className={`w-6 h-6 ${stats.urgentMaintenance > 0 ? 'text-red-600' : 'text-emerald-600'}`} />
               <div>
                 <div className="text-xs font-medium opacity-80">Maintenance urgente</div>
-                <div className={`text-2xl font-bold ${stats.urgentMaintenance > 0 ? 'text-red-900' : 'text-emerald-900'}`}>
-                  {stats.urgentMaintenance}
-                </div>
+                <div className={`text-2xl font-bold ${stats.urgentMaintenance > 0 ? 'text-red-900' : 'text-emerald-900'}`}>{stats.urgentMaintenance}</div>
               </div>
             </div>
           </div>
-
           <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
             <div className="flex items-center gap-3">
               <Bed className="w-6 h-6 text-blue-600" />
@@ -478,7 +453,6 @@ export default function UnifiedDashboard() {
               </div>
             </div>
           </div>
-
           <div className="bg-amber-50 border-2 border-amber-200 rounded-xl p-4">
             <div className="flex items-center gap-3">
               <Clock className="w-6 h-6 text-amber-600" />
@@ -492,27 +466,26 @@ export default function UnifiedDashboard() {
 
         {/* Activité financière récente */}
         <div className="lg:col-span-2">
-          <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-            <Clock className="w-4 h-4" /> Flux financier {period === 'day' ? 'du jour' : period === 'week' ? 'de la semaine' : period === 'month' ? 'du mois' : 'de l\'année'}
+          <h3 className="text-sm font-bold app-text-muted uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Clock className="w-4 h-4" /> Flux financier {period === 'day' ? 'du jour' : period === 'week' ? 'de la semaine' : period === 'month' ? 'du mois' : "de l'année"}
           </h3>
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="app-card-solid overflow-hidden">
             {recentActivity.length > 0 ? recentActivity.map((activity, idx) => (
-              <div key={activity.id} className={`flex items-center gap-4 p-4 ${idx !== recentActivity.length - 1 ? 'border-b border-slate-100' : ''}`}>
+              <div key={activity.id}
+                className={`flex items-center gap-4 p-4 ${idx !== recentActivity.length - 1 ? 'border-b border-[var(--app-border)]' : ''}`}>
                 <div className={`p-2 rounded-full ${activity.bg} flex-shrink-0`}>
                   <activity.icon className={`w-4 h-4 ${activity.color}`} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-900 truncate">{activity.text}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{activity.time}</p>
+                  <p className="text-sm font-medium app-text truncate">{activity.text}</p>
+                  <p className="text-xs app-text-muted mt-0.5">{activity.time}</p>
                 </div>
                 <div className={`font-bold text-sm ${activity.type === 'income' ? 'text-emerald-700' : 'text-red-700'}`}>
                   {activity.type === 'income' ? '+' : '-'}{Number(activity.amount).toLocaleString('fr-FR')} fcfa
                 </div>
               </div>
             )) : (
-              <div className="p-8 text-center text-slate-500 text-sm">
-                Aucune transaction financière sur cette période
-              </div>
+              <div className="p-8 text-center app-text-muted text-sm">Aucune transaction financière sur cette période</div>
             )}
           </div>
         </div>
@@ -534,7 +507,6 @@ function KPICard({ icon: Icon, label, value, subValue, color, trend }: any) {
   const iconColors: Record<string, string> = {
     emerald: 'text-emerald-600', blue: 'text-blue-600', amber: 'text-amber-600', red: 'text-red-600', indigo: 'text-indigo-600'
   };
-
   return (
     <div className={`rounded-xl border-2 p-5 ${colors[color]} transition-shadow hover:shadow-md`}>
       <div className="flex items-center justify-between mb-3">
@@ -550,16 +522,16 @@ function KPICard({ icon: Icon, label, value, subValue, color, trend }: any) {
 
 function FinanceRow({ icon: Icon, label, value, color, isCount }: any) {
   const colors: Record<string, string> = {
-    emerald: 'text-emerald-700', blue: 'text-blue-700', amber: 'text-amber-700', 
+    emerald: 'text-emerald-700', blue: 'text-blue-700', amber: 'text-amber-700',
     indigo: 'text-indigo-700', purple: 'text-purple-700', red: 'text-red-700'
   };
   return (
-    <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+    <div className="flex items-center justify-between p-3 app-card-solid rounded-lg">
       <div className="flex items-center gap-3">
         <Icon className={`w-4 h-4 ${colors[color]}`} />
-        <span className="text-sm font-medium text-slate-700">{label}</span>
+        <span className="text-sm font-medium app-text-secondary">{label}</span>
       </div>
-      <span className={`font-bold ${isCount ? 'text-slate-900' : (color === 'red' ? 'text-red-700' : 'text-emerald-900')}`}>
+      <span className={`font-bold ${isCount ? 'app-text' : (color === 'red' ? 'text-red-700' : 'text-emerald-900')}`}>
         {isCount ? value : `${Number(value).toLocaleString('fr-FR')} fcfa`}
       </span>
     </div>

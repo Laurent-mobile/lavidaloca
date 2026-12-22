@@ -65,7 +65,6 @@ export default function MonthlySummaryModal({ siteId, isOpen, onClose }: Props) 
         statsMap[monthKey].totalAmount += order.total_amount || 0;
         statsMap[monthKey].orderCount += 1;
 
-        // Simplification: on considère que RECEIVED = payé
         if (order.status === 'RECEIVED') {
           statsMap[monthKey].paidAmount += order.total_amount || 0;
         } else {
@@ -73,7 +72,6 @@ export default function MonthlySummaryModal({ siteId, isOpen, onClose }: Props) 
         }
       });
 
-      // Calculer les taux de paiement
       Object.values(statsMap).forEach(stats => {
         stats.paymentRate = stats.totalAmount > 0 
           ? (stats.paidAmount / stats.totalAmount) * 100 
@@ -170,15 +168,15 @@ export default function MonthlySummaryModal({ siteId, isOpen, onClose }: Props) 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <div className="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <h3 className="text-xl font-bold">Résumé Mensuel des Paiements</h3>
           <div className="flex items-center gap-3">
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-white text-slate-900 px-3 py-1 rounded-lg text-sm"
+              className="app-input px-3 py-1 text-sm"
             >
               <option value="all">Tous les mois</option>
               {monthlyStats.map((stats, idx) => (
@@ -202,52 +200,52 @@ export default function MonthlySummaryModal({ siteId, isOpen, onClose }: Props) 
 
         <div className="p-6 space-y-4">
           {loading ? (
-            <div className="text-center py-8 text-slate-500">Chargement...</div>
+            <div className="text-center py-8 app-text-muted">Chargement...</div>
           ) : monthlyStats.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">Aucune donnée disponible</div>
+            <div className="text-center py-8 app-text-muted">Aucune donnée disponible</div>
           ) : (
             monthlyStats.map((stats, idx) => {
               const monthKey = `${stats.year}-${idx}`;
               const isExpanded = expandedMonths.has(monthKey);
 
               return (
-                <div key={idx} className="border border-slate-200 rounded-lg overflow-hidden">
+                <div key={idx} className="border border-[var(--app-border)] rounded-lg overflow-hidden">
                   <div
-                    className="bg-slate-50 px-6 py-4 flex items-center justify-between cursor-pointer hover:bg-slate-100"
+                    className="bg-[var(--app-card-hover)] px-6 py-4 flex items-center justify-between cursor-pointer hover:bg-[var(--app-border)] transition-colors"
                     onClick={() => toggleMonth(monthKey)}
                   >
-                    <h4 className="font-semibold text-slate-900">{stats.month}</h4>
-                    {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                    <h4 className="font-semibold app-text">{stats.month}</h4>
+                    {isExpanded ? <ChevronUp className="w-5 h-5 app-text-secondary" /> : <ChevronDown className="w-5 h-5 app-text-secondary" />}
                   </div>
 
                   {isExpanded && (
                     <div className="p-6">
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div className="bg-white border-2 border-slate-200 rounded-lg p-4">
-                          <div className="text-2xl font-bold text-slate-900">
+                        <div className="app-card-solid p-4 border-2">
+                          <div className="text-2xl font-bold app-text">
                             {stats.totalAmount.toLocaleString('fr-FR')} f CFA
                           </div>
-                          <div className="text-sm text-slate-600 mt-1">Montant Total</div>
+                          <div className="text-sm app-text-secondary mt-1">Montant Total</div>
                         </div>
-                        <div className="bg-white border-2 border-emerald-200 rounded-lg p-4">
+                        <div className="app-card-solid p-4 border-2 border-emerald-200">
                           <div className="text-2xl font-bold text-emerald-600">
                             {stats.paidAmount.toLocaleString('fr-FR')} f CFA
                           </div>
-                          <div className="text-sm text-slate-600 mt-1">
+                          <div className="text-sm app-text-secondary mt-1">
                             Payé ({stats.paymentRate.toFixed(0)}%)
                           </div>
                         </div>
-                        <div className="bg-white border-2 border-red-200 rounded-lg p-4">
+                        <div className="app-card-solid p-4 border-2 border-red-200">
                           <div className="text-2xl font-bold text-red-600">
                             {stats.unpaidAmount.toLocaleString('fr-FR')} f CFA
                           </div>
-                          <div className="text-sm text-slate-600 mt-1">Reste à Payer</div>
+                          <div className="text-sm app-text-secondary mt-1">Reste à Payer</div>
                         </div>
-                        <div className="bg-white border-2 border-slate-200 rounded-lg p-4">
-                          <div className="text-2xl font-bold text-slate-900">
+                        <div className="app-card-solid p-4 border-2">
+                          <div className="text-2xl font-bold app-text">
                             {stats.orderCount}
                           </div>
-                          <div className="text-sm text-slate-600 mt-1">Commandes</div>
+                          <div className="text-sm app-text-secondary mt-1">Commandes</div>
                         </div>
                       </div>
                     </div>

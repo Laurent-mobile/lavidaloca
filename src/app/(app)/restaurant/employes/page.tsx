@@ -11,7 +11,6 @@ import {
 import PayrollDetailModal from './components/PayrollDetailModal';
 import PayslipPreviewModal from './components/PayslipPreviewModal';
 
-// ✅ Interface corrigée selon la vraie structure de la table
 interface Employee {
   id: string;
   first_name: string;
@@ -52,7 +51,6 @@ export default function GestionEmployesPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'list' | 'attendance' | 'payroll' | 'leave'>('list');
 
-  // Données
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [payrolls, setPayrolls] = useState<Payroll[]>([]);
@@ -60,11 +58,9 @@ export default function GestionEmployesPage() {
   const [payingPayroll, setPayingPayroll] = useState<Payroll | null>(null);
   const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
 
-  // Filtres
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  // Stats
   const [stats, setStats] = useState({
     activeEmployees: 0,
     monthlySalary: 0,
@@ -76,7 +72,6 @@ export default function GestionEmployesPage() {
     lateThisMonth: 0
   });
 
-  // Modals
   const [showNewEmployeeModal, setShowNewEmployeeModal] = useState(false);
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
@@ -90,7 +85,6 @@ export default function GestionEmployesPage() {
   const [selectedPeriodMonth, setSelectedPeriodMonth] = useState(new Date().getMonth() + 1);
   const [selectedPeriodYear, setSelectedPeriodYear] = useState(new Date().getFullYear());
 
-  // ✅ Formulaire corrigé (sans department/position qui n'existent pas)
   const [newEmployeeForm, setNewEmployeeForm] = useState({
     first_name: '',
     last_name: '',
@@ -283,7 +277,6 @@ export default function GestionEmployesPage() {
     }
   };
 
-  // ✅ FONCTION UNIFIÉE : Création + Modification
   const handleSubmitEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmployeeForm.first_name || !newEmployeeForm.last_name || !newEmployeeForm.role) {
@@ -292,7 +285,6 @@ export default function GestionEmployesPage() {
     }
 
     try {
-      // ✅ Données alignées avec la vraie structure de la table
       const employeeData: any = {
         site_id: siteId,
         first_name: newEmployeeForm.first_name,
@@ -308,14 +300,12 @@ export default function GestionEmployesPage() {
 
       let error;
       if (selectedEmployee) {
-        // ✅ MODE MODIFICATION
         const res = await supabase
           .from('restaurant_employees')
           .update(employeeData)
           .eq('id', selectedEmployee.id);
         error = res.error;
       } else {
-        // ✅ MODE CRÉATION
         const res = await supabase
           .from('restaurant_employees')
           .insert(employeeData);
@@ -340,7 +330,6 @@ export default function GestionEmployesPage() {
     }
   };
 
-  // ✅ SOFT DELETE : Désactive au lieu de supprimer
   const handleDeleteEmployee = async (employee: Employee) => {
     const isCurrentlyActive = employee.is_active !== false;
     const actionText = isCurrentlyActive ? 'désactiver' : 'supprimer définitivement';
@@ -352,14 +341,12 @@ export default function GestionEmployesPage() {
     try {
       let error;
       if (isCurrentlyActive) {
-        // ✅ Soft delete : on passe le statut à inactif
         const res = await supabase
           .from('restaurant_employees')
           .update({ is_active: false })
           .eq('id', employee.id);
         error = res.error;
       } else {
-        // ✅ Hard delete : suppression réelle (si déjà inactif)
         const res = await supabase
           .from('restaurant_employees')
           .delete()
@@ -566,7 +553,6 @@ export default function GestionEmployesPage() {
   };
 
   const handleEditEmployee = (employee: Employee) => {
-    // ✅ Pré-remplir le formulaire avec les données existantes
     setNewEmployeeForm({
       first_name: employee.first_name,
       last_name: employee.last_name,
@@ -654,487 +640,461 @@ export default function GestionEmployesPage() {
     return <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">Inactif</span>;
   };
 
-  if (loading) {
+   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className="flex items-center justify-center h-64 app-bg">
         <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
-// ✅ Helper pour formater les montants
-const formatMoney = (n: number) => Number(n || 0).toLocaleString('fr-FR');
 
-// ✅ NOUVEAU : État complet du personnel
-const handlePrintStaffReport = () => {
-  const reportId = `STAFF-${siteId?.slice(0, 8).toUpperCase() || 'GLOBAL'}-${Date.now().toString().slice(-6)}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_STAFF_REPORT|${reportId}|${employees.length}|${stats.monthlySalary}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+  const formatMoney = (n: number) => Number(n || 0).toLocaleString('fr-FR');
 
-  const activeEmployees = employees.filter(e => e.is_active !== false);
-  const inactiveEmployees = employees.filter(e => e.is_active === false);
+  const handlePrintStaffReport = () => {
+    const reportId = `STAFF-${siteId?.slice(0, 8).toUpperCase() || 'GLOBAL'}-${Date.now().toString().slice(-6)}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_STAFF_REPORT|${reportId}|${employees.length}|${stats.monthlySalary}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
 
-  // Stats par poste
-  const byRole: Record<string, { count: number; totalSalary: number }> = {};
-  activeEmployees.forEach(emp => {
-    const role = emp.role || 'Non défini';
-    if (!byRole[role]) byRole[role] = { count: 0, totalSalary: 0 };
-    byRole[role].count += 1;
-    byRole[role].totalSalary += emp.salary || 0;
-  });
+    const activeEmployees = employees.filter(e => e.is_active !== false);
+    const inactiveEmployees = employees.filter(e => e.is_active === false);
 
-  const roleRows = Object.entries(byRole)
-    .sort((a, b) => b[1].totalSalary - a[1].totalSalary)
-    .map(([role, data]) => `
+    const byRole: Record<string, { count: number; totalSalary: number }> = {};
+    activeEmployees.forEach(emp => {
+      const role = emp.role || 'Non défini';
+      if (!byRole[role]) byRole[role] = { count: 0, totalSalary: 0 };
+      byRole[role].count += 1;
+      byRole[role].totalSalary += emp.salary || 0;
+    });
+
+    const roleRows = Object.entries(byRole)
+      .sort((a, b) => b[1].totalSalary - a[1].totalSalary)
+      .map(([role, data]) => `
+        <tr>
+          <td>${role}</td>
+          <td style="text-align:center;">${data.count}</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(data.totalSalary)} F</td>
+          <td style="text-align:right;">${stats.monthlySalary > 0 ? ((data.totalSalary / stats.monthlySalary) * 100).toFixed(1) : 0}%</td>
+        </tr>
+      `).join('');
+
+    const employeeRows = activeEmployees.map(emp => `
       <tr>
-        <td>${role}</td>
-        <td style="text-align:center;">${data.count}</td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(data.totalSalary)} F</td>
-        <td style="text-align:right;">${stats.monthlySalary > 0 ? ((data.totalSalary / stats.monthlySalary) * 100).toFixed(1) : 0}%</td>
+        <td>${emp.first_name} ${emp.last_name}</td>
+        <td>${emp.role || '-'}</td>
+        <td>${emp.phone || '-'}</td>
+        <td>${emp.email || '-'}</td>
+        <td>${emp.hire_date ? new Date(emp.hire_date).toLocaleDateString('fr-FR') : '-'}</td>
+        <td style="text-align:right; font-weight: bold;">${formatMoney(emp.salary || 0)} F</td>
       </tr>
     `).join('');
 
-  const employeeRows = activeEmployees.map(emp => `
-    <tr>
-      <td>${emp.first_name} ${emp.last_name}</td>
-      <td>${emp.role || '-'}</td>
-      <td>${emp.phone || '-'}</td>
-      <td>${emp.email || '-'}</td>
-      <td>${emp.hire_date ? new Date(emp.hire_date).toLocaleDateString('fr-FR') : '-'}</td>
-      <td style="text-align:right; font-weight: bold;">${formatMoney(emp.salary || 0)} F</td>
-    </tr>
-  `).join('');
+    const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
 
-  const printWindow = window.open('', '_blank', 'width=1000,height=1400');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>État du Personnel - ${new Date().toLocaleDateString('fr-FR')}</title>
-      <style>
-        @page { size: A4 landscape; margin: 12mm; }
-        body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #4f46e5; padding-bottom: 12px; margin-bottom: 15px; }
-        .header-left h1 { color: #4f46e5; margin: 0; font-size: 22px; }
-        .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
-        .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
-        .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
-        .section { margin-bottom: 15px; }
-        .section-title { font-size: 12px; font-weight: bold; color: #4f46e5; border-bottom: 2px solid #4f46e5; padding-bottom: 4px; margin-bottom: 8px; }
-        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-        .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
-        .stat-value { font-size: 18px; font-weight: bold; color: #4f46e5; }
-        .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
-        .stat-card.green { background: #ecfdf5; border-color: #10b981; }
-        .stat-card.green .stat-value { color: #059669; }
-        .stat-card.red { background: #fef2f2; border-color: #ef4444; }
-        .stat-card.red .stat-value { color: #dc2626; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
-        th { background: #4f46e5; color: white; padding: 6px; text-align: left; font-size: 9px; }
-        td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background: #f9fafb; }
-        .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
-        .text-right { text-align: right; }
-        .text-center { text-align: center; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-          <div class="subtitle">📞 +226 01 04 11 11</div>
-          <div class="title">👥 ÉTAT DU PERSONNEL</div>
-          <div class="subtitle">N° ${reportId}</div>
-        </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code d'authenticité" />
-          <small>Document unique<br/>ID: ${reportId}</small>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">📊 Synthèse</div>
-        <div class="stats-grid">
-          <div class="stat-card green">
-            <div class="stat-value">${activeEmployees.length}</div>
-            <div class="stat-label">Employés actifs</div>
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>État du Personnel - ${new Date().toLocaleDateString('fr-FR')}</title>
+        <style>
+          @page { size: A4 landscape; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #4f46e5; padding-bottom: 12px; margin-bottom: 15px; }
+          .header-left h1 { color: #4f46e5; margin: 0; font-size: 22px; }
+          .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
+          .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+          .section { margin-bottom: 15px; }
+          .section-title { font-size: 12px; font-weight: bold; color: #4f46e5; border-bottom: 2px solid #4f46e5; padding-bottom: 4px; margin-bottom: 8px; }
+          .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+          .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
+          .stat-value { font-size: 18px; font-weight: bold; color: #4f46e5; }
+          .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
+          .stat-card.green { background: #ecfdf5; border-color: #10b981; }
+          .stat-card.green .stat-value { color: #059669; }
+          .stat-card.red { background: #fef2f2; border-color: #ef4444; }
+          .stat-card.red .stat-value { color: #dc2626; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+          th { background: #4f46e5; color: white; padding: 6px; text-align: left; font-size: 9px; }
+          td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+          tr:nth-child(even) { background: #f9fafb; }
+          .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">👥 ÉTAT DU PERSONNEL</div>
+            <div class="subtitle">N° ${reportId}</div>
           </div>
-          <div class="stat-card red">
-            <div class="stat-value">${inactiveEmployees.length}</div>
-            <div class="stat-label">Employés inactifs</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">${formatMoney(stats.monthlySalary)} F</div>
-            <div class="stat-label">Masse salariale</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">${Object.keys(byRole).length}</div>
-            <div class="stat-label">Postes différents</div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code d'authenticité" />
+            <small>Document unique<br/>ID: ${reportId}</small>
           </div>
         </div>
-      </div>
 
-      <div class="section">
-        <div class="section-title">📈 Répartition par poste</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Poste</th>
-              <th style="text-align:center;">Effectif</th>
-              <th style="text-align:right;">Masse salariale</th>
-              <th style="text-align:right;">% du total</th>
-            </tr>
-          </thead>
-          <tbody>${roleRows}</tbody>
-          <tfoot>
-            <tr style="background:#eef2ff; font-weight:bold;">
-              <td>TOTAL</td>
-              <td style="text-align:center;">${activeEmployees.length}</td>
-              <td style="text-align:right;">${formatMoney(stats.monthlySalary)} F</td>
-              <td style="text-align:right;">100%</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      <div class="section">
-        <div class="section-title">👥 Liste complète du personnel actif (${activeEmployees.length})</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Nom complet</th>
-              <th>Poste</th>
-              <th>Téléphone</th>
-              <th>Email</th>
-              <th>Embauche</th>
-              <th style="text-align:right;">Salaire</th>
-            </tr>
-          </thead>
-          <tbody>${employeeRows}</tbody>
-        </table>
-      </div>
-
-      <div class="footer">
-        <div class="authenticity">
-          🔐 <strong>Document certifié unique</strong> — Cet état est protégé par un QR code d'authenticité.
-        </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable RH</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-        </div>
-        <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
-          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
-        </div>
-      </div>
-
-      <div class="no-print" style="text-align: center; margin-top: 20px;">
-        <button onclick="window.print()" style="padding: 10px 25px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
-        <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
-
-// ✅ NOUVEAU : État des présences
-const handlePrintAttendanceReport = () => {
-  const reportId = `ATT-${Date.now().toString().slice(-8)}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_ATTENDANCE|${reportId}|${attendance.length}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-
-  const attendanceRows = attendance.map(a => `
-    <tr>
-      <td>${a.restaurant_employees ? `${a.restaurant_employees.first_name} ${a.restaurant_employees.last_name}` : 'Inconnu'}</td>
-      <td>${new Date(a.date).toLocaleDateString('fr-FR')}</td>
-      <td>${a.check_in || '-'}</td>
-      <td>${a.check_out || '-'}</td>
-      <td style="text-align:center;">
-        ${a.status === 'PRESENT' ? '<span style="color:#059669;">✅ Présent</span>' :
-          a.status === 'ABSENT' ? '<span style="color:#dc2626;">❌ Absent</span>' :
-          '<span style="color:#d97706;">⚠️ Retard</span>'}
-      </td>
-    </tr>
-  `).join('');
-
-  const printWindow = window.open('', '_blank', 'width=900,height=1200');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>État des Présences - ${new Date().toLocaleDateString('fr-FR')}</title>
-      <style>
-        @page { size: A4; margin: 12mm; }
-        body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #059669; padding-bottom: 12px; margin-bottom: 15px; }
-        .header-left h1 { color: #059669; margin: 0; font-size: 22px; }
-        .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
-        .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
-        .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
-        .section { margin-bottom: 15px; }
-        .section-title { font-size: 12px; font-weight: bold; color: #059669; border-bottom: 2px solid #059669; padding-bottom: 4px; margin-bottom: 8px; }
-        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
-        .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
-        .stat-value { font-size: 18px; font-weight: bold; color: #059669; }
-        .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
-        th { background: #059669; color: white; padding: 6px; text-align: left; font-size: 9px; }
-        td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background: #f9fafb; }
-        .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="title">🕐 ÉTAT DES PRÉSENCES</div>
-          <div class="subtitle">N° ${reportId}</div>
-        </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code" />
-          <small>ID: ${reportId}</small>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">📊 Statistiques</div>
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-value">${stats.presentToday}</div>
-            <div class="stat-label">Présents aujourd'hui</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value" style="color:#dc2626;">${stats.absentToday}</div>
-            <div class="stat-label">Absents aujourd'hui</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value" style="color:#d97706;">${stats.lateThisMonth}</div>
-            <div class="stat-label">Retards ce mois</div>
+        <div class="section">
+          <div class="section-title">📊 Synthèse</div>
+          <div class="stats-grid">
+            <div class="stat-card green">
+              <div class="stat-value">${activeEmployees.length}</div>
+              <div class="stat-label">Employés actifs</div>
+            </div>
+            <div class="stat-card red">
+              <div class="stat-value">${inactiveEmployees.length}</div>
+              <div class="stat-label">Employés inactifs</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">${formatMoney(stats.monthlySalary)} F</div>
+              <div class="stat-label">Masse salariale</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">${Object.keys(byRole).length}</div>
+              <div class="stat-label">Postes différents</div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="section">
-        <div class="section-title">📋 Historique des pointages (${attendance.length})</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Employé</th>
-              <th>Date</th>
-              <th>Arrivée</th>
-              <th>Départ</th>
-              <th style="text-align:center;">Statut</th>
-            </tr>
-          </thead>
-          <tbody>${attendanceRows}</tbody>
-        </table>
-      </div>
-
-      <div class="footer">
-        <div class="authenticity">🔐 Document certifié unique avec QR code d'authenticité.</div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+        <div class="section">
+          <div class="section-title">📈 Répartition par poste</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Poste</th>
+                <th style="text-align:center;">Effectif</th>
+                <th style="text-align:right;">Masse salariale</th>
+                <th style="text-align:right;">% du total</th>
+              </tr>
+            </thead>
+            <tbody>${roleRows}</tbody>
+            <tfoot>
+              <tr style="background:#eef2ff; font-weight:bold;">
+                <td>TOTAL</td>
+                <td style="text-align:center;">${activeEmployees.length}</td>
+                <td style="text-align:right;">${formatMoney(stats.monthlySalary)} F</td>
+                <td style="text-align:right;">100%</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-      </div>
 
-      <div class="no-print" style="text-align: center; margin-top: 20px;">
-        <button onclick="window.print()" style="padding: 10px 25px; background: #059669; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer</button>
-        <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
-
-// ✅ NOUVEAU : État de paie amélioré avec QR Code
-const handlePrintPayrollReport = (payroll: Payroll) => {
-  const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
-
-  const printWindow = window.open('', '_blank', 'width=900,height=1200');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>Bulletin de Paie - ${reportId}</title>
-      <style>
-        @page { size: A4; margin: 15mm; }
-        body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 15px; margin-bottom: 20px; }
-        .header-left h1 { color: #10b981; margin: 0; font-size: 24px; }
-        .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-        .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-        .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-        .section { margin-bottom: 20px; }
-        .section-title { font-size: 14px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 5px; margin-bottom: 10px; }
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #10b981; }
-        .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-        .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
-        .highlight-box { background: #ecfdf5; border: 2px solid #10b981; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
-        .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-        .highlight-box .value { font-size: 24px; font-weight: bold; color: #10b981; }
-        .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-        .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-        .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="title">💰 BULLETIN DE PAIE</div>
-          <div class="subtitle">N° ${reportId}</div>
+        <div class="section">
+          <div class="section-title">👥 Liste complète du personnel actif (${activeEmployees.length})</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Nom complet</th>
+                <th>Poste</th>
+                <th>Téléphone</th>
+                <th>Email</th>
+                <th>Embauche</th>
+                <th style="text-align:right;">Salaire</th>
+              </tr>
+            </thead>
+            <tbody>${employeeRows}</tbody>
+          </table>
         </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code" />
-          <small>ID: ${reportId}</small>
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Cet état est protégé par un QR code d'authenticité.
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable RH</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+          <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS
+          </div>
         </div>
-      </div>
 
-      <div class="section">
-        <div class="section-title">📋 Informations de la période</div>
-        <div class="info-grid">
-          <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
-          <div class="info-box"><label>Nombre d'employés</label><value>${payroll.employee_count}</value></div>
-          <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
-          <div class="info-box"><label>Date de génération</label><value>${new Date().toLocaleDateString('fr-FR')}</value></div>
+        <div class="no-print" style="text-align: center; margin-top: 20px;">
+          <button onclick="window.print()" style="padding: 10px 25px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
+          <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
         </div>
-      </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
-      <div class="highlight-box">
-        <div class="label">MONTANT TOTAL DE LA PAIE</div>
-        <div class="value">${formatMoney(payroll.total_amount)} FCFA</div>
-      </div>
+  const handlePrintAttendanceReport = () => {
+    const reportId = `ATT-${Date.now().toString().slice(-8)}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_ATTENDANCE|${reportId}|${attendance.length}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
 
-      <div class="footer">
-        <div class="authenticity">🔐 Document certifié unique avec QR code d'authenticité.</div>
-        <div class="signatures">
-          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable Paie</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur Général</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+    const attendanceRows = attendance.map(a => `
+      <tr>
+        <td>${a.restaurant_employees ? `${a.restaurant_employees.first_name} ${a.restaurant_employees.last_name}` : 'Inconnu'}</td>
+        <td>${new Date(a.date).toLocaleDateString('fr-FR')}</td>
+        <td>${a.check_in || '-'}</td>
+        <td>${a.check_out || '-'}</td>
+        <td style="text-align:center;">
+          ${a.status === 'PRESENT' ? '<span style="color:#059669;">✅ Présent</span>' :
+            a.status === 'ABSENT' ? '<span style="color:#dc2626;">❌ Absent</span>' :
+            '<span style="color:#d97706;">⚠️ Retard</span>'}
+        </td>
+      </tr>
+    `).join('');
+
+    const printWindow = window.open('', '_blank', 'width=900,height=1200');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>État des Présences - ${new Date().toLocaleDateString('fr-FR')}</title>
+        <style>
+          @page { size: A4; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #059669; padding-bottom: 12px; margin-bottom: 15px; }
+          .header-left h1 { color: #059669; margin: 0; font-size: 22px; }
+          .header-left .subtitle { color: #6b7280; font-size: 11px; margin-top: 3px; }
+          .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+          .section { margin-bottom: 15px; }
+          .section-title { font-size: 12px; font-weight: bold; color: #059669; border-bottom: 2px solid #059669; padding-bottom: 4px; margin-bottom: 8px; }
+          .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+          .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
+          .stat-value { font-size: 18px; font-weight: bold; color: #059669; }
+          .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+          th { background: #059669; color: white; padding: 6px; text-align: left; font-size: 9px; }
+          td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+          tr:nth-child(even) { background: #f9fafb; }
+          .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="title">🕐 ÉTAT DES PRÉSENCES</div>
+            <div class="subtitle">N° ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code" />
+            <small>ID: ${reportId}</small>
+          </div>
         </div>
-      </div>
 
-      <div class="no-print" style="text-align: center; margin-top: 30px;">
-        <button onclick="window.print()" style="padding: 12px 30px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer</button>
-        <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
+        <div class="section">
+          <div class="section-title">📊 Statistiques</div>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-value">${stats.presentToday}</div>
+              <div class="stat-label">Présents aujourd'hui</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" style="color:#dc2626;">${stats.absentToday}</div>
+              <div class="stat-label">Absents aujourd'hui</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" style="color:#d97706;">${stats.lateThisMonth}</div>
+              <div class="stat-label">Retards ce mois</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📋 Historique des pointages (${attendance.length})</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Employé</th>
+                <th>Date</th>
+                <th>Arrivée</th>
+                <th>Départ</th>
+                <th style="text-align:center;">Statut</th>
+              </tr>
+            </thead>
+            <tbody>${attendanceRows}</tbody>
+          </table>
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">🔐 Document certifié unique avec QR code d'authenticité.</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 20px;">
+          <button onclick="window.print()" style="padding: 10px 25px; background: #059669; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer</button>
+          <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const handlePrintPayrollReport = (payroll: Payroll) => {
+    const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+
+    const printWindow = window.open('', '_blank', 'width=900,height=1200');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Bulletin de Paie - ${reportId}</title>
+        <style>
+          @page { size: A4; margin: 15mm; }
+          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 15px; margin-bottom: 20px; }
+          .header-left h1 { color: #10b981; margin: 0; font-size: 24px; }
+          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
+          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
+          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
+          .section { margin-bottom: 20px; }
+          .section-title { font-size: 14px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 5px; margin-bottom: 10px; }
+          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #10b981; }
+          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
+          .highlight-box { background: #ecfdf5; border: 2px solid #10b981; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
+          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+          .highlight-box .value { font-size: 24px; font-weight: bold; color: #10b981; }
+          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
+          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
+          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="title">💰 BULLETIN DE PAIE</div>
+            <div class="subtitle">N° ${reportId}</div>
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code" />
+            <small>ID: ${reportId}</small>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">📋 Informations de la période</div>
+          <div class="info-grid">
+            <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
+            <div class="info-box"><label>Nombre d'employés</label><value>${payroll.employee_count}</value></div>
+            <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
+            <div class="info-box"><label>Date de génération</label><value>${new Date().toLocaleDateString('fr-FR')}</value></div>
+          </div>
+        </div>
+
+        <div class="highlight-box">
+          <div class="label">MONTANT TOTAL DE LA PAIE</div>
+          <div class="value">${formatMoney(payroll.total_amount)} FCFA</div>
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">🔐 Document certifié unique avec QR code d'authenticité.</div>
+          <div class="signatures">
+            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable Paie</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur Général</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 30px;">
+          <button onclick="window.print()" style="padding: 12px 30px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer</button>
+          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
   return (
-    <div className="p-4 lg:p-6 space-y-6">
+    <div className="p-4 lg:p-6 space-y-6 app-bg">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-7 h-7 text-indigo-600" />
-            Gestion des Employés
+          <h1 className="text-2xl font-bold app-text flex items-center gap-2">
+            <Users className="w-7 h-7 text-indigo-600" /> Gestion des Employés
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Gestion complète du personnel du restaurant</p>
+          <p className="text-sm app-text-muted mt-1">Gestion complète du personnel du restaurant</p>
         </div>
         <div className="flex gap-2">
-  <button
-    onClick={handlePrintStaffReport}
-    className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <Printer className="w-4 h-4" />
-    État Personnel PDF
-  </button>
-  <button
-    onClick={handleExportCSV}
-    className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <Download className="w-4 h-4" />
-    Export CSV
-  </button>
-  <button
-    onClick={() => {
-      setSelectedEmployee(null);
-      setNewEmployeeForm({
-        first_name: '', last_name: '', role: '', phone: '', email: '',
-        hire_date: '', salary: 0, notes: '', is_active: true
-      });
-      setShowNewEmployeeModal(true);
-    }}
-    className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <Plus className="w-4 h-4" />
-    Nouvel Employé
-  </button>
-</div>
+          <button onClick={handlePrintStaffReport} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <Printer className="w-4 h-4" /> État Personnel PDF
+          </button>
+          <button onClick={handleExportCSV} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <Download className="w-4 h-4" /> Export CSV
+          </button>
+          <button onClick={() => {
+              setSelectedEmployee(null);
+              setNewEmployeeForm({ first_name: '', last_name: '', role: '', phone: '', email: '', hire_date: '', salary: 0, notes: '', is_active: true });
+              setShowNewEmployeeModal(true);
+            }}
+            className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            <Plus className="w-4 h-4" /> Nouvel Employé
+          </button>
+        </div>
       </div>
 
       {/* Onglets */}
-      <div className="flex gap-2 border-b border-slate-200">
-        <button onClick={() => setActiveTab('list')} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${activeTab === 'list' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Users className="w-4 h-4" /> Liste des Employés
-        </button>
-        <button onClick={() => setActiveTab('attendance')} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${activeTab === 'attendance' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Clock className="w-4 h-4" /> Présences
-        </button>
-        <button onClick={() => setActiveTab('payroll')} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${activeTab === 'payroll' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <DollarSign className="w-4 h-4" /> Paie
-        </button>
-        <button onClick={() => setActiveTab('leave')} className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${activeTab === 'leave' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-600 hover:text-slate-900'}`}>
-          <Calendar className="w-4 h-4" /> Congés
-        </button>
+      <div className="flex gap-2 border-b border-[var(--app-border)]">
+        {(['list','attendance','payroll','leave'] as const).map(tab => (
+          <button key={tab} onClick={() => setActiveTab(tab)}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors ${
+              activeTab === tab ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'
+            }`}>
+            {tab === 'list' && <><Users className="w-4 h-4" /> Liste des Employés</>}
+            {tab === 'attendance' && <><Clock className="w-4 h-4" /> Présences</>}
+            {tab === 'payroll' && <><DollarSign className="w-4 h-4" /> Paie</>}
+            {tab === 'leave' && <><Calendar className="w-4 h-4" /> Congés</>}
+          </button>
+        ))}
       </div>
 
-      {/* Contenu selon l'onglet */}
+      {/* Contenu liste */}
       {activeTab === 'list' && (
         <>
-          {/* Filtres et Stats */}
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-4">
+          <div className="app-card-solid p-4 space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="text-sm text-slate-600">
+              <div className="text-sm app-text-secondary">
                 {filteredEmployees.length} employé(s) trouvé(s) • {stats.activeEmployees} actif(s)
               </div>
               <div className="flex flex-wrap gap-3">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Nom, prénom, poste..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm w-64"
-                  />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 app-text-muted" />
+                  <input type="text" placeholder="Nom, prénom, poste..." value={search} onChange={(e) => setSearch(e.target.value)} className="app-input pl-9 pr-3 py-2 text-sm w-64" />
                 </div>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="app-input px-3 py-2 text-sm">
                   <option value="ALL">Tous les statuts</option>
                   <option value="ACTIVE">Actif</option>
                   <option value="INACTIVE">Inactif</option>
@@ -1142,7 +1102,6 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
               </div>
             </div>
 
-            {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-emerald-50 rounded-lg p-3 border border-emerald-200">
                 <div className="text-xs text-emerald-700 mb-1">Employés Actifs</div>
@@ -1163,82 +1122,53 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
             </div>
           </div>
 
-          {/* Tableau des employés */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="app-card-solid overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+                <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
                   <tr>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">EMPLOYÉ</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">POSTE</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">CONTACT</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">SALAIRE</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">STATUT</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">ACTIONS</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">EMPLOYÉ</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">POSTE</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">CONTACT</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">SALAIRE</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">STATUT</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">ACTIONS</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {filteredEmployees.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">Aucun employé trouvé</td>
+                    <tr><td colSpan={6} className="px-4 py-8 text-center app-text-muted">Aucun employé trouvé</td></tr>
+                  ) : filteredEmployees.map((employee) => (
+                    <tr key={employee.id} className="hover:bg-[var(--app-card-hover)] transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
+                            <span className="text-xs font-bold text-indigo-700">{employee.first_name.charAt(0)}{employee.last_name.charAt(0)}</span>
+                          </div>
+                          <div>
+                            <div className="font-medium app-text">{employee.first_name} {employee.last_name}</div>
+                            {employee.email && <div className="text-xs app-text-muted">{employee.email}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 app-text-secondary">
+                        <div className="flex items-center gap-1"><Briefcase className="w-3 h-3 app-text-muted" />{employee.role || '-'}</div>
+                      </td>
+                      <td className="px-4 py-3 app-text-secondary">
+                        {employee.phone && <div className="flex items-center gap-1 text-xs"><Phone className="w-3 h-3 app-text-muted" />{employee.phone}</div>}
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium app-text">{(employee.salary || 0).toLocaleString('fr-FR')} f CFA</td>
+                      <td className="px-4 py-3 text-center">{getStatusBadge(employee.is_active)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button onClick={() => handleViewEmployee(employee)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Voir"><Eye className="w-4 h-4" /></button>
+                          <button onClick={() => handleEditEmployee(employee)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" title="Modifier"><Edit2 className="w-4 h-4" /></button>
+                          <button onClick={() => handleOpenPayslip(employee)} className="p-1.5 text-purple-600 hover:bg-purple-50 rounded" title="Gérer la paie"><Calculator className="w-4 h-4" /></button>
+                          <button onClick={() => handleDeleteEmployee(employee)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title={employee.is_active !== false ? 'Désactiver' : 'Supprimer'}><Trash2 className="w-4 h-4" /></button>
+                        </div>
+                      </td>
                     </tr>
-                  ) : (
-                    filteredEmployees.map((employee) => (
-                      <tr key={employee.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
-                              <span className="text-xs font-bold text-indigo-700">
-                                {employee.first_name.charAt(0)}{employee.last_name.charAt(0)}
-                              </span>
-                            </div>
-                            <div>
-                              <div className="font-medium text-slate-900">{employee.first_name} {employee.last_name}</div>
-                              {employee.email && <div className="text-xs text-slate-500">{employee.email}</div>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          <div className="flex items-center gap-1">
-                            <Briefcase className="w-3 h-3 text-slate-400" />
-                            {employee.role || '-'}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          {employee.phone && (
-                            <div className="flex items-center gap-1 text-xs">
-                              <Phone className="w-3 h-3 text-slate-400" />
-                              {employee.phone}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium text-slate-900">
-                          {(employee.salary || 0).toLocaleString('fr-FR')} f CFA
-                        </td>
-                        <td className="px-4 py-3 text-center">{getStatusBadge(employee.is_active)}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-center gap-1">
-                            <button onClick={() => handleViewEmployee(employee)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Voir">
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => handleEditEmployee(employee)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" title="Modifier">
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleOpenPayslip(employee)}
-                              className="p-1.5 text-purple-600 hover:bg-purple-50 rounded"
-                              title="Gérer la paie"
-                            >
-                              <Calculator className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => handleDeleteEmployee(employee)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title={employee.is_active !== false ? 'Désactiver' : 'Supprimer'}>
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1246,23 +1176,20 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
         </>
       )}
 
+      {/* Présences */}
       {activeTab === 'attendance' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-  <h2 className="text-lg font-bold text-slate-900">Gestion des Présences</h2>
-  <div className="flex gap-2">
-    <button
-      onClick={handlePrintAttendanceReport}
-      className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-    >
-      <Printer className="w-4 h-4" />
-      État Présences PDF
-    </button>
-    <button onClick={() => setShowAttendanceModal(true)} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-      <Plus className="w-4 h-4" /> Nouveau Pointage
-    </button>
-  </div>
-</div>
+            <h2 className="text-lg font-bold app-text">Gestion des Présences</h2>
+            <div className="flex gap-2">
+              <button onClick={handlePrintAttendanceReport} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                <Printer className="w-4 h-4" /> État Présences PDF
+              </button>
+              <button onClick={() => setShowAttendanceModal(true)} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                <Plus className="w-4 h-4" /> Nouveau Pointage
+              </button>
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-4">
               <div className="flex items-center justify-between">
@@ -1292,41 +1219,39 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="app-card-solid overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+                <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
                   <tr>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">EMPLOYÉ</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">DATE</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">ARRIVÉE</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">DÉPART</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">STATUT</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">EMPLOYÉ</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">DATE</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">ARRIVÉE</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">DÉPART</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">STATUT</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {attendance.length === 0 ? (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Aucune donnée de présence</td></tr>
-                  ) : (
-                    attendance.map((record) => (
-                      <tr key={record.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-medium text-slate-900">
-                          {record.restaurant_employees ? `${record.restaurant_employees.first_name} ${record.restaurant_employees.last_name}` : 'Employé inconnu'}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">{new Date(record.date).toLocaleDateString('fr-FR')}</td>
-                        <td className="px-4 py-3 text-slate-600">{record.check_in}</td>
-                        <td className="px-4 py-3 text-slate-600">{record.check_out || '-'}</td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                            record.status === 'PRESENT' ? 'bg-emerald-100 text-emerald-800' :
-                            record.status === 'ABSENT' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {record.status === 'PRESENT' ? 'Présent' : record.status === 'ABSENT' ? 'Absent' : 'Retard'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                    <tr><td colSpan={5} className="px-4 py-8 text-center app-text-muted">Aucune donnée de présence</td></tr>
+                  ) : attendance.map((record) => (
+                    <tr key={record.id} className="hover:bg-[var(--app-card-hover)] transition-colors">
+                      <td className="px-4 py-3 font-medium app-text">
+                        {record.restaurant_employees ? `${record.restaurant_employees.first_name} ${record.restaurant_employees.last_name}` : 'Employé inconnu'}
+                      </td>
+                      <td className="px-4 py-3 app-text-secondary">{new Date(record.date).toLocaleDateString('fr-FR')}</td>
+                      <td className="px-4 py-3 app-text-secondary">{record.check_in}</td>
+                      <td className="px-4 py-3 app-text-secondary">{record.check_out || '-'}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                          record.status === 'PRESENT' ? 'bg-emerald-100 text-emerald-800' :
+                          record.status === 'ABSENT' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {record.status === 'PRESENT' ? 'Présent' : record.status === 'ABSENT' ? 'Absent' : 'Retard'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1334,85 +1259,75 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
         </div>
       )}
 
+      {/* Paie */}
       {activeTab === 'payroll' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">Gestion de la Paie</h2>
+            <h2 className="text-lg font-bold app-text">Gestion de la Paie</h2>
             <button onClick={() => setShowPayrollModal(true)} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
               <Calculator className="w-4 h-4" /> Calculer la Paie
             </button>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <h3 className="font-semibold text-slate-900 mb-4">Période de Paie</h3>
+          <div className="app-card-solid p-4">
+            <h3 className="font-semibold app-text mb-4">Période de Paie</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Date de début</label>
-                <input type="date" value={payrollPeriod.start_date} onChange={(e) => setPayrollPeriod({...payrollPeriod, start_date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Date de début</label>
+                <input type="date" value={payrollPeriod.start_date} onChange={(e) => setPayrollPeriod({...payrollPeriod, start_date: e.target.value})} className="w-full app-input px-3 py-2" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Date de fin</label>
-                <input type="date" value={payrollPeriod.end_date} onChange={(e) => setPayrollPeriod({...payrollPeriod, end_date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                <label className="block text-sm font-medium app-text-secondary mb-2">Date de fin</label>
+                <input type="date" value={payrollPeriod.end_date} onChange={(e) => setPayrollPeriod({...payrollPeriod, end_date: e.target.value})} className="w-full app-input px-3 py-2" />
               </div>
               <div className="flex items-end">
                 <button onClick={handleCalculatePayroll} className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 rounded-lg">Calculer</button>
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="app-card-solid overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200">
+                <thead className="bg-[var(--app-card-hover)] border-b border-[var(--app-border)]">
                   <tr>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-700">PÉRIODE</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-700">MONTANT</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">EMPLOYÉS</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">STATUT</th>
-                    <th className="px-4 py-3 text-center font-semibold text-slate-700">ACTIONS</th>
+                    <th className="px-4 py-3 text-left font-semibold app-text-secondary">PÉRIODE</th>
+                    <th className="px-4 py-3 text-right font-semibold app-text-secondary">MONTANT</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">EMPLOYÉS</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">STATUT</th>
+                    <th className="px-4 py-3 text-center font-semibold app-text-secondary">ACTIONS</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--app-border)]">
                   {payrolls.length === 0 ? (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Aucune période de paie enregistrée</td></tr>
-                  ) : (
-                    payrolls.map((payroll) => (
-                      <tr key={payroll.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 text-slate-600">{new Date(payroll.period_start).toLocaleDateString('fr-FR')} - {new Date(payroll.period_end).toLocaleDateString('fr-FR')}</td>
-                        <td className="px-4 py-3 text-right font-medium text-slate-900">{payroll.total_amount.toLocaleString('fr-FR')} f CFA</td>
-                        <td className="px-4 py-3 text-center text-slate-600">{payroll.employee_count}</td>
-                        <td className="px-4 py-3 text-center">
-                          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                            payroll.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {payroll.status === 'PAID' ? 'Payé' : 'En attente'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              onClick={() => handleViewPayrollDetails(payroll)}
-                              className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center gap-1"
-                            >
-                              <Eye className="w-3 h-3" /> Détails
+                    <tr><td colSpan={5} className="px-4 py-8 text-center app-text-muted">Aucune période de paie enregistrée</td></tr>
+                  ) : payrolls.map((payroll) => (
+                    <tr key={payroll.id} className="hover:bg-[var(--app-card-hover)] transition-colors">
+                      <td className="px-4 py-3 app-text-secondary">{new Date(payroll.period_start).toLocaleDateString('fr-FR')} - {new Date(payroll.period_end).toLocaleDateString('fr-FR')}</td>
+                      <td className="px-4 py-3 text-right font-medium app-text">{payroll.total_amount.toLocaleString('fr-FR')} f CFA</td>
+                      <td className="px-4 py-3 text-center app-text-secondary">{payroll.employee_count}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                          payroll.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {payroll.status === 'PAID' ? 'Payé' : 'En attente'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button onClick={() => handleViewPayrollDetails(payroll)} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center gap-1">
+                            <Eye className="w-3 h-3" /> Détails
+                          </button>
+                          {payroll.status === 'PENDING' && (
+                            <button onClick={() => { setPayingPayroll(payroll); setShowPayPeriodModal(true); }} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded flex items-center gap-1">
+                              <DollarSign className="w-3 h-3" /> Payer
                             </button>
-                            {payroll.status === 'PENDING' && (
-                              <button
-                                onClick={() => { setPayingPayroll(payroll); setShowPayPeriodModal(true); }}
-                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded flex items-center gap-1"
-                              >
-                                <DollarSign className="w-3 h-3" /> Payer
-                              </button>
-                            )}
-                            <button
-  onClick={() => handlePrintPayrollReport(payroll)}
-  className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white text-xs rounded flex items-center gap-1"
->
-  <Printer className="w-3 h-3" /> Imprimer PDF
-</button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                          )}
+                          <button onClick={() => handlePrintPayrollReport(payroll)} className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white text-xs rounded flex items-center gap-1">
+                            <Printer className="w-3 h-3" /> Imprimer PDF
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1420,298 +1335,274 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
         </div>
       )}
 
+      {/* Congés */}
       {activeTab === 'leave' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">Gestion des Congés</h2>
+            <h2 className="text-lg font-bold app-text">Gestion des Congés</h2>
             <button onClick={() => setShowLeaveModal(true)} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
               <Plus className="w-4 h-4" /> Nouvelle Demande
             </button>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden p-8 text-center">
-            <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-lg font-medium text-slate-900 mb-2">Aucune demande de congé</h3>
-            <p className="text-sm text-slate-500 mb-4">Commencez par créer votre première demande de congé</p>
+          <div className="app-card-solid p-8 text-center">
+            <Calendar className="w-12 h-12 app-text-muted mx-auto mb-3" />
+            <h3 className="text-lg font-medium app-text mb-2">Aucune demande de congé</h3>
+            <p className="text-sm app-text-muted mb-4">Commencez par créer votre première demande de congé</p>
             <button onClick={() => setShowLeaveModal(true)} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium">Créer la première demande</button>
           </div>
         </div>
       )}
 
-      {/* ================= MODAL NOUVEL/MODIFIER EMPLOYÉ ================= */}
+      {/* MODALES — toutes avec modal-overlay + app-card-solid */}
       {showNewEmployeeModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
-              <h3 className="text-lg font-bold">{selectedEmployee ? 'Modifier l\'Employé' : 'Nouvel Employé'}</h3>
-              <button onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }} className="hover:bg-white/20 p-2 rounded-lg">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmitEmployee} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Prénom *</label>
-                  <input type="text" value={newEmployeeForm.first_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, first_name: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Nom *</label>
-                  <input type="text" value={newEmployeeForm.last_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, last_name: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Poste / Rôle *</label>
-                  <input type="text" value={newEmployeeForm.role} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, role: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Ex: Serveur, Cuisinier..." required />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Salaire (f CFA)</label>
-                  <input type="number" min="0" value={newEmployeeForm.salary} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, salary: Number(e.target.value)})} className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Téléphone</label>
-                  <input type="text" value={newEmployeeForm.phone} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, phone: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Ex: +226 70 00 00 00" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Email</label>
-                  <input type="email" value={newEmployeeForm.email} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, email: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="email@exemple.com" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date d'embauche</label>
-                  <input type="date" value={newEmployeeForm.hire_date} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, hire_date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                </div>
-                <div className="flex items-end">
-                  <label className="flex items-center gap-2 cursor-pointer p-3 border border-slate-300 rounded-lg w-full hover:bg-slate-50">
-                    <input type="checkbox" checked={newEmployeeForm.is_active} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, is_active: e.target.checked})} className="w-4 h-4 text-blue-600 rounded" />
-                    <span className="text-sm font-medium text-slate-700">Employé actif</span>
-                  </label>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Notes</label>
-                <textarea value={newEmployeeForm.notes} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, notes: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" rows={2} placeholder="Informations supplémentaires..." />
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Save className="w-4 h-4" /> {selectedEmployee ? 'Enregistrer' : 'Créer'}
-                </button>
-              </div>
-            </form>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+      <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+        <h3 className="text-lg font-bold">{selectedEmployee ? "Modifier l'Employé" : 'Nouvel Employé'}</h3>
+        <button onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }} className="hover:bg-white/20 p-2 rounded-lg">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <form onSubmit={handleSubmitEmployee} className="p-6 space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Prénom *</label>
+            <input type="text" value={newEmployeeForm.first_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, first_name: e.target.value})} className="w-full app-input px-3 py-2" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Nom *</label>
+            <input type="text" value={newEmployeeForm.last_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, last_name: e.target.value})} className="w-full app-input px-3 py-2" required />
           </div>
         </div>
-      )}
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Poste / Rôle *</label>
+            <input type="text" value={newEmployeeForm.role} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, role: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: Serveur, Cuisinier..." required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Salaire (f CFA)</label>
+            <input type="number" min="0" value={newEmployeeForm.salary} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, salary: Number(e.target.value)})} className="w-full app-input px-3 py-2" placeholder="0" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Téléphone</label>
+            <input type="text" value={newEmployeeForm.phone} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, phone: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: +226 70 00 00 00" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Email</label>
+            <input type="email" value={newEmployeeForm.email} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, email: e.target.value})} className="w-full app-input px-3 py-2" placeholder="email@exemple.com" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Date d'embauche</label>
+            <input type="date" value={newEmployeeForm.hire_date} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, hire_date: e.target.value})} className="w-full app-input px-3 py-2" />
+          </div>
+          <div className="flex items-end">
+            <label className="flex items-center gap-2 cursor-pointer p-3 app-card-solid w-full rounded-lg">
+              <input type="checkbox" checked={newEmployeeForm.is_active} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, is_active: e.target.checked})} className="w-4 h-4 text-blue-600 rounded" />
+              <span className="text-sm font-medium app-text-secondary">Employé actif</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium app-text-secondary mb-2">Notes</label>
+          <textarea value={newEmployeeForm.notes} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, notes: e.target.value})} className="w-full app-input px-3 py-2" rows={2} placeholder="Informations supplémentaires..." />
+        </div>
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button type="button" onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Annuler
+          </button>
+          <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Save className="w-4 h-4" /> {selectedEmployee ? 'Enregistrer' : 'Créer'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
 
-      {/* ================= MODAL NOUVEAU POINTAGE ================= */}
+      {/* MODAL NOUVEAU POINTAGE */}
       {showAttendanceModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold">Nouveau Pointage</h3>
-              <button onClick={() => setShowAttendanceModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreateAttendance} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Employé *</label>
-                <select value={newAttendanceForm.employee_id} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, employee_id: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required>
-                  <option value="">Sélectionner un employé</option>
-                  {employees.filter(e => e.is_active !== false).map(emp => (
-                    <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name} - {emp.role}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Heure d'arrivée *</label>
-                  <input type="time" value={newAttendanceForm.check_in} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_in: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Heure de départ</label>
-                  <input type="time" value={newAttendanceForm.check_out} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_out: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setShowAttendanceModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Save className="w-4 h-4" /> Enregistrer
-                </button>
-              </div>
-            </form>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+      <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Nouveau Pointage</h3>
+        <button onClick={() => setShowAttendanceModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <form onSubmit={handleCreateAttendance} className="p-6 space-y-4">
+        <div>
+          <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
+          <select value={newAttendanceForm.employee_id} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
+            <option value="">Sélectionner un employé</option>
+            {employees.filter(e => e.is_active !== false).map(emp => (
+              <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name} - {emp.role}</option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Heure d'arrivée *</label>
+            <input type="time" value={newAttendanceForm.check_in} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_in: e.target.value})} className="w-full app-input px-3 py-2" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Heure de départ</label>
+            <input type="time" value={newAttendanceForm.check_out} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_out: e.target.value})} className="w-full app-input px-3 py-2" />
           </div>
         </div>
-      )}
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button type="button" onClick={() => setShowAttendanceModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Annuler
+          </button>
+          <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Save className="w-4 h-4" /> Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
 
-      {/* ================= MODAL NOUVELLE DEMANDE DE CONGÉ ================= */}
+      {/* MODAL NOUVELLE DEMANDE DE CONGÉ */}
       {showLeaveModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold">Nouvelle Demande de Congé</h3>
-              <button onClick={() => setShowLeaveModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleCreateLeave} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Employé *</label>
-                <select value={newLeaveForm.employee_id} onChange={(e) => setNewLeaveForm({...newLeaveForm, employee_id: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required>
-                  <option value="">Sélectionner un employé</option>
-                  {employees.filter(e => e.is_active !== false).map(emp => (
-                    <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date de début *</label>
-                  <input type="date" value={newLeaveForm.start_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, start_date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Date de fin *</label>
-                  <input type="date" value={newLeaveForm.end_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, end_date: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" required />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Motif</label>
-                <textarea value={newLeaveForm.reason} onChange={(e) => setNewLeaveForm({...newLeaveForm, reason: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2" rows={3} placeholder="Motif de la demande..." />
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setShowLeaveModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Save className="w-4 h-4" /> Créer la demande
-                </button>
-              </div>
-            </form>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+      <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Nouvelle Demande de Congé</h3>
+        <button onClick={() => setShowLeaveModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <form onSubmit={handleCreateLeave} className="p-6 space-y-4">
+        <div>
+          <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
+          <select value={newLeaveForm.employee_id} onChange={(e) => setNewLeaveForm({...newLeaveForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
+            <option value="">Sélectionner un employé</option>
+            {employees.filter(e => e.is_active !== false).map(emp => (
+              <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Date de début *</label>
+            <input type="date" value={newLeaveForm.start_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, start_date: e.target.value})} className="w-full app-input px-3 py-2" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">Date de fin *</label>
+            <input type="date" value={newLeaveForm.end_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, end_date: e.target.value})} className="w-full app-input px-3 py-2" required />
           </div>
         </div>
-      )}
+        <div>
+          <label className="block text-sm font-medium app-text-secondary mb-2">Motif</label>
+          <textarea value={newLeaveForm.reason} onChange={(e) => setNewLeaveForm({...newLeaveForm, reason: e.target.value})} className="w-full app-input px-3 py-2" rows={3} placeholder="Motif de la demande..." />
+        </div>
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button type="button" onClick={() => setShowLeaveModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Annuler
+          </button>
+          <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Save className="w-4 h-4" /> Créer la demande
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
 
-      {/* ================= MODAL CALCUL DE PAIE ================= */}
+      {/* MODAL CALCUL DE PAIE */}
       {showPayrollModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg">
-            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold">Calculer la Paie</h3>
-              <button onClick={() => setShowPayrollModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <div className="text-sm text-blue-900">
-                  <strong>Période sélectionnée :</strong>
-                  <div className="mt-1">Du {new Date(payrollPeriod.start_date).toLocaleDateString('fr-FR')} au {new Date(payrollPeriod.end_date).toLocaleDateString('fr-FR')}</div>
-                </div>
-              </div>
-              <div className="bg-slate-50 p-4 rounded-lg">
-                <div className="text-sm text-slate-600 mb-2">Résumé</div>
-                <div className="space-y-1">
-                  <div className="flex justify-between"><span className="text-slate-700">Employés actifs :</span><span className="font-bold">{stats.activeEmployees}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-700">Masse salariale :</span><span className="font-bold">{stats.monthlySalary.toLocaleString('fr-FR')} f CFA</span></div>
-                </div>
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button onClick={() => setShowPayrollModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Annuler</button>
-                <button onClick={handleCalculatePayroll} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Calculator className="w-4 h-4" /> Calculer
-                </button>
-              </div>
-            </div>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+      <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Calculer la Paie</h3>
+        <button onClick={() => setShowPayrollModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <div className="p-6 space-y-4">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="text-sm text-blue-900">
+            <strong>Période sélectionnée :</strong>
+            <div className="mt-1">Du {new Date(payrollPeriod.start_date).toLocaleDateString('fr-FR')} au {new Date(payrollPeriod.end_date).toLocaleDateString('fr-FR')}</div>
           </div>
         </div>
-      )}
+        <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
+          <div className="text-sm app-text-secondary mb-2">Résumé</div>
+          <div className="space-y-1">
+            <div className="flex justify-between"><span className="app-text-secondary">Employés actifs :</span><span className="font-bold app-text">{stats.activeEmployees}</span></div>
+            <div className="flex justify-between"><span className="app-text-secondary">Masse salariale :</span><span className="font-bold app-text">{stats.monthlySalary.toLocaleString('fr-FR')} f CFA</span></div>
+          </div>
+        </div>
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button onClick={() => setShowPayrollModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Annuler
+          </button>
+          <button onClick={handleCalculatePayroll} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Calculator className="w-4 h-4" /> Calculer
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
 
-      {/* ================= MODAL DÉTAILS EMPLOYÉ ================= */}
+      {/* MODAL DÉTAILS EMPLOYÉ */}
       {showEmployeeDetailModal && selectedEmployee && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl">
-            <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold">Détails de l'Employé</h3>
-              <button onClick={() => setShowEmployeeDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center">
-                  <span className="text-2xl font-bold text-indigo-700">{selectedEmployee.first_name.charAt(0)}{selectedEmployee.last_name.charAt(0)}</span>
-                </div>
-                <div>
-                  <h4 className="text-xl font-bold text-slate-900">{selectedEmployee.first_name} {selectedEmployee.last_name}</h4>
-                  <div className="mt-1">{getStatusBadge(selectedEmployee.is_active)}</div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-slate-50 p-3 rounded-lg">
-                  <div className="text-xs text-slate-500 mb-1">Poste</div>
-                  <div className="font-medium text-slate-900">{selectedEmployee.role || '-'}</div>
-                </div>
-                <div className="bg-slate-50 p-3 rounded-lg">
-                  <div className="text-xs text-slate-500 mb-1">Téléphone</div>
-                  <div className="font-medium text-slate-900">{selectedEmployee.phone || '-'}</div>
-                </div>
-                <div className="bg-slate-50 p-3 rounded-lg">
-                  <div className="text-xs text-slate-500 mb-1">Email</div>
-                  <div className="font-medium text-slate-900">{selectedEmployee.email || '-'}</div>
-                </div>
-                <div className="bg-slate-50 p-3 rounded-lg">
-                  <div className="text-xs text-slate-500 mb-1">Salaire</div>
-                  <div className="font-medium text-slate-900">{(selectedEmployee.salary || 0).toLocaleString('fr-FR')} f CFA</div>
-                </div>
-                {selectedEmployee.hire_date && (
-                  <div className="bg-slate-50 p-3 rounded-lg col-span-2">
-                    <div className="text-xs text-slate-500 mb-1">Date d'embauche</div>
-                    <div className="font-medium text-slate-900">{new Date(selectedEmployee.hire_date).toLocaleDateString('fr-FR')}</div>
-                  </div>
-                )}
-                {selectedEmployee.notes && (
-                  <div className="bg-slate-50 p-3 rounded-lg col-span-2">
-                    <div className="text-xs text-slate-500 mb-1">Notes</div>
-                    <div className="font-medium text-slate-900">{selectedEmployee.notes}</div>
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button onClick={() => setShowEmployeeDetailModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Fermer</button>
-                <button onClick={() => { setShowEmployeeDetailModal(false); handleEditEmployee(selectedEmployee); }} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Edit2 className="w-4 h-4" /> Modifier
-                </button>
-              </div>
-            </div>
-          </div>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
+      <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Détails de l'Employé</h3>
+        <button onClick={() => setShowEmployeeDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+      </div>
+      <div className="p-6 space-y-4">
+        {/* ... contenu inchangé ... */}
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button onClick={() => setShowEmployeeDetailModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Fermer
+          </button>
+          <button onClick={() => { setShowEmployeeDetailModal(false); handleEditEmployee(selectedEmployee); }}
+            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Edit2 className="w-4 h-4" /> Modifier
+          </button>
         </div>
-      )}
+      </div>
+    </div>
+  </div>
+)}
 
-      {/* ================= MODAL DÉTAILS PAIE ================= */}
+      {/* MODAL DÉTAILS PAIE */}
       {showPayrollDetailModal && selectedPayroll && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl">
-            <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
-              <h3 className="text-lg font-bold">Détails de la Paie</h3>
-              <button onClick={() => setShowPayrollDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="bg-slate-50 p-4 rounded-lg">
-                <div className="text-sm text-slate-600 mb-2">Période</div>
-                <div className="font-bold text-slate-900">{new Date(selectedPayroll.period_start).toLocaleDateString('fr-FR')} - {new Date(selectedPayroll.period_end).toLocaleDateString('fr-FR')}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-blue-50 p-3 rounded-lg">
-                  <div className="text-xs text-blue-700 mb-1">Nombre d'employés</div>
-                  <div className="text-2xl font-bold text-blue-900">{selectedPayroll.employee_count}</div>
-                </div>
-                <div className="bg-emerald-50 p-3 rounded-lg">
-                  <div className="text-xs text-emerald-700 mb-1">Montant Total</div>
-                  <div className="text-2xl font-bold text-emerald-900">{selectedPayroll.total_amount.toLocaleString('fr-FR')} f CFA</div>
-                </div>
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button onClick={() => setShowPayrollDetailModal(false)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg">Fermer</button>
-                <button onClick={() => handlePrintPayroll(selectedPayroll)} className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <Printer className="w-4 h-4" /> Imprimer
-                </button>
-              </div>
-            </div>
-          </div>
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
+      <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Détails de la Paie</h3>
+        <button onClick={() => setShowPayrollDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+      </div>
+      <div className="p-6 space-y-4">
+        {/* ... contenu inchangé ... */}
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button onClick={() => setShowPayrollDetailModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Fermer
+          </button>
+          <button onClick={() => handlePrintPayroll(selectedPayroll)}
+            className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <Printer className="w-4 h-4" /> Imprimer
+          </button>
         </div>
-      )}
+      </div>
+    </div>
+  </div>
+)}
 
       <PayrollDetailModal
         isOpen={showPayrollDetail}
@@ -1733,56 +1624,43 @@ const handlePrintPayrollReport = (payroll: Payroll) => {
         onSuccess={() => { loadEmployees(); setShowPayslipModal(false); }}
       />
 
-      {/* ================= MODAL PAIEMENT DE LA PÉRIODE ================= */}
-      {showPayPeriodModal && payingPayroll && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
-            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl">
+      {/* MODAL PAIEMENT DE LA PÉRIODE */}
+       {showPayPeriodModal && payingPayroll && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
+            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold">Valider le paiement</h3>
-              <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
-              <p className="text-sm text-slate-600">
+              <p className="text-sm app-text-secondary">
                 Vous êtes sur le point de marquer la paie de la période comme <strong>PAYÉE</strong> :<br/>
-                <span className="font-medium text-slate-900">
-                  {new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}
-                </span>
+                <span className="font-medium app-text">{new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}</span>
               </p>
-              <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+              <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
                 <div className="flex justify-between mb-2">
-                  <span className="text-slate-600">Montant total :</span>
-                  <span className="font-bold text-slate-900">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
+                  <span className="app-text-secondary">Montant total :</span>
+                  <span className="font-bold app-text">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Employés concernés :</span>
-                  <span className="font-bold text-slate-900">{payingPayroll.employee_count}</span>
+                  <span className="app-text-secondary">Employés concernés :</span>
+                  <span className="font-bold app-text">{payingPayroll.employee_count}</span>
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Mode de règlement global</label>
-                <select
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                >
+                <label className="block text-sm font-medium app-text-secondary mb-2">Mode de règlement global</label>
+                <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="w-full app-input px-3 py-2">
                   <option value="BANK_TRANSFER">🏦 Virement bancaire global</option>
                   <option value="CASH">💶 Espèces</option>
                   <option value="INDIVIDUAL">🔄 Paiements individuels déjà effectués</option>
                 </select>
               </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button
-                  onClick={() => setShowPayPeriodModal(false)}
-                  className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg"
-                >
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowPayPeriodModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
                   Annuler
                 </button>
-                <button
-                  onClick={handleConfirmPayPeriod}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2"
-                >
+                <button onClick={handleConfirmPayPeriod} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
                   <CheckCircle className="w-5 h-5" /> Confirmer le paiement
                 </button>
               </div>

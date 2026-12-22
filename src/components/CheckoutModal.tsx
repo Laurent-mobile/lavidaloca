@@ -321,9 +321,11 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
   if (!isOpen || !stay) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[95vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-4xl max-h-[95vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-indigo-600 to-purple-700 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Hotel className="w-6 h-6" />
             <div>
@@ -341,8 +343,8 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
         <div className="p-6 space-y-4">
           {error && (
             <div className={`p-3 rounded-lg border text-sm flex items-start gap-2 ${
-              error.includes('caisse est actuellement fermée') 
-                ? 'bg-amber-50 text-amber-900 border-amber-300' 
+              error.includes('caisse est actuellement fermée')
+                ? 'bg-amber-50 text-amber-900 border-amber-300'
                 : 'bg-red-50 text-red-700 border-red-200'
             }`}>
               {error.includes('caisse est actuellement fermée') ? <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />}
@@ -350,82 +352,90 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
             </div>
           )}
 
+          {/* Étape résumé */}
           {step === 'summary' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Nuitées</div>
+                  <div className="text-xs text-indigo-700 mb-1">Nuitées</div>
                   <div className="text-2xl font-bold text-indigo-900">{nights}</div>
-                  <div className="text-xs text-slate-500">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
+                  <div className="text-xs text-indigo-600">× {nightlyRate.toLocaleString('fr-FR')} fcfa</div>
                 </div>
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Consommations</div>
+                  <div className="text-xs text-amber-700 mb-1">Consommations</div>
                   <div className="text-2xl font-bold text-amber-900">{totalCharges.toLocaleString('fr-FR')} fcfa</div>
-                  <div className="text-xs text-slate-500">{roomCharges.length} opération(s)</div>
+                  <div className="text-xs text-amber-600">{roomCharges.length} opération(s)</div>
                 </div>
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
-                  <div className="text-xs text-slate-600 mb-1">Total à payer</div>
+                  <div className="text-xs text-emerald-700 mb-1">Total à payer</div>
                   <div className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-slate-600" />
-                  <h3 className="font-semibold text-slate-900 text-sm">Détail des prestations</h3>
+              <div className="border border-[var(--app-border)] rounded-lg overflow-hidden">
+                <div className="bg-[var(--app-card-hover)] px-4 py-3 border-b border-[var(--app-border)] flex items-center gap-2">
+                  <FileText className="w-4 h-4 app-text-secondary" />
+                  <h3 className="font-semibold app-text text-sm">Détail des prestations</h3>
                 </div>
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+                  <thead className="bg-[var(--app-card-hover)] text-xs uppercase app-text-secondary">
                     <tr><th className="px-4 py-2 text-left">Date</th><th className="px-4 py-2 text-left">Description</th><th className="px-4 py-2 text-right">Montant</th></tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--app-border)]">
                     <tr className="bg-indigo-50/50">
-                      <td className="px-4 py-3 text-slate-600">{new Date(stay.check_in_at).toLocaleDateString('fr-FR')}</td>
-                      <td className="px-4 py-3 font-medium text-slate-900 flex items-center gap-2">
+                      <td className="px-4 py-3 app-text-secondary">{new Date(stay.check_in_at).toLocaleDateString('fr-FR')}</td>
+                      <td className="px-4 py-3 font-medium app-text flex items-center gap-2">
                         <Bed className="w-4 h-4 text-indigo-600" /> Hébergement - Chambre {roomNum} ({nights} nuit(s))
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-indigo-900">{totalNights.toLocaleString('fr-FR')} fcfa</td>
                     </tr>
                     {roomCharges.length > 0 ? roomCharges.map(charge => (
-                      <tr key={charge.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 text-slate-600">{new Date(charge.charge_date).toLocaleDateString('fr-FR')}</td>
-                        <td className="px-4 py-3 text-slate-700 flex items-center gap-2">
+                      <tr key={charge.id} className="hover:bg-[var(--app-card-hover)]">
+                        <td className="px-4 py-3 app-text-secondary">{new Date(charge.charge_date).toLocaleDateString('fr-FR')}</td>
+                        <td className="px-4 py-3 app-text flex items-center gap-2">
                           <Utensils className="w-4 h-4 text-amber-600" />
                           {charge.description || 'Consommation Restaurant/Bar'}
-                          {charge.order_id && <span className="text-xs text-slate-400">(Cmd: {charge.order_id.slice(0, 8)})</span>}
+                          {charge.order_id && <span className="text-xs app-text-muted">(Cmd: {charge.order_id.slice(0, 8)})</span>}
                         </td>
                         <td className="px-4 py-3 text-right font-medium text-amber-900">{Number(charge.amount).toLocaleString('fr-FR')} fcfa</td>
                       </tr>
                     )) : (
-                      <tr><td colSpan={3} className="px-4 py-6 text-center text-slate-400 italic">Aucune consommation supplémentaire.</td></tr>
+                      <tr><td colSpan={3} className="px-4 py-6 text-center app-text-muted italic">Aucune consommation supplémentaire.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-slate-200">
-                <button onClick={handlePrintFolio} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={handlePrintFolio}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
                   <Printer className="w-5 h-5" /> Imprimer le folio
                 </button>
-                <button onClick={() => setStep('payment')} className="flex-[2] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                <button onClick={() => setStep('payment')}
+                  className="flex-[2] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
                   Passer au paiement <ArrowRight className="w-5 h-5" />
                 </button>
               </div>
             </div>
           )}
 
+          {/* Étape paiement */}
           {step === 'payment' && (
             <div className="space-y-4">
               <div className="bg-emerald-50 border-2 border-emerald-300 rounded-lg p-4 flex justify-between items-center">
                 <span className="text-lg font-bold text-emerald-900">TOTAL À PAYER</span>
                 <span className="text-3xl font-bold text-emerald-900">{grandTotal.toLocaleString('fr-FR')} fcfa</span>
               </div>
-              <div className="border-2 border-slate-200 rounded-lg p-4 space-y-4">
-                <h3 className="font-semibold text-slate-900 flex items-center gap-2"><CreditCard className="w-5 h-5" /> Mode de paiement</h3>
+              <div className="border-2 border-[var(--app-border)] rounded-lg p-4 space-y-4">
+                <h3 className="font-semibold app-text flex items-center gap-2"><CreditCard className="w-5 h-5" /> Mode de paiement</h3>
                 <div className="grid grid-cols-3 gap-3">
                   {(['CASH', 'CARD', 'MOBILE_MONEY'] as const).map(method => (
                     <button key={method} onClick={() => setPaymentMethod(method)}
-                      className={`p-3 rounded-lg border-2 transition text-sm font-medium ${paymentMethod === method ? 'border-emerald-500 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}>
+                      className={`p-3 rounded-lg border-2 transition text-sm font-medium ${
+                        paymentMethod === method
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                          : 'border-[var(--app-border)] app-card-solid app-text hover:bg-[var(--app-card-hover)]'
+                      }`}>
                       {method === 'CASH' ? '💵 Espèces' : method === 'CARD' ? '💳 Carte' : '📱 Mobile Money'}
                     </button>
                   ))}
@@ -433,10 +443,10 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                 {paymentMethod === 'CASH' && (
                   <div className="space-y-3 pt-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Montant reçu (F)</label>
+                      <label className="block text-xs font-medium app-text-secondary mb-1">Montant reçu (F)</label>
                       <input type="number" value={amountReceived}
                         onChange={(e) => { const val = Number(e.target.value); setAmountReceived(val); setChangeAmount(Math.max(0, val - grandTotal)); }}
-                        className="w-full border-2 border-slate-300 rounded-lg px-3 py-3 text-xl font-bold text-center focus:ring-2 focus:ring-emerald-500 outline-none" />
+                        className="w-full app-input px-3 py-3 text-xl font-bold text-center" />
                     </div>
                     {changeAmount > 0 && (
                       <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex justify-between items-center">
@@ -447,13 +457,14 @@ export default function CheckoutModal({ siteId, stay, isOpen, onClose, onSuccess
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Notes (optionnel)</label>
+                  <label className="block text-xs font-medium app-text-secondary mb-1">Notes (optionnel)</label>
                   <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="Observations sur le séjour..." />
+                    className="w-full app-input px-3 py-2 text-sm" placeholder="Observations sur le séjour..." />
                 </div>
               </div>
               <div className="flex gap-3 pt-2">
-                <button onClick={() => setStep('summary')} disabled={loading} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
+                <button onClick={() => setStep('summary')} disabled={loading}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
                   <ArrowLeft className="w-5 h-5" /> Retour au récapitulatif
                 </button>
                 <button onClick={handleCheckout} disabled={loading || (paymentMethod === 'CASH' && amountReceived < grandTotal)}

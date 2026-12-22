@@ -201,8 +201,6 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
     await findMatches();
   };
 
-  if (!isOpen) return null;
-
   const getUrgencyConfig = (urgency: string) => {
     switch (urgency) {
       case 'HIGH': return { label: 'URGENT', color: 'bg-red-100 text-red-900 border-red-300', icon: '🔴' };
@@ -211,10 +209,14 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
     }
   };
 
+   if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-4 flex items-center justify-between rounded-t-xl sticky top-0 z-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+      <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+
+        {/* Header — dégradé conservé */}
+        <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Bell className="w-6 h-6" />
             <div>
@@ -224,19 +226,17 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg">
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="p-6 space-y-4">
           {loading ? (
-            <div className="text-center py-8 text-slate-500">Recherche de correspondances...</div>
+            <div className="text-center py-8 app-text-muted">Recherche de correspondances...</div>
           ) : matches.length === 0 ? (
             <div className="text-center py-8">
               <CheckCircle className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-slate-900 mb-2">Aucune correspondance</h3>
-              <p className="text-sm text-slate-600">
+              <h3 className="text-lg font-semibold app-text mb-2">Aucune correspondance</h3>
+              <p className="text-sm app-text-secondary">
                 Aucun client en attente ne correspond aux chambres actuellement libres.
               </p>
             </div>
@@ -256,11 +256,11 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
               {matches.map((match) => {
                 const urgency = getUrgencyConfig(match.urgency);
                 return (
-                  <div key={match.waitlistId} className="border-2 border-slate-200 rounded-lg p-4 hover:border-indigo-300 transition-colors">
+                  <div key={match.waitlistId} className="border-2 border-[var(--app-border)] rounded-lg p-4 hover:border-indigo-400 transition-colors">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-bold text-slate-900">{match.customerName}</h3>
+                          <h3 className="font-bold app-text">{match.customerName}</h3>
                           <span className={`text-xs px-2 py-0.5 rounded border font-medium ${urgency.color}`}>
                             {urgency.icon} {urgency.label}
                           </span>
@@ -271,40 +271,39 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                             <span className="text-xs px-2 py-0.5 rounded bg-red-200 text-red-900 font-medium">🚨 Urgent</span>
                           )}
                         </div>
-                        {match.customerPhone && <p className="text-xs text-slate-600 mt-1">📞 {match.customerPhone}</p>}
+                        {match.customerPhone && <p className="text-xs app-text-secondary mt-1">📞 {match.customerPhone}</p>}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-sm mb-3">
-                      <div className="bg-slate-50 p-2 rounded">
-                        <p className="text-xs text-slate-600">Chambre proposée</p>
-                        <p className="font-semibold text-indigo-900">🚪 {match.roomNumber} ({match.categoryCode})</p>
+                      <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] p-2 rounded">
+                        <p className="text-xs app-text-secondary">Chambre proposée</p>
+                        <p className="font-semibold text-indigo-500">🚪 {match.roomNumber} ({match.categoryCode})</p>
                       </div>
-                      <div className="bg-slate-50 p-2 rounded">
-                        <p className="text-xs text-slate-600">Tarif</p>
-                        <p className="font-semibold text-emerald-900">
+                      <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] p-2 rounded">
+                        <p className="text-xs app-text-secondary">Tarif</p>
+                        <p className="font-semibold text-emerald-600">
                           {Number(match.basePrice ?? 0).toLocaleString('fr-FR')} fcfa/nuit
                         </p>
                       </div>
-                      <div className="bg-slate-50 p-2 rounded">
-                        <p className="text-xs text-slate-600">Arrivée</p>
-                        <p className="font-semibold">
+                      <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] p-2 rounded">
+                        <p className="text-xs app-text-secondary">Arrivée</p>
+                        <p className="font-semibold app-text">
                           <Calendar className="w-3 h-3 inline mr-1" />
                           {new Date(match.checkInDate).toLocaleDateString('fr-FR')}
                         </p>
                       </div>
-                      <div className="bg-slate-50 p-2 rounded">
-                        <p className="text-xs text-slate-600">Départ</p>
-                        <p className="font-semibold">{new Date(match.checkOutDate).toLocaleDateString('fr-FR')}</p>
+                      <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] p-2 rounded">
+                        <p className="text-xs app-text-secondary">Départ</p>
+                        <p className="font-semibold app-text">{new Date(match.checkOutDate).toLocaleDateString('fr-FR')}</p>
                       </div>
-                      <div className="bg-slate-50 p-2 rounded">
-                        <p className="text-xs text-slate-600">Occupants</p>
-                        <p className="font-semibold">
+                      <div className="bg-[var(--app-card-hover)] border border-[var(--app-border)] p-2 rounded">
+                        <p className="text-xs app-text-secondary">Occupants</p>
+                        <p className="font-semibold app-text">
                           <User className="w-3 h-3 inline mr-1" />
                           {match.adults} adulte(s), {match.children} enfant(s)
                         </p>
                       </div>
-                      {/* ✅ Nouveau : total estimé */}
                       <div className="bg-emerald-50 border border-emerald-200 p-2 rounded">
                         <p className="text-xs text-emerald-700">Total ({match.nights} nuit(s))</p>
                         <p className="font-bold text-emerald-900">{match.totalAmount.toLocaleString('fr-FR')} fcfa</p>
@@ -318,11 +317,8 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                     )}
 
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => handleConvert(match)}
-                        disabled={processing === match.waitlistId}
-                        className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50"
-                      >
+                      <button onClick={() => handleConvert(match)} disabled={processing === match.waitlistId}
+                        className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg disabled:opacity-50">
                         {processing === match.waitlistId ? 'Conversion...' : (
                           <>
                             <CheckCircle className="w-4 h-4" />
@@ -330,11 +326,9 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
                           </>
                         )}
                       </button>
-                      <button
-                        onClick={() => handleDismiss(match.waitlistId)}
-                        className="px-3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 rounded-lg"
-                        title="Ignorer"
-                      >
+                      <button onClick={() => handleDismiss(match.waitlistId)}
+                        className="px-3 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-medium py-2 rounded-lg"
+                        title="Ignorer">
                         ✕
                       </button>
                     </div>
@@ -348,3 +342,4 @@ export default function WaitlistAlert({ siteId, isOpen, onClose, onSuccess }: Pr
     </div>
   );
 }
+

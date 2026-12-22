@@ -1,3 +1,4 @@
+//src/app/(app)/mini-caisse/page.tsx
 'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -341,6 +342,14 @@ const handlePrintReport = async () => {
         </div>
         ` : ''}
 
+       
+<div class="section">
+<div class="section-title">📋 Périmètre de la mini caisse</div>
+<div style="background: #eff6ff; border: 1px solid #3b82f6; padding: 10px; border-radius: 5px; font-size: 9px;">
+<div style="margin-bottom: 6px;"><strong>✅ Dépenses autorisées :</strong> Courses urgentes, fournitures bureau, entretien, transport local, alimentation staff, petites réparations.</div>
+<div><strong>❌ À enregistrer ailleurs :</strong> Paiements fournisseurs (module Fournisseurs), maintenance (module Maintenance), salaires (module Employés), factures (Dépenses Fixes), dépenses de caisse principale.</div>
+</div>
+</div>
         <div class="section">
           <div class="section-title">📈 Analyse & Recommandations</div>
           <div style="background: #f9fafb; padding: 10px; border-radius: 5px; border-left: 3px solid #d97706; font-size: 10px;">
@@ -378,41 +387,31 @@ const handlePrintReport = async () => {
   }
 };
 
-  return (
+ return (
     <RequirePermission perm="mini-cash">
-      <div className="p-6 space-y-6">
+      <div className="p-6 space-y-6 app-bg">
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Wallet className="w-7 h-7 text-amber-600" />
-              Mini Caisse
+            <h1 className="text-2xl font-bold app-text flex items-center gap-2">
+              <Wallet className="w-7 h-7 text-amber-600" /> Mini Caisse
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Gestion des besoins courants Hôtel & Restaurant
-            </p>
+            <p className="text-sm app-text-muted mt-1">Gestion des besoins courants Hôtel & Restaurant</p>
           </div>
           <div className="flex gap-2">
-  <button
-    onClick={loadData}
-    className="flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50"
-  >
-    <RefreshCw className="w-4 h-4" /> Actualiser
-  </button>
-  {/* ✅ NOUVEAU : Bouton Rapport */}
-  <button
-    onClick={handlePrintReport}
-    className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <FileText className="w-4 h-4" /> Rapport
-  </button>
-  <button
-    onClick={() => setIsModalOpen(true)}
-    className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium"
-  >
-    <Plus className="w-4 h-4" /> Nouvelle opération
-  </button>
-</div>
+            <button onClick={loadData}
+              className="flex items-center gap-2 app-card-solid app-text border border-[var(--app-border)] hover:bg-[var(--app-card-hover)] px-4 py-2 rounded-lg text-sm font-medium">
+              <RefreshCw className="w-4 h-4" /> Actualiser
+            </button>
+            <button onClick={handlePrintReport}
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+              <FileText className="w-4 h-4" /> Rapport
+            </button>
+            <button onClick={() => setIsModalOpen(true)}
+              className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+              <Plus className="w-4 h-4" /> Nouvelle opération
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -425,23 +424,14 @@ const handlePrintReport = async () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className={`rounded-xl border-2 p-6 ${balance > 10000 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
                 <div className="flex items-center justify-between mb-2">
-                  <span className={`text-sm font-medium ${balance > 10000 ? 'text-emerald-700' : 'text-red-700'}`}>
-                    Solde actuel
-                  </span>
-                  {balance > 10000 ? (
-                    <TrendingUp className="w-5 h-5 text-emerald-600" />
-                  ) : (
-                    <AlertCircle className="w-5 h-5 text-red-600" />
-                  )}
+                  <span className={`text-sm font-medium ${balance > 10000 ? 'text-emerald-700' : 'text-red-700'}`}>Solde actuel</span>
+                  {balance > 10000 ? <TrendingUp className="w-5 h-5 text-emerald-600" /> : <AlertCircle className="w-5 h-5 text-red-600" />}
                 </div>
-                <div className={`text-3xl font-bold ${balance > 10000 ? 'text-emerald-900' : 'text-red-900'}`}>
-                  {money(balance)} FCFA
-                </div>
+                <div className={`text-3xl font-bold ${balance > 10000 ? 'text-emerald-900' : 'text-red-900'}`}>{money(balance)} FCFA</div>
                 <div className={`text-xs mt-2 ${balance > 10000 ? 'text-emerald-700' : 'text-red-700'}`}>
                   {balance > 10000 ? '✅ Solde suffisant' : '⚠️ Solde faible — Pensez à doter'}
                 </div>
               </div>
-
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-6">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium text-blue-700">Total dotations</span>
@@ -450,7 +440,6 @@ const handlePrintReport = async () => {
                 <div className="text-3xl font-bold text-blue-900">{money(totalDots)} FCFA</div>
                 <div className="text-xs text-blue-700 mt-2">Fonds injectés dans la caisse</div>
               </div>
-
               <div className="bg-red-50 border border-red-200 rounded-xl p-6">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-medium text-red-700">Total dépenses</span>
@@ -462,59 +451,46 @@ const handlePrintReport = async () => {
             </div>
 
             {/* Dernières dépenses */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-slate-600" />
-                  Dernières dépenses
+            <div className="app-card-solid border border-[var(--app-border)] rounded-xl overflow-hidden">
+              <div className="p-4 border-b border-[var(--app-border)] flex items-center justify-between">
+                <h3 className="font-bold app-text flex items-center gap-2">
+                  <FileText className="w-5 h-5 app-text-secondary" /> Dernières dépenses
                 </h3>
-                <button
-                  onClick={() => setIsModalOpen(true)}
-                  className="text-sm text-amber-600 hover:text-amber-700 font-medium"
-                >
+                <button onClick={() => setIsModalOpen(true)} className="text-sm text-amber-600 hover:text-amber-700 font-medium">
                   Voir tout →
                 </button>
               </div>
 
               {recentExpenses.length === 0 ? (
-                <div className="p-8 text-center text-slate-500">
+                <div className="p-8 text-center app-text-muted">
                   <Package className="w-12 h-12 mx-auto mb-2 opacity-30" />
                   <p>Aucune dépense enregistrée</p>
-                  <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="mt-3 text-sm text-amber-600 hover:text-amber-700 font-medium"
-                  >
+                  <button onClick={() => setIsModalOpen(true)} className="mt-3 text-sm text-amber-600 hover:text-amber-700 font-medium">
                     + Enregistrer la première dépense
                   </button>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-[var(--app-border)]">
                   {recentExpenses.map(exp => (
-                    <div key={exp.id} className="p-4 hover:bg-slate-50 flex items-center justify-between">
+                    <div key={exp.id} className="p-4 hover:bg-[var(--app-card-hover)] flex items-center justify-between transition-colors">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${categoryColor(exp.category)}`}>
                           <TrendingDown className="w-5 h-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="font-medium text-slate-900 text-sm truncate">{exp.description}</div>
+                          <div className="font-medium app-text text-sm truncate">{exp.description}</div>
                           <div className="flex items-center gap-2 mt-0.5">
-                            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium ${categoryColor(exp.category)}`}>
-                              {exp.category}
-                            </span>
-                            <span className="text-xs text-slate-500">
-                              {new Date(exp.expense_date).toLocaleDateString('fr-FR')}
-                            </span>
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium ${categoryColor(exp.category)}`}>{exp.category}</span>
+                            <span className="text-xs app-text-muted">{new Date(exp.expense_date).toLocaleDateString('fr-FR')}</span>
                             {exp.impact_stock && (
-                              <span className="text-xs text-amber-600 flex items-center gap-1">
-                                <Package className="w-3 h-3" /> Stock
-                              </span>
+                              <span className="text-xs text-amber-600 flex items-center gap-1"><Package className="w-3 h-3" /> Stock</span>
                             )}
                           </div>
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0 ml-3">
                         <div className="font-bold text-red-600">-{money(exp.amount)} fcfa</div>
-                        <div className="text-xs text-slate-500">{exp.payment_method}</div>
+                        <div className="text-xs app-text-muted">{exp.payment_method}</div>
                       </div>
                     </div>
                   ))}
@@ -538,13 +514,7 @@ const handlePrintReport = async () => {
           </>
         )}
 
-        {/* Modal */}
-        <MiniCashModal
-          siteId={siteId || ''}
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={loadData}
-        />
+        <MiniCashModal siteId={siteId || ''} isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={loadData} />
       </div>
     </RequirePermission>
   );
