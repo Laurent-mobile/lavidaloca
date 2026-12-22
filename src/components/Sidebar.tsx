@@ -73,19 +73,42 @@ export default function Sidebar({
               <img src="/logo.png" alt="La Vida Loca" className="w-full h-full object-contain" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-bold text-base leading-tight truncate text-white">LA VIDA-LOCA</h2>
-              <p className="text-[11px] truncate text-white/60">LA VIDA LOCA Ouagadougou</p>
+              <h2
+                className="font-bold text-base leading-tight truncate"
+                style={{ color: 'var(--app-sidebar-text)' }}
+              >
+                LA VIDA-LOCA
+              </h2>
+              <p
+                className="text-[11px] truncate"
+                style={{ color: 'var(--app-sidebar-text-dim)' }}
+              >
+                LA VIDA LOCA Ouagadougou
+              </p>
             </div>
           </div>
-          <button onClick={onClose} className="lg:hidden text-white/60 hover:text-white" aria-label="Fermer">
+          <button
+            onClick={onClose}
+            className="lg:hidden hover:text-white"
+            style={{ color: 'var(--app-sidebar-text-muted)' }}
+            aria-label="Fermer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Rôle */}
+        {/* Rôle — UNE SEULE FOIS */}
         <div className="px-4 py-2 border-b border-white/10 flex-shrink-0">
-          <span className="text-[10px] uppercase tracking-wider text-white/50">Rôle : </span>
-          <span className="text-[11px] font-bold text-white/90">
+          <span
+            className="text-[10px] uppercase tracking-wider"
+            style={{ color: 'var(--app-sidebar-text-dim)' }}
+          >
+            Rôle :{' '}
+          </span>
+          <span
+            className="text-[11px] font-bold"
+            style={{ color: 'var(--app-sidebar-text)' }}
+          >
             {roleName || userRole || '—'}
           </span>
         </div>
@@ -93,17 +116,19 @@ export default function Sidebar({
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-3 px-3">
           {loading ? (
-            <p className="text-sm px-3 text-white/50">Chargement du menu…</p>
+            <p className="text-sm px-3 text-white/80">
+              Chargement du menu…
+            </p>
           ) : (
             groups.map(group => {
               const SectionIcon = SECTION_ICONS[group.section];
               const isClosed = !!closed[group.section];
               return (
                 <div key={group.section} className="mb-1">
-                  {/* ✅ Titre de section : blanc épaissi */}
+                  {/* Titre de section — BLANC PUR */}
                   <button
                     onClick={() => toggle(group.section)}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors text-white/70 hover:bg-white/10 hover:text-white"
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors text-white hover:bg-white/10"
                   >
                     <span className="flex items-center gap-2">
                       <SectionIcon className="w-4 h-4" />
@@ -124,10 +149,10 @@ export default function Sidebar({
                             href={m.path}
                             onClick={onClose}
                             className={`
-                              flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg transition-colors
+                              flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg transition-colors text-white
                               ${active
-                                ? 'text-white font-bold shadow-md'
-                                : 'text-white/80 font-semibold hover:bg-white/10 hover:text-white'
+                                ? 'font-bold shadow-md'
+                                : 'font-medium hover:bg-white/10'
                               }
                             `}
                             style={active ? { background: 'var(--app-accent)' } : undefined}
@@ -168,8 +193,18 @@ export default function Sidebar({
               {userName?.charAt(0).toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold truncate text-white">{userName || 'Utilisateur'}</div>
-              <div className="text-xs truncate text-white/60">{roleName || userRole}</div>
+              <div
+                className="text-sm font-semibold truncate"
+                style={{ color: 'var(--app-sidebar-text)' }}
+              >
+                {userName || 'Utilisateur'}
+              </div>
+              <div
+                className="text-xs truncate"
+                style={{ color: 'var(--app-sidebar-text-dim)' }}
+              >
+                {roleName || userRole}
+              </div>
             </div>
           </div>
           {onSignOut && (

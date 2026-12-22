@@ -139,8 +139,10 @@
   --app-backdrop: none;
   --app-radius: 0.75rem;
   --app-sidebar-bg: #0f172a;
---app-sidebar-text: #ffffff;
---app-card-solid: #ffffff;
+  --app-sidebar-text: #ffffff;        /* blanc pur pour les liens de menu */
+--app-sidebar-text-muted: #ffffff;  /* titres de section aussi en blanc pur */
+--app-sidebar-text-dim: #e2e8f0;    /* sous-titres / labels secondaires : blanc très légèrement adouci */
+  --app-card-solid: #ffffff;
 
 }
 
@@ -161,12 +163,16 @@
   --app-backdrop: blur(20px) saturate(180%);
   --app-radius: 1rem;
   --app-sidebar-bg: rgba(255, 255, 255, 0.05);
---app-sidebar-text: #f8fafc;
+
 --app-card-solid: #1e1b4b;
+--app-sidebar-text: #f1f5f9;
+  --app-sidebar-text-muted: #cbd5e1;
+  --app-sidebar-text-dim: #94a3b8;
 
   
 }
 
+/* Thème NEUMORPHISM */
 /* Thème NEUMORPHISM */
 [data-theme="neumo"] {
   --app-bg: #e0e5ec;
@@ -184,9 +190,9 @@
   --app-backdrop: none;
   --app-radius: 1.25rem;
   --app-sidebar-bg: #e0e5ec;
---app-sidebar-text: #2d3748;
---app-input-bg: #e0e5ec;
-  --app-input-border: transparent;
+  --app-sidebar-text: #1f2937;        /* texte foncé pour fond clair */
+  --app-sidebar-text-muted: #4b5563;
+  --app-sidebar-text-dim: #6b7280;
   --app-card-solid: #e0e5ec;
 }
 
