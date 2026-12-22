@@ -6,7 +6,7 @@ import {
   DollarSign, Search, CreditCard, Banknote, Smartphone, BedDouble,
   ArrowRightLeft, Printer, X, CheckCircle2, Lock, History,
   TrendingUp, TrendingDown, Download, RefreshCw, ReceiptText, AlertCircle, Play, Plus, Receipt, Hotel, Check, Clock,
-  Crown, Star, User as UserIcon
+  Crown, Star, User as UserIcon, Users
 } from 'lucide-react';
 import NewCashExpenseModal from './components/NewCashExpenseModal';
 import { useReconciliationAlert } from '@/hooks/useReconciliationAlert';
