@@ -1,10 +1,11 @@
-//src/app/(app)/layout.tsx
+// src/app/(app)/layout.tsx
 'use client';
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import UnifiedSidebar from '@/components/UnifiedSidebar';
+import AuthLogger from '@/components/AuthLogger';   // ✅ AJOUT
 import { useProfile } from '@/hooks/useHotel';
 import type { UserRole } from '@/lib/permissions';
 
@@ -36,6 +37,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen app-bg">
+      <AuthLogger />   {/* ✅ AJOUT */}
       <UnifiedSidebar
         role={(role as UserRole) || 'RECEPTIONIST'}
         siteName={profile.sites?.name || 'Site'}
