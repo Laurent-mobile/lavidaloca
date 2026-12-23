@@ -7,13 +7,14 @@ import RoomServiceOrderDetailModal from '@/components/RoomServiceOrderDetailModa
 import {
   Hotel, Plus, Minus, ShoppingCart, Send, Search, CheckCircle,
   Clock, DollarSign, AlertCircle, X, ChefHat, FileText, TrendingUp,
-  Bed, User, Loader2, Calendar
+  Bed, User, Loader2, Calendar, Infinity as InfinityIcon
 } from 'lucide-react';
 import RequirePermission from '@/components/RequirePermission';
 
 interface MenuItem {
   id: string; name: string; category_id: string; category?: string;
   price: number; destination?: string; stock?: number; stockManaged?: boolean;
+  sale_type?: 'bottle' | 'consumption' | 'unlimited';   // ✅
 }
 interface CartItem extends MenuItem {
   quantity: number; total_price: number; menuItemId?: string;
@@ -77,12 +78,12 @@ export default function RoomServicePage() {
   const loadMenuData = async () => {
     try {
       const [catRes, menuRes, recipesRes, stockRes, empRes] = await Promise.all([
-        supabase.from('restaurant_categories').select('id, name, display_order').eq('site_id', siteId).eq('is_active', true).order('display_order'),
-        supabase.from('restaurant_items').select(`id, name, category_id, restaurant_categories(name), price, destination, is_available`).eq('site_id', siteId).eq('is_available', true).order('name'),
-        supabase.from('item_recipes').select('menu_item_id, stock_item_id, quantity').eq('site_id', siteId),
-        supabase.from('stock_items').select('id, name, current_stock, unit').eq('site_id', siteId),
-        supabase.from('restaurant_employees').select('id, first_name, last_name, role').eq('site_id', siteId).eq('is_active', true).in('role', ['SERVER', 'CASHIER', 'MANAGER', 'CHEF', 'BARTENDER'])
-      ]);
+  supabase.from('restaurant_categories').select('id, name, display_order').eq('site_id', siteId).eq('is_active', true).order('display_order'),
+  supabase.from('restaurant_items').select(`id, name, category_id, restaurant_categories(name), price, destination, is_available, sale_type`).eq('site_id', siteId).eq('is_available', true).order('name'),   // ✅ sale_type ajouté
+  supabase.from('item_recipes').select('menu_item_id, stock_item_id, quantity').eq('site_id', siteId),
+  supabase.from('stock_items').select('id, name, current_stock, unit').eq('site_id', siteId),
+  supabase.from('restaurant_employees').select('id, first_name, last_name, role').eq('site_id', siteId).eq('is_active', true).in('role', ['SERVER', 'CASHIER', 'MANAGER', 'CHEF', 'BARTENDER'])
+]);
 
       if (catRes.data) {
         setCategories(catRes.data);
@@ -96,6 +97,20 @@ export default function RoomServicePage() {
       stockRes.data?.forEach(stock => stockMap.set(stock.id, { current_stock: Number(stock.current_stock) || 0, unit: stock.unit }));
 
       const menuItemsWithStock = menuData.map(menuItem => {
+        // ✅ Article à stock illimité → toujours disponible
+  if ((menuItem as any).sale_type === 'unlimited') {
+    return {
+      id: menuItem.id,
+      name: menuItem.name,
+      category_id: menuItem.category_id,
+      category: (menuItem as any).restaurant_categories?.name || 'Autres',
+      price: menuItem.price,
+      destination: menuItem.destination || undefined,
+      stock: 999999,
+      stockManaged: false,
+      sale_type: 'unlimited' as const,
+    };
+  }
         const itemRecipes = recipesRes.data?.filter(r => r.menu_item_id === menuItem.id) || [];
         if (itemRecipes.length === 0) {
           return { id: menuItem.id, name: menuItem.name, category_id: menuItem.category_id, category: (menuItem as any).restaurant_categories?.name || 'Autres', price: menuItem.price, destination: menuItem.destination || undefined, stock: 0, stockManaged: true };
@@ -444,9 +459,15 @@ export default function RoomServicePage() {
                         <div className="font-semibold text-sm app-text">{item.name}</div>
                         <div className="text-indigo-700 font-bold text-sm mt-2">{Number(item.price).toLocaleString('fr-FR')} fcfa</div>
                         <div className="text-[10px] app-text-muted mt-1">{item.destination === 'KITCHEN' ? '👨‍🍳 Cuisine' : item.destination === 'BAR' ? '🍹 Bar' : '👨‍🍳 Les deux'}</div>
-                        <div className={`text-[10px] mt-1 font-medium flex items-center gap-1 ${isOutOfStock ? 'text-red-600' : 'text-emerald-600'}`}>
-                          {isOutOfStock ? <>❌ Indisponible</> : <>✅ Stock: {item.stock}</>}
-                        </div>
+                        {item.sale_type === 'unlimited' ? (
+  <div className="text-[10px] mt-1 font-medium flex items-center gap-1 text-indigo-600">
+    ∞ Stock illimité
+  </div>
+) : isOutOfStock ? (
+  <div className="text-[10px] mt-1 font-medium text-red-600">❌ Indisponible</div>
+) : (
+  <div className="text-[10px] mt-1 font-medium text-emerald-600">✅ Stock: {item.stock}</div>
+)}
                       </button>
                     );
                   })}

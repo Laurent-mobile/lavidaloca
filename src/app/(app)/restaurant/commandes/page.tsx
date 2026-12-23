@@ -18,6 +18,7 @@ type CustomerType = 'ORDINAIRE' | 'VIP' | 'BOSS';
 interface MenuItem {
   id: string; name: string; category: string; price: number;
   stock: number; stockManaged: boolean; destination?: string;
+  sale_type?: 'bottle' | 'consumption' | 'unlimited';
 }
 interface CartItem extends MenuItem {
   quantity: number; orderItemId?: string; menuItemId?: string;
@@ -249,6 +250,19 @@ export default function CommandesPage() {
       const stockMap = new Map();
       (stockRes.data || []).forEach(stock => stockMap.set(stock.id, { current_stock: Number(stock.current_stock) || 0, unit: stock.unit }));
       const menuItemsWithStock = menuData.map(menuItem => {
+        // ✅ Article à stock illimité → toujours disponible
+  if ((menuItem as any).sale_type === 'unlimited') {
+    return {
+      id: menuItem.id,
+      name: menuItem.name,
+      category: (menuItem as any).restaurant_categories?.name || 'Autres',
+      price: menuItem.price,
+      destination: menuItem.destination || undefined,
+      stock: 999999,
+      stockManaged: false,
+      sale_type: 'unlimited' as const,
+    };
+  }
         const itemRecipes = (recipesRes.data || []).filter(r => r.menu_item_id === menuItem.id);
         if (itemRecipes.length === 0) return { id: menuItem.id, name: menuItem.name, category: (menuItem as any).restaurant_categories?.name || 'Autres', price: menuItem.price, destination: menuItem.destination || undefined, stock: 0, stockManaged: true };
         if (menuItem.sale_type === 'consumption') {
@@ -955,9 +969,15 @@ export default function CommandesPage() {
                       <div className="font-semibold app-text mb-1">{item.name}</div>
                       <div className="text-xs app-text-muted mb-2">{item.category}</div>
                       <div className="text-lg font-bold text-indigo-600">{Number(item.price).toLocaleString('fr-FR')} fcfa</div>
-                      <div className={`text-xs mt-2 font-medium ${isOutOfStock ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {isOutOfStock ? '❌ Indisponible' : `✅ Stock: ${item.stock}`}
-                      </div>
+                      {item.sale_type === 'unlimited' ? (
+  <div className="text-xs mt-2 font-medium text-indigo-600 flex items-center gap-1">
+    ∞ Stock illimité
+  </div>
+) : isOutOfStock ? (
+  <div className="text-xs mt-2 font-medium text-red-600">❌ Indisponible</div>
+) : (
+  <div className="text-xs mt-2 font-medium text-emerald-600">✅ Stock: {item.stock}</div>
+)}
                     </button>
                   );
                 })}
