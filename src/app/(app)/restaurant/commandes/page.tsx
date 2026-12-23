@@ -825,7 +825,7 @@ export default function CommandesPage() {
       </div>
 
       {activeTab === 'new' ? (
-        <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-220px)]">
+        <div className="flex flex-col lg:flex-row gap-4 h-[calc(100vh-200px)]">
           {editingOrderId && (
             <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-40 bg-amber-500 text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-3">
               <Edit className="w-5 h-5" />
@@ -837,7 +837,7 @@ export default function CommandesPage() {
           )}
 
           {/* MENU */}
-          <div className="flex-1 app-card flex flex-col overflow-hidden">
+          <div className="flex-1 min-w-0 app-card flex flex-col overflow-hidden">
             <div className="p-4 border-b border-[var(--app-border)] space-y-3">
               <div>
                 <label className="block text-sm font-medium app-text-secondary mb-2">Type de commande *</label>
@@ -958,27 +958,38 @@ export default function CommandesPage() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="flex-1 overflow-y-auto p-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
                 {filteredItems.map(item => {
                   const isOutOfStock = item.stock <= 0;
                   return (
                     <button key={item.id} onClick={() => !isOutOfStock && addToCart(item)} disabled={isOutOfStock}
-                      className={`app-card p-4 text-left transition-all active:scale-95 relative border ${isOutOfStock ? 'border-red-300 opacity-70 cursor-not-allowed' : 'border-[var(--app-border)] hover:border-indigo-400 hover:shadow-md'}`}>
-                      {isOutOfStock && <div className="absolute top-2 right-2 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded-full">RUPTURE</div>}
-                      <div className="font-semibold app-text mb-1">{item.name}</div>
-                      <div className="text-xs app-text-muted mb-2">{item.category}</div>
-                      <div className="text-lg font-bold text-indigo-600">{Number(item.price).toLocaleString('fr-FR')} fcfa</div>
-                      {item.sale_type === 'unlimited' ? (
-  <div className="text-xs mt-2 font-medium text-indigo-600 flex items-center gap-1">
-    ∞ Stock illimité
+  className={`app-card p-2.5 text-left transition-all active:scale-95 relative border ${isOutOfStock ? 'border-red-300 opacity-70 cursor-not-allowed' : 'border-[var(--app-border)] hover:border-indigo-400 hover:shadow-md'}`}>
+  {isOutOfStock && (
+    <div className="absolute top-1.5 right-1.5 bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
+      RUPTURE
+    </div>
+  )}
+  <div className="font-semibold app-text text-sm mb-0.5 line-clamp-2 leading-tight">
+    {item.name}
   </div>
-) : isOutOfStock ? (
-  <div className="text-xs mt-2 font-medium text-red-600">❌ Indisponible</div>
-) : (
-  <div className="text-xs mt-2 font-medium text-emerald-600">✅ Stock: {item.stock}</div>
-)}
-                    </button>
+  <div className="text-[10px] app-text-muted mb-1.5 truncate">{item.category}</div>
+  <div className="text-base font-bold text-indigo-600">
+    {Number(item.price).toLocaleString('fr-FR')} <span className="text-xs">fcfa</span>
+  </div>
+  {/* ✅ Gestion unlimited */}
+  {item.sale_type === 'unlimited' ? (
+    <div className="text-[10px] mt-1 font-medium flex items-center gap-1 text-indigo-600">
+      ∞ Stock illimité
+    </div>
+  ) : isOutOfStock ? (
+    <div className="text-[10px] mt-1 font-medium text-red-600">❌ Indisponible</div>
+  ) : (
+    <div className="text-[10px] mt-1 font-medium text-emerald-600">
+      ✅ Stock: {item.stock}
+    </div>
+  )}
+</button>
                   );
                 })}
               </div>
