@@ -1,4 +1,4 @@
-//src/app/(app)/banque/page.tsx
+// src/app/(app)/banque/page.tsx
 'use client';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -40,10 +40,8 @@ interface BankTransaction {
   created_at: string;
 }
 
-// ✅ Helper pour formater les montants
 const money = (n: number) => Number(n || 0).toLocaleString('fr-FR');
 
-// ✅ Helper pour les types de transaction
 const getTransactionTypeLabel = (type: string) => {
   const labels: Record<string, string> = {
     TRANSFER: 'Virement',
@@ -64,17 +62,14 @@ export default function BanquePage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
 
-  // ✅ Onglet 'payments' SUPPRIMÉ — la banque ne gère plus les dépenses
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'reconciled' | 'deposits' | 'dots'>('all');
+  // ✅ Onglet 'pending' SUPPRIMÉ — tout est rapproché automatiquement
+  const [activeTab, setActiveTab] = useState<'all' | 'reconciled' | 'deposits' | 'dots'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Modals
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
-  const [showReconcile, setShowReconcile] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<BankTransaction | null>(null);
 
-  // Forms
   const [newAccountForm, setNewAccountForm] = useState({
     bank_name: '',
     account_name: '',
@@ -135,10 +130,8 @@ export default function BanquePage() {
         .eq('bank_account_id', selectedAccountId)
         .order('transaction_date', { ascending: false });
 
-      if (activeTab === 'pending') query = query.eq('status', 'PENDING');
-      else if (activeTab === 'reconciled') query = query.eq('status', 'RECONCILED');
+      if (activeTab === 'reconciled') query = query.eq('status', 'RECONCILED');
       else if (activeTab === 'deposits') query = query.eq('direction', 'INCOME');
-      // ✅ NOUVEAU : filtre dédié aux ravitaillements mini caisse
       else if (activeTab === 'dots') query = query.eq('source_table', 'mini_cash_dots');
 
       const { data, error } = await query;
@@ -190,6 +183,7 @@ export default function BanquePage() {
     setLoading(true);
     try {
       const amount = parseFloat(depositForm.amount);
+      // ✅ Tous les dépôts sont immédiatement rapprochés (statut RECONCILED)
       const { error: transError } = await supabase.from('bank_transactions').insert({
         site_id: siteId,
         bank_account_id: selectedAccountId,
@@ -200,6 +194,7 @@ export default function BanquePage() {
         description: depositForm.description,
         transaction_date: depositForm.transaction_date,
         status: 'RECONCILED',
+        reconciled_at: new Date().toISOString(),
         notes: depositForm.notes
       });
       if (transError) throw transError;
@@ -235,54 +230,6 @@ export default function BanquePage() {
     setLoading(false);
   };
 
-  const handleReconcile = async (transactionId: string) => {
-    if (!confirm('Confirmer le rapprochement de cette transaction ?')) return;
-    setLoading(true);
-    try {
-      const { error: transError } = await supabase
-        .from('bank_transactions')
-        .update({
-          status: 'RECONCILED',
-          reconciled_at: new Date().toISOString()
-        })
-        .eq('id', transactionId);
-      if (transError) throw transError;
-
-      const { data: transaction } = await supabase
-        .from('bank_transactions')
-        .select('amount, direction')
-        .eq('id', transactionId)
-        .single();
-
-      if (transaction) {
-        const { data: account } = await supabase
-          .from('bank_accounts')
-          .select('current_balance')
-          .eq('id', selectedAccountId)
-          .single();
-        if (account) {
-          let newBalance = Number(account.current_balance);
-          if (transaction.direction === 'EXPENSE') {
-            newBalance -= Number(transaction.amount);
-          } else {
-            newBalance += Number(transaction.amount);
-          }
-          await supabase
-            .from('bank_accounts')
-            .update({ current_balance: newBalance })
-            .eq('id', selectedAccountId);
-        }
-      }
-      alert('✅ Transaction rapprochée avec succès !');
-      await loadTransactions();
-      await loadAccounts();
-    } catch (err: any) {
-      alert(`Erreur: ${err.message}`);
-    }
-    setLoading(false);
-  };
-
-  // ✅ Impression d'un reçu de transaction (Dépôt uniquement — les dépenses viennent de la mini caisse)
   const handlePrintTransaction = (transaction: BankTransaction) => {
     if (!selectedAccount) return;
     const isDeposit = transaction.direction === 'INCOME';
@@ -366,7 +313,7 @@ export default function BanquePage() {
             <div class="info-box"><label>Référence</label><value>${transaction.reference}</value></div>
             <div class="info-box"><label>Type</label><value>${getTransactionTypeLabel(transaction.transaction_type)}</value></div>
             <div class="info-box"><label>Date</label><value>${new Date(transaction.transaction_date).toLocaleDateString('fr-FR')}</value></div>
-            <div class="info-box"><label>Statut</label><value>${transaction.status === 'RECONCILED' ? '✅ Rapprochée' : '⏳ En attente'}</value></div>
+            <div class="info-box"><label>Statut</label><value>✅ Rapprochée</value></div>
             ${transaction.counterparty ? `<div class="info-box"><label>Contrepartie</label><value>${transaction.counterparty}</value></div>` : ''}
             ${transaction.source_table ? `<div class="info-box"><label>Source</label><value>${transaction.source_table === 'mini_cash_dots' ? '🔄 Mini Caisse (Dotation)' : transaction.source_table}</value></div>` : ''}
           </div>
@@ -414,7 +361,6 @@ export default function BanquePage() {
     printWindow.document.close();
   };
 
-  // ✅ Relevé de compte complet avec QR Code
   const handlePrintAccountStatement = () => {
     if (!selectedAccount) return;
     const reportId = `REL-${selectedAccount.id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-6)}`;
@@ -424,8 +370,6 @@ export default function BanquePage() {
 
     const totalDeposits = transactions.filter(t => t.direction === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0);
     const totalDots = transactions.filter(t => t.source_table === 'mini_cash_dots').reduce((sum, t) => sum + Number(t.amount), 0);
-    const pendingCount = transactions.filter(t => t.status === 'PENDING').length;
-    const reconciledCount = transactions.filter(t => t.status === 'RECONCILED').length;
 
     const printWindow = window.open('', '_blank', 'width=900,height=1200');
     if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
@@ -441,9 +385,7 @@ export default function BanquePage() {
           <td style="text-align:right; color: ${t.direction === 'INCOME' ? '#059669' : '#dc2626'}; font-weight: bold;">
             ${t.direction === 'INCOME' ? '+' : '-'}${money(t.amount)} F
           </td>
-          <td style="text-align:center;">
-            ${t.status === 'RECONCILED' ? '<span style="color:#059669;">✅</span>' : '<span style="color:#d97706;">⏳</span>'}
-          </td>
+          <td style="text-align:center;"><span style="color:#059669;">✅</span></td>
         </tr>
       `;
     }).join('');
@@ -475,8 +417,6 @@ export default function BanquePage() {
           .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
           .stat-card.income { background: #ecfdf5; border-color: #059669; }
           .stat-card.income .stat-value { color: #059669; }
-          .stat-card.expense { background: #fef2f2; border-color: #dc2626; }
-          .stat-card.expense .stat-value { color: #dc2626; }
           .stat-card.balance { background: #eff6ff; border-color: #1e40af; }
           .stat-card.balance .stat-value { color: #1e40af; }
           .stat-card.dot { background: #f5f3ff; border-color: #8b5cf6; }
@@ -537,12 +477,11 @@ export default function BanquePage() {
             </div>
             <div class="stat-card">
               <div class="stat-value">${transactions.length}</div>
-              <div class="stat-label">Transactions (${reconciledCount}✅ / ${pendingCount}⏳)</div>
+              <div class="stat-label">Transactions (toutes rapprochées)</div>
             </div>
           </div>
           <div class="note-box">
-            💡 <strong>Note :</strong> Les dépenses (paiements fournisseurs, maintenance, salaires, etc.) sont désormais gérées par la <strong>Mini Caisse</strong>.
-            Seuls les dépôts clients et les ravitaillements de la mini caisse (🔄) apparaissent en sortie sur ce compte bancaire.
+            💡 <strong>Note :</strong> Toutes les transactions sont rapprochées automatiquement. La banque gère uniquement les dépôts clients et les ravitaillements de la mini caisse (🔄).
           </div>
         </div>
 
@@ -592,11 +531,10 @@ export default function BanquePage() {
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
   const stats = {
     theoreticalBalance: selectedAccount?.current_balance || 0,
-    pendingCount: transactions.filter(t => t.status === 'PENDING').length,
-    pendingAmount: transactions.filter(t => t.status === 'PENDING').reduce((sum, t) => sum + Number(t.amount), 0),
+    // ✅ Plus de PENDING — tout est rapproché
     reconciledCount: transactions.filter(t => t.status === 'RECONCILED').length,
+    totalTransactions: transactions.length,
     totalDeposits: transactions.filter(t => t.direction === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0),
-    // ✅ Les "sorties" sont désormais uniquement les ravitaillements mini caisse
     totalDots: transactions.filter(t => t.source_table === 'mini_cash_dots' && t.direction === 'EXPENSE').reduce((sum, t) => sum + Number(t.amount), 0),
     countDots: transactions.filter(t => t.source_table === 'mini_cash_dots' && t.direction === 'EXPENSE').length,
   };
@@ -661,7 +599,7 @@ export default function BanquePage() {
         <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
         <div className="text-sm text-blue-900">
           <strong>💡 Organisation comptable :</strong> La banque gère uniquement les <strong>dépôts</strong> (encaissements clients) et les <strong>ravitaillements de la mini caisse</strong> (🔄).
-          Toutes les dépenses (fournisseurs, maintenance, salaires, factures...) sont enregistrées dans la <strong>Mini Caisse</strong>.
+          Toutes les transactions sont <strong>rapprochées automatiquement</strong>. Les dépenses (fournisseurs, maintenance, salaires...) sont enregistrées dans la <strong>Mini Caisse</strong>.
         </div>
       </div>
 
@@ -695,12 +633,12 @@ export default function BanquePage() {
             </div>
             <div className="text-xs text-blue-700 mt-1">{selectedAccount.bank_name}</div>
           </div>
-          <div className="bg-amber-50 border-2 border-amber-200 rounded-lg p-4">
-            <div className="text-xs font-medium text-amber-700 mb-1 flex items-center gap-1">
-              <Clock className="w-4 h-4" /> En attente
+          <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
+            <div className="text-xs font-medium text-emerald-700 mb-1 flex items-center gap-1">
+              <CheckCircle className="w-4 h-4" /> Transactions rapprochées
             </div>
-            <div className="text-2xl font-bold text-amber-900">{stats.pendingCount}</div>
-            <div className="text-xs text-amber-700 mt-1">{Number(stats.pendingAmount).toLocaleString('fr-FR')} FCFA</div>
+            <div className="text-2xl font-bold text-emerald-900">{stats.reconciledCount}</div>
+            <div className="text-xs text-emerald-700 mt-1">Toutes automatiques</div>
           </div>
           <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4">
             <div className="text-xs font-medium text-emerald-700 mb-1 flex items-center gap-1">
@@ -710,7 +648,6 @@ export default function BanquePage() {
               {Number(stats.totalDeposits).toLocaleString('fr-FR')} FCFA
             </div>
           </div>
-          {/* ✅ Carte modifiée : Ravitaillements Mini Caisse au lieu de "Total paiements" */}
           <div className="bg-purple-50 border-2 border-purple-200 rounded-lg p-4">
             <div className="text-xs font-medium text-purple-700 mb-1 flex items-center gap-1">
               <Wallet className="w-4 h-4" /> 🔄 Ravitaillements Mini Caisse
@@ -723,11 +660,10 @@ export default function BanquePage() {
         </div>
       )}
 
-      {/* Onglets */}
+      {/* ✅ Onglets — 'pending' supprimé */}
       <div className="flex gap-2 border-b border-[var(--app-border)]">
         {([
           { id: 'all', label: 'Toutes', icon: Receipt },
-          { id: 'pending', label: 'En attente', icon: Clock },
           { id: 'reconciled', label: 'Rapprochées', icon: CheckCircle },
           { id: 'deposits', label: 'Dépôts', icon: ArrowDownCircle },
           { id: 'dots', label: '🔄 Ravitaillements', icon: Wallet },
@@ -805,7 +741,6 @@ export default function BanquePage() {
                         <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
                       </td>
                       <td className="px-4 py-3">
-                        {/* ✅ Badge RAVITAILLEMENT si source = mini_cash_dots */}
                         <div className="app-text flex items-center gap-1.5">
                           {isDot && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
@@ -827,11 +762,9 @@ export default function BanquePage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium ${
-                          trans.status === 'RECONCILED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {trans.status === 'RECONCILED' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                          {trans.status === 'RECONCILED' ? 'Rapprochée' : 'En attente'}
+                        {/* ✅ Badge unique : Rapprochée */}
+                        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
+                          <CheckCircle className="w-3 h-3" /> Rapprochée
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
@@ -843,16 +776,6 @@ export default function BanquePage() {
                           >
                             <Printer className="w-4 h-4" />
                           </button>
-                          {/* ✅ Bouton rapprochement masqué pour les dotations (déjà auto-rapprochées) */}
-                          {trans.status === 'PENDING' && !isDot && (
-                            <button
-                              onClick={() => handleReconcile(trans.id)}
-                              className="text-emerald-600 hover:bg-emerald-50 p-1.5 rounded"
-                              title="Rapprocher"
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>
