@@ -16,6 +16,7 @@ interface CashSession {
   mobile_sales?: number; card_sales?: number; notes?: string;
   opened_by_name?: string; closed_by_name?: string; isOvernight?: boolean;
   opening_float?: number; counted_amount?: number; expected_amount?: number;
+  difference?: number;
 }
 
 export default function HistoriqueCaissesPage() {
@@ -65,13 +66,13 @@ export default function HistoriqueCaissesPage() {
           .eq('session_id', session.id)
           .order('paid_at', { ascending: true }),
 
+        // ✅ Filtre dépenses : session_id OU fallback date
         supabase
           .from('expenses')
           .select('*')
           .eq('site_id', siteId)
-          .eq('subtype', 'CAISSE')
-          .gte('created_at', session.opened_at)
-          .lte('created_at', session.closed_at || new Date().toISOString())
+          .ilike('subtype', 'caisse')
+          .or(`session_id.eq.${session.id},and(session_id.is.null,created_at.gte.${session.opened_at},created_at.lte.${session.closed_at || new Date().toISOString()})`)
           .order('created_at', { ascending: true }),
       ]);
 
@@ -109,10 +110,7 @@ export default function HistoriqueCaissesPage() {
   };
 
   const loadSessions = useCallback(async () => {
-    if (!siteId) {
-      setLoading(false);
-      return;
-    }
+    if (!siteId) { setLoading(false); return; }
 
     setLoading(true);
     try {
@@ -144,10 +142,11 @@ export default function HistoriqueCaissesPage() {
         supabase.from('restaurant_payments')
           .select('session_id, method, amount')
           .in('session_id', sessionIds),
+        // ✅ Ajout de session_id dans le SELECT
         supabase.from('expenses')
-          .select('site_id, subtype, created_at, amount')
+          .select('session_id, site_id, subtype, created_at, amount')
           .eq('site_id', siteId)
-          .eq('subtype', 'CAISSE')
+          .ilike('subtype', 'caisse')
       ]);
 
       const paymentsBySession: Record<string, any[]> = {};
@@ -169,16 +168,27 @@ export default function HistoriqueCaissesPage() {
           else if (method === 'CARD') card_sales += amount;
         });
 
-        const sessionExpenses = (expensesRes.data || []).filter(e => 
-          new Date(e.created_at) >= new Date(session.opened_at) &&
-          new Date(e.created_at) <= new Date(session.closed_at || new Date())
-        );
+        // ✅ Filtre dépenses : session_id en priorité, fallback date
+        const sessionExpenses = (expensesRes.data || []).filter(e => {
+          if (e.session_id) return e.session_id === session.id;
+          const d = new Date(e.created_at);
+          return d >= new Date(session.opened_at) && d <= new Date(session.closed_at || new Date());
+        });
         const total_expenses = sessionExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-        const opening_balance = Number(session.opening_balance ?? session.opening_float ?? 0);
+        const opening_balance = Number(session.opening_float ?? 0);
         const counted_amount = Number(session.counted_amount ?? session.closing_balance ?? 0);
-        const expected_amount = opening_balance + cash_sales - total_expenses;
-        const variance = session.status === 'CLOSED' ? counted_amount - expected_amount : undefined;
+        const expected_from_db = Number(session.expected_amount);
+        const expected_amount = Number.isFinite(expected_from_db) && expected_from_db > 0
+          ? expected_from_db
+          : opening_balance + cash_sales - total_expenses;
+        
+        // ✅ Utiliser le différence stocké si présent, sinon recalculer
+        const variance = session.status === 'CLOSED'
+          ? (session.difference !== undefined && session.difference !== null)
+            ? Number(session.difference)
+            : counted_amount - expected_amount
+          : undefined;
 
         const formatName = (user: any) => {
           if (!user) return '-';
@@ -224,9 +234,7 @@ export default function HistoriqueCaissesPage() {
   }, []);
 
   useEffect(() => {
-    if (siteId) {
-      loadSessions();
-    }
+    if (siteId) loadSessions();
   }, [siteId, loadSessions]);
 
   useEffect(() => {
@@ -258,7 +266,7 @@ export default function HistoriqueCaissesPage() {
   });
 
   const handleExportCSV = () => {
-    const headers = ['Session', 'Date Ouverture', 'Date Fermeture', 'Statut', 'Solde Ouverture', 'Solde Fermeture', 'Écart', 'Ventes Total', 'Ouvert Par', 'Fermé Par'];
+    const headers = ['Session', 'Date Ouverture', 'Date Fermeture', 'Statut', 'Solde Ouverture', 'Solde Fermeture', 'Écart', 'Ventes Total', 'Dépenses Total', 'Ouvert Par', 'Fermé Par'];
     const rows = filteredSessions.map(s => [
       s.session_number || s.id,
       new Date(s.opened_at).toLocaleString('fr-FR'),
@@ -268,6 +276,7 @@ export default function HistoriqueCaissesPage() {
       `${(s.closing_balance || 0).toLocaleString('fr-FR')} fcfa`,
       `${(s.variance || 0).toLocaleString('fr-FR')} fcfa`,
       `${(s.total_sales || 0).toLocaleString('fr-FR')} fcfa`,
+      `${(s.total_expenses || 0).toLocaleString('fr-FR')} fcfa`,
       s.opened_by_name || '-',
       s.closed_by_name || '-'
     ]);
@@ -308,7 +317,6 @@ export default function HistoriqueCaissesPage() {
     const generatedAt = new Date().toISOString();
     const totalSales = sessionDetails.sales.reduce((s, x) => s + Number(x.amount || 0), 0);
     const totalExpenses = sessionDetails.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const netBalance = totalSales - totalExpenses;
     
     const openingFloat = Number(selectedSession.opening_balance || 0);
     const cashSales = sessionDetails.sales.filter(s => s.method === 'CASH').reduce((s, x) => s + Number(x.amount || 0), 0);
@@ -818,7 +826,6 @@ export default function HistoriqueCaissesPage() {
       {showDetailsModal && selectedSession && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
           <div className="app-card-solid w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl">
-            {/* Header — bg-slate-900 conservé */}
             <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <div>
                 <h3 className="text-xl font-bold">Détails de la Session</h3>
@@ -836,7 +843,6 @@ export default function HistoriqueCaissesPage() {
               </div>
             </div>
             <div className="p-6 space-y-6">
-              {/* Tabs */}
               <div className="flex gap-2 border-b border-[var(--app-border)]">
                 <button onClick={() => setDetailsTab('summary')} className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${detailsTab === 'summary' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'app-text-secondary hover:app-text'}`}>
                   <FileText className="w-4 h-4" /> Résumé

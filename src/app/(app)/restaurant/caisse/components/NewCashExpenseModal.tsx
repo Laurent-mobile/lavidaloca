@@ -1,9 +1,9 @@
-//src/app/(app)/restaurant/caisse/components/NewCashExpenseModal.tsx
+// src/app/(app)/restaurant/caisse/components/NewCashExpenseModal.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { X, Banknote, Smartphone, AlertCircle, Save } from 'lucide-react';
+import { X, Banknote, Smartphone, AlertCircle, Save, Wallet } from 'lucide-react';
 
 interface Category {
   id: string;
@@ -11,17 +11,29 @@ interface Category {
   category_type: string;
 }
 
+interface SessionInfo {
+  opening_float: number;
+  cash_sales: number;
+  already_spent: number;
+  available: number;
+}
+
 interface NewCashExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
   siteId: string;
+  sessionId?: string;       // ✅ passé depuis la page Caisse
   onSuccess: () => void;
 }
 
-export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess }: NewCashExpenseModalProps) {
+export default function NewCashExpenseModal({
+  isOpen, onClose, siteId, sessionId, onSuccess
+}: NewCashExpenseModalProps) {
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
+  const [error, setError] = useState('');
 
   const [form, setForm] = useState({
     category: '',
@@ -34,8 +46,9 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
   useEffect(() => {
     if (isOpen) {
       loadCategories();
+      if (sessionId) loadSessionInfo();
     }
-  }, [isOpen]);
+  }, [isOpen, sessionId]);
 
   const loadCategories = async () => {
     try {
@@ -50,39 +63,95 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
     }
   };
 
+  // ✅ Charge le disponible en caisse pour l'afficher à l'utilisateur
+  const loadSessionInfo = async () => {
+    if (!sessionId) return;
+    try {
+      const { data: session } = await supabase
+        .from('cash_sessions')
+        .select('opening_float')
+        .eq('id', sessionId)
+        .maybeSingle();
+
+      if (!session) return;
+
+      const { data: payments } = await supabase
+        .from('restaurant_payments')
+        .select('amount')
+        .eq('session_id', sessionId)
+        .eq('method', 'CASH');
+
+      const cashSales = (payments || []).reduce((s, p) => s + Number(p.amount), 0);
+
+      const { data: expenses } = await supabase
+        .from('expenses')
+        .select('amount')
+        .eq('site_id', siteId)
+        .eq('subtype', 'Caisse')
+        .eq('session_id', sessionId);
+
+      const alreadySpent = (expenses || []).reduce((s, e) => s + Number(e.amount), 0);
+
+      const available = Number(session.opening_float || 0) + cashSales - alreadySpent;
+
+      setSessionInfo({
+        opening_float: Number(session.opening_float || 0),
+        cash_sales: cashSales,
+        already_spent: alreadySpent,
+        available,
+      });
+    } catch (err) {
+      console.error('Erreur chargement session:', err);
+    }
+  };
+
+  // ✅ handleSubmit corrigé — utilise l'appel RPC create_cash_expense
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
 
     if (!form.category || !form.description || !form.amount) {
-      alert('Veuillez remplir tous les champs obligatoires');
+      setError('Veuillez remplir tous les champs obligatoires.');
       return;
     }
 
-    if (parseFloat(form.amount) <= 0) {
-      alert('Le montant doit être supérieur à 0');
+    const amount = parseFloat(form.amount);
+    if (!amount || amount <= 0) {
+      setError('Le montant doit être supérieur à 0.');
+      return;
+    }
+
+    if (!sessionId) {
+      setError('⚠️ Aucune session de caisse ouverte. Ouvrez une session avant d\'enregistrer une dépense.');
       return;
     }
 
     setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      // ✅ APPEL RPC : contrôle serveur du disponible + insertion atomique
+      const { data: expenseId, error: rpcError } = await supabase.rpc(
+        'create_cash_expense',
+        {
+          p_site_id: siteId,
+          p_session_id: sessionId,
+          p_amount: amount,
+          p_description: form.description.trim(),
+          p_category: form.category,
+          p_payment_method: form.payment_method,
+          p_notes: form.notes || null,
+        }
+      );
 
-      const { error } = await supabase.from('expenses').insert({
-        site_id: siteId,
-        date: new Date().toISOString().split('T')[0],
-        category: form.category,
-        description: form.description,
-        type: 'COURANTE',
-        subtype: 'CAISSE',
-        amount: parseFloat(form.amount),
-        payment_method: form.payment_method,
-        notes: form.notes || null,
-        is_recurring: false,
-        created_by: user?.id
-      });
+      if (rpcError) {
+        // Le message d'erreur vient directement du contrôle SQL
+        // Ex: "Montant insuffisant en caisse. Disponible : 50000 FCFA, Demandé : 80000 FCFA, Manquant : 30000 FCFA"
+        setError(rpcError.message);
+        // 🔄 Recharger le disponible pour que l'utilisateur voie la valeur à jour
+        await loadSessionInfo();
+        return;
+      }
 
-      if (error) throw error;
-
+      // ✅ Succès
       setForm({
         category: '',
         description: '',
@@ -96,7 +165,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
       alert('✅ Dépense de caisse enregistrée avec succès !');
     } catch (error: any) {
       console.error('Erreur création dépense:', error);
-      alert(`Erreur: ${error.message}`);
+      setError(error.message || 'Erreur inconnue');
     } finally {
       setLoading(false);
     }
@@ -104,14 +173,20 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
 
   if (!isOpen) return null;
 
+  // ✅ Désactiver le bouton si le montant dépasse le disponible
+  const amountNum = parseFloat(form.amount || '0');
+  const exceedsAvailable = sessionInfo !== null && amountNum > sessionInfo.available;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-      {/* MODALE — fond OPAQUE via app-card-solid */}
-      <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
+      <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden max-h-[92vh] flex flex-col">
 
         {/* Header */}
-        <div className="border-b border-[var(--app-border)] px-6 py-4 flex items-center justify-between">
-          <h3 className="text-lg font-bold app-text">Nouvelle Dépense de Caisse</h3>
+        <div className="border-b border-[var(--app-border)] px-6 py-4 flex items-center justify-between flex-shrink-0">
+          <h3 className="text-lg font-bold app-text flex items-center gap-2">
+            <Wallet className="w-5 h-5 text-purple-600" />
+            Nouvelle Dépense de Caisse
+          </h3>
           <button
             onClick={onClose}
             className="hover:bg-[var(--app-card-hover)] p-2 rounded-lg transition-colors"
@@ -121,7 +196,45 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
         </div>
 
         {/* Formulaire */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+
+          {/* ✅ Bandeau disponible en caisse */}
+          {sessionInfo && (
+            <div className={`p-3 rounded-lg border-2 ${
+              sessionInfo.available <= 0
+                ? 'bg-red-50 border-red-300 text-red-900'
+                : sessionInfo.available < 10000
+                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+            }`}>
+              <div className="text-xs font-medium mb-1 flex items-center gap-1">
+                <Wallet className="w-3.5 h-3.5" />
+                Disponible en caisse
+              </div>
+              <div className="text-2xl font-bold">
+                {sessionInfo.available.toLocaleString('fr-FR')} FCFA
+              </div>
+              <div className="text-[10px] mt-1.5 opacity-80 flex flex-wrap gap-x-2">
+                <span>Fond : {sessionInfo.opening_float.toLocaleString('fr-FR')} F</span>
+                <span>· Ventes : +{sessionInfo.cash_sales.toLocaleString('fr-FR')} F</span>
+                <span>· Dépenses : -{sessionInfo.already_spent.toLocaleString('fr-FR')} F</span>
+              </div>
+              {sessionInfo.available <= 0 && (
+                <div className="text-xs font-semibold mt-2 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  Aucun disponible — encaissez des ventes avant de dépenser.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bandeau d'erreur */}
+          {error && (
+            <div className="bg-red-50 border border-red-300 text-red-900 p-3 rounded-lg text-xs whitespace-pre-line flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
 
           {/* Catégorie */}
           <div>
@@ -167,10 +280,18 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
               step="100"
               value={form.amount}
               onChange={(e) => setForm({...form, amount: e.target.value})}
-              className="w-full app-input px-3 py-2.5"
+              className={`w-full app-input px-3 py-2.5 text-lg font-bold ${
+                exceedsAvailable ? 'border-red-400 bg-red-50' : ''
+              }`}
               placeholder="0"
               required
             />
+            {exceedsAvailable && (
+              <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" />
+                Montant supérieur au disponible ({sessionInfo!.available.toLocaleString('fr-FR')} FCFA)
+              </p>
+            )}
           </div>
 
           {/* Notes */}
@@ -182,7 +303,7 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
               value={form.notes}
               onChange={(e) => setForm({...form, notes: e.target.value})}
               className="w-full app-input px-3 py-2.5 resize-y"
-              rows={3}
+              rows={2}
               placeholder="Détails supplémentaires..."
             />
           </div>
@@ -236,8 +357,15 @@ export default function NewCashExpenseModal({ isOpen, onClose, siteId, onSuccess
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+              disabled={loading || exceedsAvailable || (sessionInfo !== null && sessionInfo.available <= 0)}
+              className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+              title={
+                exceedsAvailable
+                  ? 'Montant supérieur au disponible en caisse'
+                  : sessionInfo && sessionInfo.available <= 0
+                    ? 'Aucun disponible en caisse'
+                    : 'Enregistrer la dépense'
+              }
             >
               {loading ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

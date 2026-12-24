@@ -128,6 +128,25 @@ export default function CaissePage() {
       setSessionPayments(p || []);
     } else setSessionPayments([]);
   };
+// ✅ Calculer le disponible à partir des données déjà chargées
+const availableForExpense = useMemo(() => {
+  const float = Number(session?.opening_float || 0);
+  const cashSales = sessionPayments
+    .filter(p => p.method === 'CASH')
+    .reduce((s, p) => s + Number(p.amount), 0);
+  const alreadySpent = cashExpenses
+    .reduce((s, e) => s + Number(e.amount), 0);
+  return float + cashSales - alreadySpent;
+}, [session, sessionPayments, cashExpenses]);
+
+// ✅ Ouvrir la modale seulement si disponible > 0
+const handleOpenNewExpense = () => {
+  if (availableForExpense <= 0) {
+    alert('⛔ Aucun disponible en caisse.\n\nEncaissez des ventes ou vérifiez le fond de caisse avant d\'enregistrer une dépense.');
+    return;
+  }
+  setShowNewExpenseModal(true);
+};
 
   const loadReconciliationsData = async () => {
     try {
@@ -177,17 +196,19 @@ export default function CaissePage() {
   };
 
   const loadSessionExpenses = async () => {
-    if (!session) return;
-    setLoadingExpenses(true);
-    try {
-      const { data, error } = await supabase.from('expenses').select('*')
-        .eq('site_id', siteId).eq('subtype', 'CAISSE')
-        .gte('created_at', session.opened_at).order('created_at', { ascending: false });
-      if (error) throw error;
-      setCashExpenses(data || []);
-    } catch (error) { console.error('Erreur chargement dépenses:', error); }
-    finally { setLoadingExpenses(false); }
-  };
+  if (!session) return;
+  setLoadingExpenses(true);
+  try {
+    const { data, error } = await supabase.from('expenses').select('*')
+      .eq('site_id', siteId)
+      .ilike('subtype', 'caisse')   // ✅ insensible à la casse
+      .gte('created_at', session.opened_at)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    setCashExpenses(data || []);
+  } catch (error) { console.error('Erreur chargement dépenses:', error); }
+  finally { setLoadingExpenses(false); }
+};
 
   const loadAll = async () => {
     const [ordersRes, sessionRes] = await Promise.all([
@@ -941,9 +962,24 @@ export default function CaissePage() {
                 <button onClick={loadSession} className="flex items-center gap-2 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] px-4 py-2 rounded-lg text-sm font-medium">
                   <RefreshCw className="w-4 h-4" /> Rafraîchir
                 </button>
-                <button onClick={() => setShowNewExpenseModal(true)} className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
-                  <Plus className="w-4 h-4" /> Nouvelle Dépense
-                </button>
+                
+<button 
+  onClick={handleOpenNewExpense} 
+  disabled={availableForExpense <= 0}
+  title={
+    availableForExpense <= 0 
+      ? 'Aucun disponible en caisse' 
+      : `Disponible : ${money(availableForExpense)} fcfa`
+  }
+  className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium"
+>
+  <Plus className="w-4 h-4" /> Nouvelle Dépense
+  {availableForExpense > 0 && (
+    <span className="ml-1 bg-white/20 px-2 py-0.5 rounded text-xs">
+      {money(availableForExpense)}
+    </span>
+  )}
+</button>
               </div>
             </div>
 
@@ -1064,9 +1100,10 @@ export default function CaissePage() {
             <div className="app-card-solid overflow-hidden">
               <div className="p-4 border-b border-[var(--app-border)] flex items-center justify-between">
                 <h4 className="font-semibold app-text">Dépenses de caisse ({cashExpenses.length})</h4>
-                <button onClick={() => setShowNewExpenseModal(true)} className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium">
-                  <Plus className="w-4 h-4" /> Nouvelle Dépense
-                </button>
+                
+<button onClick={handleOpenNewExpense} className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium">
+  <Plus className="w-4 h-4" /> Nouvelle Dépense
+</button>
               </div>
               {cashExpenses.length === 0 ? (
                 <div className="p-8 text-center app-text-muted">
@@ -1399,7 +1436,7 @@ export default function CaissePage() {
           </div>
         )}
 
-        <NewCashExpenseModal isOpen={showNewExpenseModal} onClose={() => setShowNewExpenseModal(false)} siteId={siteId} onSuccess={() => { loadAll(); }} />
+        <NewCashExpenseModal isOpen={showNewExpenseModal} onClose={() => setShowNewExpenseModal(false)} siteId={siteId} sessionId={session?.id} onSuccess={() => { loadAll(); }} />
       </div>
     </RequirePermission>
   );
