@@ -57,14 +57,12 @@ export default function HistoriqueCaissesPage() {
     setDetailsTab('summary');
     try {
       const [payRes, expRes] = await Promise.all([
-        supabase
-          .from('restaurant_payments')
-          .select(`
-            id, method, amount, received_amount, change_amount, paid_at,
-            restaurant_orders(id, order_number, order_type, restaurant_tables(number), rooms(number))
-          `)
-          .eq('session_id', session.id)
-          .order('paid_at', { ascending: true }),
+        // ✅ APRÈS — inclut aussi les paiements sans session_id mais dans la plage
+supabase
+  .from('restaurant_payments')
+  .select(`...`)
+  .or(`session_id.eq.${session.id},and(session_id.is.null,paid_at.gte.${session.opened_at},paid_at.lte.${session.closed_at || new Date().toISOString()})`)
+  .order('paid_at', { ascending: true }),
 
         // ✅ Filtre dépenses : session_id OU fallback date
         supabase
@@ -176,19 +174,25 @@ export default function HistoriqueCaissesPage() {
         });
         const total_expenses = sessionExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-        const opening_balance = Number(session.opening_float ?? 0);
-        const counted_amount = Number(session.counted_amount ?? session.closing_balance ?? 0);
-        const expected_from_db = Number(session.expected_amount);
-        const expected_amount = Number.isFinite(expected_from_db) && expected_from_db > 0
-          ? expected_from_db
-          : opening_balance + cash_sales - total_expenses;
-        
-        // ✅ Utiliser le différence stocké si présent, sinon recalculer
-        const variance = session.status === 'CLOSED'
-          ? (session.difference !== undefined && session.difference !== null)
-            ? Number(session.difference)
-            : counted_amount - expected_amount
-          : undefined;
+        // ✅ APRÈS — utilise en priorité les valeurs stockées
+const opening_balance = Number(session.opening_float ?? 0);
+const counted_amount = Number(session.counted_amount ?? session.closing_balance ?? 0);
+
+// expected_amount stocké en priorité (valeur validée à la clôture)
+const storedExpected = session.expected_amount !== undefined && session.expected_amount !== null
+  ? Number(session.expected_amount)
+  : null;
+const expected_amount = storedExpected !== null
+  ? storedExpected
+  : opening_balance + cash_sales - total_expenses;
+
+// difference stocké en priorité (valeur validée à la clôture)
+const storedDifference = session.difference !== undefined && session.difference !== null
+  ? Number(session.difference)
+  : null;
+const variance = session.status === 'CLOSED'
+  ? (storedDifference !== null ? storedDifference : counted_amount - expected_amount)
+  : undefined;
 
         const formatName = (user: any) => {
           if (!user) return '-';
@@ -315,14 +319,26 @@ export default function HistoriqueCaissesPage() {
 
     const reportId = `CSH-${siteId.slice(0, 8).toUpperCase()}-${selectedSession.id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-6)}`;
     const generatedAt = new Date().toISOString();
-    const totalSales = sessionDetails.sales.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const totalExpenses = sessionDetails.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
-    
-    const openingFloat = Number(selectedSession.opening_balance || 0);
-    const cashSales = sessionDetails.sales.filter(s => s.method === 'CASH').reduce((s, x) => s + Number(x.amount || 0), 0);
-    const expectedCash = openingFloat + cashSales - totalExpenses;
-    const countedAmount = Number(selectedSession.closing_balance || 0);
-    const variance = countedAmount - expectedCash;
+  // ✅ APRÈS — utilise les valeurs stockées en base
+const totalSales = Number(selectedSession.total_sales) || sessionDetails.sales.reduce((s, x) => s + Number(x.amount || 0), 0);
+const totalExpenses = Number(selectedSession.total_expenses) || sessionDetails.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+
+const openingFloat = Number(selectedSession.opening_balance || 0);
+const countedAmount = Number(selectedSession.closing_balance || selectedSession.counted_amount || 0);
+
+// ✅ Utilise expected_amount et difference stockés en priorité
+const storedExpected = Number(selectedSession.expected_amount);
+const storedDifference = selectedSession.difference !== undefined && selectedSession.difference !== null
+  ? Number(selectedSession.difference)
+  : null;
+
+const expectedCash = Number.isFinite(storedExpected) && storedExpected > 0
+  ? storedExpected
+  : openingFloat + Number(selectedSession.cash_sales || 0) - totalExpenses;
+
+const variance = storedDifference !== null
+  ? storedDifference
+  : countedAmount - expectedCash;
 
     const qrData = `VIDALOCA_CASH_SESSION|${reportId}|${selectedSession.opened_at}|${totalSales}|${totalExpenses}|${generatedAt}`;
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;

@@ -49,47 +49,60 @@ export default function UnifiedSidebar({
 
   const toggle = (s: string) => setClosed(prev => ({ ...prev, [s]: !prev[s] }));
 
-  // ✅ La sidebar s'adapte au thème via les variables CSS
   return (
     <aside
       className="fixed top-0 left-0 h-full w-64 z-40 flex flex-col lg:static"
       style={{
         background: 'var(--app-sidebar-bg, var(--app-card))',
-        color: 'var(--app-sidebar-text, var(--app-text))',
         borderRight: '1px solid var(--app-border)',
       }}
     >
+      {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
         <div className="w-11 h-11 flex items-center justify-center bg-white rounded-lg p-1 shadow-sm flex-shrink-0">
           <img src="/logo.png" alt="La Vida Loca" className="w-full h-full object-contain" />
         </div>
         <div className="min-w-0">
-          <h2 className="font-bold text-base leading-tight truncate app-text">LA VIDA-LOCA</h2>
-          <p className="text-[11px] truncate app-text-muted">{siteName || 'Hôtel • Resto • Lounge'}</p>
+          <h2 className="font-bold text-base leading-tight truncate" style={{ color: '#ffffff' }}>
+            LA VIDA-LOCA
+          </h2>
+          <p className="text-[11px] truncate" style={{ color: 'rgba(255,255,255,0.8)' }}>
+            {siteName || 'Hôtel • Resto • Lounge'}
+          </p>
         </div>
       </div>
 
+      {/* Rôle */}
       <div className="px-4 py-2 border-b flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
-        <span className="text-[10px] uppercase tracking-wider app-text-muted">Rôle : </span>
-        <span className="text-[11px] font-semibold" style={{ color: 'var(--app-accent)' }}>
+        <span className="text-[10px] uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.7)' }}>
+          Rôle :{' '}
+        </span>
+        <span className="text-[11px] font-semibold" style={{ color: '#ffffff' }}>
           {roleName || role || '—'}
         </span>
       </div>
 
+      {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-3 px-3">
         {loading ? (
-          <p className="text-sm px-3 app-text-muted">Chargement du menu…</p>
+          <p className="text-sm px-3" style={{ color: 'rgba(255,255,255,0.8)' }}>
+            Chargement du menu…
+          </p>
         ) : (
           groups.map(group => {
             const SectionIcon = SECTION_ICONS[group.section];
             const isClosed = !!closed[group.section];
             return (
               <div key={group.section} className="mb-1">
+                {/* Titre de section — BLANC PUR */}
                 <button
                   onClick={() => toggle(group.section)}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors app-text-muted hover:bg-white/5"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors hover:bg-white/10"
+                  style={{ color: '#ffffff' }}
                 >
-                  <span className="flex items-center gap-2"><SectionIcon className="w-4 h-4" /> {group.label}</span>
+                  <span className="flex items-center gap-2">
+                    <SectionIcon className="w-4 h-4" /> {group.label}
+                  </span>
                   <ChevronDown className={`w-4 h-4 transition-transform ${isClosed ? '-rotate-90' : ''}`} />
                 </button>
 
@@ -103,10 +116,14 @@ export default function UnifiedSidebar({
                         <Link
                           key={m.id}
                           href={m.path}
-                          className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                            active ? 'text-white shadow-md' : 'app-text-secondary hover:bg-white/5'
+                          className={`flex items-center justify-between pl-8 pr-3 py-2.5 rounded-lg text-sm transition-colors ${
+                            active ? 'font-bold shadow-md' : 'font-medium hover:bg-white/10'
                           }`}
-                          style={active ? { background: 'var(--app-accent)' } : undefined}
+                          style={
+                            active
+                              ? { background: 'var(--app-accent)', color: '#ffffff' }
+                              : { color: '#ffffff' }
+                          }
                         >
                           <span className="flex items-center gap-3 min-w-0">
                             <Icon className="w-[18px] h-[18px] flex-shrink-0" />
@@ -135,17 +152,25 @@ export default function UnifiedSidebar({
         )}
       </nav>
 
+      {/* Footer utilisateur */}
       <div className="p-4 border-t flex-shrink-0" style={{ borderColor: 'var(--app-border)' }}>
         <div className="flex items-center gap-3">
           <div
-            className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white shadow flex-shrink-0"
-            style={{ background: 'linear-gradient(135deg, var(--app-accent), var(--app-accent-hover))' }}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shadow flex-shrink-0"
+            style={{
+              background: 'linear-gradient(135deg, var(--app-accent), var(--app-accent-hover))',
+              color: '#ffffff',
+            }}
           >
             {userEmail?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate app-text">{userEmail || 'Utilisateur'}</div>
-            <div className="text-xs truncate app-text-muted">{roleName || role}</div>
+            <div className="text-sm font-medium truncate" style={{ color: '#ffffff' }}>
+              {userEmail || 'Utilisateur'}
+            </div>
+            <div className="text-xs truncate" style={{ color: 'rgba(255,255,255,0.8)' }}>
+              {roleName || role}
+            </div>
           </div>
         </div>
         {onLogout && (
