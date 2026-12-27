@@ -57,6 +57,7 @@ export default function GestionEmployesPage() {
   const [showPayPeriodModal, setShowPayPeriodModal] = useState(false);
   const [payingPayroll, setPayingPayroll] = useState<Payroll | null>(null);
   const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
+  const [payReference, setPayReference] = useState('');
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -96,7 +97,7 @@ export default function GestionEmployesPage() {
     notes: '',
     is_active: true
   });
-
+const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   const [newAttendanceForm, setNewAttendanceForm] = useState({
     employee_id: '',
     date: new Date().toISOString().split('T')[0],
@@ -528,24 +529,249 @@ export default function GestionEmployesPage() {
     }
   };
 
-  const handleConfirmPayPeriod = async () => {
-    if (!payingPayroll) return;
-    try {
-      const { error } = await supabase
-        .from('payroll_periods')
-        .update({ status: 'PAID' })
-        .eq('id', payingPayroll.id);
+const handleConfirmPayPeriod = async () => {
+  if (!payingPayroll) return;
 
-      if (error) throw error;
+  // ✅ Validation : référence obligatoire pour Chèque, Virement et Mobile Money
+  if ((payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' || payMethod === 'MOBILE_MONEY') && !payReference.trim()) {
+    alert(`⚠️ Veuillez saisir la référence ${payMethod === 'CHECK' ? 'du chèque' : payMethod === 'BANK_TRANSFER' ? 'du virement' : 'de la transaction mobile'}.`);
+    return;
+  }
 
-      alert('✅ Période de paie marquée comme PAYÉE avec succès !');
-      setShowPayPeriodModal(false);
-      setPayingPayroll(null);
-      loadPayrolls();
-    } catch (error: any) {
-      alert(`Erreur: ${error.message}`);
+  setLoading(true);
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    const startDate = new Date(payingPayroll.period_start);
+    const periodMonth = startDate.getMonth() + 1;
+    const periodYear = startDate.getFullYear();
+    const methodLabel =
+      payMethod === 'BANK_TRANSFER' ? 'Virement bancaire' :
+      payMethod === 'CASH' ? 'Espèces' :
+      payMethod === 'CHECK' ? 'Chèque' :
+      payMethod === 'MOBILE_MONEY' ? 'Mobile Money' :
+      'Paiements individuels';
+
+    // ============================================================
+    // 1. CRÉER / METTRE À JOUR LES BULLETINS INDIVIDUELS
+    // ============================================================
+    const activeEmployees = employees.filter(e => e.is_active !== false);
+
+    const { data: existingPayslips } = await supabase
+      .from('employee_payslips')
+      .select('id, employee_id, status')
+      .eq('site_id', siteId)
+      .eq('period_month', periodMonth)
+      .eq('period_year', periodYear);
+
+    const existingByEmployee = new Map<string, any>();
+    existingPayslips?.forEach(p => existingByEmployee.set(p.employee_id, p));
+
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const emp of activeEmployees) {
+      const existing = existingByEmployee.get(emp.id);
+
+      if (!existing) {
+        const { error: insErr } = await supabase
+          .from('employee_payslips')
+          .insert({
+            site_id: siteId,
+            employee_id: emp.id,
+            period_month: periodMonth,
+            period_year: periodYear,
+            base_salary: emp.salary || 0,
+            bonuses: 0,
+            deductions: 0,
+            advances: 0,
+            net_salary: emp.salary || 0,
+            status: 'PAID',
+            payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
+            payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
+            payment_date: new Date().toISOString(),
+            paid_by: user?.id,
+            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+          });
+        if (insErr) {
+          console.warn(`⚠️ Bulletin non créé pour ${emp.first_name} ${emp.last_name}:`, insErr.message);
+        } else {
+          createdCount++;
+        }
+      } else if (existing.status !== 'PAID') {
+        const { error: updErr } = await supabase
+          .from('employee_payslips')
+          .update({
+            status: 'PAID',
+            payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
+            payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
+            payment_date: new Date().toISOString(),
+            paid_by: user?.id
+          })
+          .eq('id', existing.id);
+        if (updErr) {
+          console.warn(`⚠️ Bulletin non mis à jour pour ${emp.first_name} ${emp.last_name}:`, updErr.message);
+        } else {
+          updatedCount++;
+        }
+      }
     }
-  };
+
+    // ============================================================
+    // 2. CRÉER LA DÉPENSE / TRANSACTION GLOBALE DE LA PÉRIODE
+    // ============================================================
+    const totalNet = Number(payingPayroll.total_amount);
+    const periodDescription = `Paie ${MONTHS[periodMonth - 1]} ${periodYear} — ${payingPayroll.employee_count} employés` +
+      (payReference.trim() ? ` (${methodLabel} n° ${payReference.trim()})` : '');
+
+    // --- A. ESPÈCES / MOBILE MONEY → MINI CAISSE ---
+    if (payMethod === 'CASH' || payMethod === 'MOBILE_MONEY') {
+      const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
+      const currentBalance = Number(bal) || 0;
+      if (totalNet > currentBalance) {
+        const proceed = confirm(
+          `⚠️ Solde mini-caisse insuffisant !\n\n` +
+          `💰 Solde actuel : ${currentBalance.toLocaleString('fr-FR')} f CFA\n` +
+          `💸 Montant à payer : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
+          `❌ Déficit : ${(totalNet - currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
+          `Voulez-vous quand même valider ? (la caisse passera en négatif)`
+        );
+        if (!proceed) {
+          setLoading(false);
+          return;
+        }
+      }
+
+      const { data: existingExp } = await supabase
+        .from('mini_cash_expenses')
+        .select('id')
+        .eq('source_table', 'payroll_periods')
+        .eq('source_id', payingPayroll.id)
+        .maybeSingle();
+
+      if (!existingExp) {
+        const { error: expErr } = await supabase
+          .from('mini_cash_expenses')
+          .insert({
+            site_id: siteId,
+            amount: totalNet,
+            category: 'Salaires',
+            description: periodDescription,
+            expense_date: new Date().toISOString().split('T')[0],
+            payment_method: payMethod === 'CASH' ? 'Espèces' : 'Mobile Money',
+            provider_name: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
+            source_table: 'payroll_periods',
+            source_id: payingPayroll.id,
+            auto_generated: true,
+            expense_category: 'SALAIRE',
+            expense_payment_method: payMethod,
+            expense_reference: payReference.trim() || null,
+            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+          });
+        if (expErr) throw new Error(`Dépense mini caisse : ${expErr.message}`);
+      }
+    }
+
+    // --- B. CHÈQUE / VIREMENT → BANQUE ---
+    if (payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER') {
+      const { data: bankAccount, error: bankErr } = await supabase
+        .from('bank_accounts')
+        .select('id, bank_name, current_balance')
+        .eq('site_id', siteId)
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (bankErr) throw new Error(`Compte bancaire : ${bankErr.message}`);
+      if (!bankAccount) {
+        throw new Error('Aucun compte bancaire actif configuré pour ce site.');
+      }
+
+      const { data: existingTx } = await supabase
+        .from('bank_transactions')
+        .select('id')
+        .eq('source_table', 'payroll_periods')
+        .eq('source_id', payingPayroll.id)
+        .maybeSingle();
+
+      if (!existingTx) {
+        const { error: txErr } = await supabase
+          .from('bank_transactions')
+          .insert({
+            site_id: siteId,
+            bank_account_id: bankAccount.id,
+            reference: payReference.trim() || `PAIE-${payingPayroll.id.slice(0, 8)}`,
+            transaction_type: payMethod === 'CHECK' ? 'CHECK' : 'TRANSFER',
+            direction: 'EXPENSE',
+            amount: totalNet,
+            counterparty: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
+            description: periodDescription,
+            transaction_date: new Date().toISOString().split('T')[0],
+            status: 'RECONCILED',
+            reconciled_at: new Date().toISOString(),
+            source_table: 'payroll_periods',
+            source_id: payingPayroll.id,
+            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+          });
+        if (txErr) throw new Error(`Transaction bancaire : ${txErr.message}`);
+
+        // ✅ Débiter le solde bancaire
+        const newBalance = Number(bankAccount.current_balance) - totalNet;
+        const { error: updErr } = await supabase
+          .from('bank_accounts')
+          .update({ current_balance: newBalance })
+          .eq('id', bankAccount.id);
+        if (updErr) {
+          console.warn('⚠️ Solde bancaire non mis à jour:', updErr.message);
+        }
+      }
+    }
+
+    // ============================================================
+    // 3. METTRE À JOUR LA PÉRIODE
+    // ============================================================
+    const updateData: any = {
+      status: 'PAID',
+      payment_method: payMethod,
+      payment_reference: payReference.trim() || null,
+      paid_at: new Date().toISOString(),
+      paid_by: user?.id
+    };
+
+    const { error } = await supabase
+      .from('payroll_periods')
+      .update(updateData)
+      .eq('id', payingPayroll.id);
+    if (error) throw error;
+
+    const impactLabel =
+      payMethod === 'CASH' || payMethod === 'MOBILE_MONEY' ? '💵 Déduit de la mini caisse' :
+      payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' ? '💳 Déduit de la banque' :
+      '🔄 Paiements individuels';
+
+    alert(
+      `✅ Période de paie marquée comme PAYÉE !\n\n` +
+      `💰 Total : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
+      `💳 Mode : ${methodLabel}` +
+      (payReference.trim() ? `\n📝 Référence : ${payReference.trim()}` : '') +
+      (createdCount > 0 ? `\n📄 ${createdCount} bulletin(s) créé(s)` : '') +
+      (updatedCount > 0 ? `\n✏️ ${updatedCount} bulletin(s) mis à jour` : '') +
+      `\n\n${impactLabel}`
+    );
+
+    setShowPayPeriodModal(false);
+    setPayingPayroll(null);
+    setPayReference('');
+    setPayMethod('BANK_TRANSFER');
+    loadPayrolls();
+    loadEmployees();
+  } catch (error: any) {
+    console.error('Erreur paiement période:', error);
+    alert(`❌ Erreur :\n\n${error.message}`);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleViewEmployee = (employee: Employee) => {
     setSelectedEmployee(employee);
@@ -1625,49 +1851,102 @@ export default function GestionEmployesPage() {
       />
 
       {/* MODAL PAIEMENT DE LA PÉRIODE */}
-       {showPayPeriodModal && payingPayroll && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-          <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
-            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="text-lg font-bold">Valider le paiement</h3>
-              <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <p className="text-sm app-text-secondary">
-                Vous êtes sur le point de marquer la paie de la période comme <strong>PAYÉE</strong> :<br/>
-                <span className="font-medium app-text">{new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}</span>
-              </p>
-              <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
-                <div className="flex justify-between mb-2">
-                  <span className="app-text-secondary">Montant total :</span>
-                  <span className="font-bold app-text">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="app-text-secondary">Employés concernés :</span>
-                  <span className="font-bold app-text">{payingPayroll.employee_count}</span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium app-text-secondary mb-2">Mode de règlement global</label>
-                <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="w-full app-input px-3 py-2">
-                  <option value="BANK_TRANSFER">🏦 Virement bancaire global</option>
-                  <option value="CASH">💶 Espèces</option>
-                  <option value="INDIVIDUAL">🔄 Paiements individuels déjà effectués</option>
-                </select>
-              </div>
-              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-                <button onClick={() => setShowPayPeriodModal(false)}
-                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-                  Annuler
-                </button>
-                <button onClick={handleConfirmPayPeriod} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-                  <CheckCircle className="w-5 h-5" /> Confirmer le paiement
-                </button>
-              </div>
-            </div>
+{showPayPeriodModal && payingPayroll && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+    <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
+      <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
+        <h3 className="text-lg font-bold">Valider le paiement</h3>
+        <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+      </div>
+      <div className="p-6 space-y-4">
+        <p className="text-sm app-text-secondary">
+          Vous êtes sur le point de marquer la paie de la période comme <strong>PAYÉE</strong> :<br/>
+          <span className="font-medium app-text">{new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}</span>
+        </p>
+        <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
+          <div className="flex justify-between mb-2">
+            <span className="app-text-secondary">Montant total :</span>
+            <span className="font-bold app-text">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="app-text-secondary">Employés concernés :</span>
+            <span className="font-bold app-text">{payingPayroll.employee_count}</span>
           </div>
         </div>
-      )}
+
+        {/* ✅ NOUVEAU : Sélecteur mode de paiement avec 5 options */}
+        <div>
+          <label className="block text-sm font-medium app-text-secondary mb-2">Mode de règlement global *</label>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { value: 'BANK_TRANSFER', label: '🏦 Virement', color: 'blue' },
+              { value: 'CASH', label: '💶 Espèces', color: 'emerald' },
+              { value: 'CHECK', label: '📝 Chèque', color: 'amber' },
+              { value: 'MOBILE_MONEY', label: '📱 Mobile Money', color: 'purple' },
+              { value: 'INDIVIDUAL', label: '🔄 Paiements individuels', color: 'slate' },
+            ].map(opt => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setPayMethod(opt.value)}
+                className={`px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition-all ${
+                  payMethod === opt.value
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-[var(--app-card-hover)] app-text-secondary border-[var(--app-border)] hover:border-emerald-400'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {/* Description contextuelle */}
+          <p className="text-xs app-text-muted mt-2">
+            {payMethod === 'BANK_TRANSFER' && '💡 Un seul virement bancaire global pour tous les salaires.'}
+            {payMethod === 'CASH' && '💡 Paiement en espèces remis individuellement aux employés.'}
+            {payMethod === 'CHECK' && '📝 Un ou plusieurs chèques émis pour régler les salaires.'}
+            {payMethod === 'MOBILE_MONEY' && '📱 Paiement via Orange Money, MTN MoMo, etc.'}
+            {payMethod === 'INDIVIDUAL' && '🔄 Chaque employé a déjà été payé selon son propre mode.'}
+          </p>
+        </div>
+
+        {/* ✅ NOUVEAU : Référence / détails du paiement (pour Chèque et Mobile Money) */}
+        {(payMethod === 'CHECK' || payMethod === 'MOBILE_MONEY' || payMethod === 'BANK_TRANSFER') && (
+          <div>
+            <label className="block text-sm font-medium app-text-secondary mb-2">
+              {payMethod === 'CHECK' ? 'N° du chèque' :
+               payMethod === 'MOBILE_MONEY' ? 'Référence transaction mobile' :
+               'Référence du virement'}
+            </label>
+            <input
+              type="text"
+              value={payReference}
+              onChange={(e) => setPayReference(e.target.value)}
+              placeholder={
+                payMethod === 'CHECK' ? 'Ex: CHQ-2026-001234' :
+                payMethod === 'MOBILE_MONEY' ? 'Ex: OM-2026-12-001' :
+                'Ex: VIR-2026-12-001'
+              }
+              className="w-full app-input px-3 py-2 text-sm"
+            />
+            <p className="text-[10px] app-text-muted mt-1">
+              💡 Cette référence sera enregistrée dans l'historique de paie.
+            </p>
+          </div>
+        )}
+
+        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+          <button onClick={() => setShowPayPeriodModal(false)}
+            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+            Annuler
+          </button>
+          <button onClick={handleConfirmPayPeriod} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+            <CheckCircle className="w-5 h-5" /> Confirmer le paiement
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   );
 }

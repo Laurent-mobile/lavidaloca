@@ -28,6 +28,9 @@ interface Expense {
   notes?: string;
   created_at: string;
   stock_items?: { name: string; unit: string };
+  auto_generated?: boolean;
+  source_table?: string;
+  source_id?: string;
 }
 
 interface Dot {
@@ -42,6 +45,7 @@ interface Dot {
 }
 
 // ✅ TOUTES les catégories de dépenses sont autorisées
+// ✅ Uniformisation : 'Salaires' (au lieu de 'SALAIRE') pour cohérence avec PayslipPreviewModal
 const ALL_CATEGORIES = [
   // Dépenses courantes
   { id: 'COURSES_URGENTES', label: '🛒 Courses urgentes', group: 'Courantes' },
@@ -56,8 +60,8 @@ const ALL_CATEGORIES = [
   // Maintenance
   { id: 'MAINTENANCE', label: '🔨 Maintenance (gros travaux)', group: 'Maintenance' },
   { id: 'EQUIPEMENT', label: '⚙️ Équipement', group: 'Maintenance' },
-  // Salaires
-  { id: 'SALAIRE', label: '💼 Salaire', group: 'Salaires' },
+  // Salaires (✅ uniformisé avec PayslipPreviewModal.tsx)
+  { id: 'Salaires', label: '💼 Salaire', group: 'Salaires' },
   { id: 'AVANCE_EMPLOYE', label: '💰 Avance employé', group: 'Salaires' },
   // Factures
   { id: 'FACTURE_EAU', label: '💧 Facture eau', group: 'Factures' },
@@ -72,7 +76,7 @@ const GROUP_COLORS: Record<string, string> = {
   'Courantes': 'bg-blue-100 text-blue-800',
   'Fournisseurs': 'bg-purple-100 text-purple-800',
   'Maintenance': 'bg-orange-100 text-orange-800',
-  'Salaires': 'bg-emerald-100 text-emerald-800',
+  'Salaires': 'bg-indigo-100 text-indigo-800', // ✅ indigo pour cohérence avec mini-caisse/page.tsx
   'Factures': 'bg-red-100 text-red-800',
   'Divers': 'bg-slate-100 text-slate-800',
 };
@@ -85,6 +89,17 @@ const METHOD_STYLES: Record<string, string> = {
   TRANSFER: 'border-purple-500 bg-purple-50 text-purple-700',
   MOBILE_MONEY: 'border-amber-500 bg-amber-50 text-amber-700',
   CARD: 'border-indigo-500 bg-indigo-50 text-indigo-700',
+};
+
+// ✅ Libellés lisibles pour les modes de paiement
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: 'Espèces',
+  MOBILE_MONEY: 'Mobile Money',
+  CARD: 'Carte bancaire',
+  CHECK: 'Chèque',
+  TRANSFER: 'Virement',
+  Espèces: 'Espèces',
+  'Mobile Money': 'Mobile Money',
 };
 
 const money = (n: number) => Number(n || 0).toLocaleString('fr-FR');
@@ -133,6 +148,18 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     return groups;
   }, []);
 
+  // ✅ Helper : libellé lisible d'une catégorie (ID → label)
+  const categoryLabel = (catId: string) => {
+    const found = ALL_CATEGORIES.find(c => c.id === catId);
+    return found ? found.label : catId;
+  };
+
+  // ✅ Helper : groupe d'une catégorie
+  const categoryGroup = (catId: string) => {
+    const found = ALL_CATEGORIES.find(c => c.id === catId);
+    return found ? found.group : 'Divers';
+  };
+
   useEffect(() => {
     if (isOpen && siteId) {
       loadData();
@@ -157,7 +184,7 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
         .from('mini_cash_expenses')
         .select('*, stock_items(name, unit)')
         .eq('site_id', siteId)
-        .order('expense_date', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(50);
       setExpenses(recentExpenses || []);
 
@@ -226,7 +253,6 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
       );
       if (!proceed) return;
     } else if (amount > balance * 0.8) {
-      // Alerte préventive si la dépense consomme plus de 80% du solde
       const remaining = balance - amount;
       const proceed = confirm(
         `⚠️ ATTENTION — Dépense importante\n\n` +
@@ -261,7 +287,7 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
           category: expenseForm.category,
           description: expenseForm.description,
           amount: amount,
-          payment_method: expenseForm.payment_method,
+          payment_method: PAYMENT_METHOD_LABELS[expenseForm.payment_method] || expenseForm.payment_method,
           provider_name: expenseForm.provider_name || null,
           receipt_number: expenseForm.receipt_number || null,
           impact_stock: expenseForm.impact_stock,
@@ -327,118 +353,113 @@ export default function MiniCashModal({ siteId, isOpen, onClose, onSuccess }: Pr
     setLoading(false);
   };
 
-const handleAddDot = async () => {
-  if (!dotForm.amount) {
-    alert('Montant obligatoire');
-    return;
-  }
-
-  if (dotForm.payment_method !== 'CASH') {
-    if (!dotForm.reference) {
-      alert('⚠️ La référence (N° chèque ou N° virement) est obligatoire.');
+  const handleAddDot = async () => {
+    if (!dotForm.amount) {
+      alert('Montant obligatoire');
       return;
     }
-    if (!selectedBankAccountId) {
-      alert('⚠️ Veuillez sélectionner le compte bancaire de dépôt.');
-      return;
-    }
-  }
 
-  setLoading(true);
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    const amount = Number(dotForm.amount);
-    const newBalance = balance + amount;
-
-    // 1. Insérer la dotation dans mini_cash_dots
-    const { data: dotData, error: dotErr } = await supabase
-      .from('mini_cash_dots')
-      .insert({
-        site_id: siteId,
-        dot_date: new Date().toISOString().split('T')[0],
-        amount: amount,
-        payment_method: dotForm.payment_method,
-        reference: dotForm.reference || null,
-        balance_after: newBalance,
-        notes: dotForm.notes || null,
-        created_by: user?.id,
-      })
-      .select('id')
-      .single();
-
-    if (dotErr) throw dotErr;
-
-    // 2. ✅ SI CHÈQUE OU VIREMENT → Transaction bancaire AUTO-RAPPROCHÉE
-    if (dotForm.payment_method !== 'CASH' && selectedBankAccountId && dotData?.id) {
-      const isCheck = dotForm.payment_method === 'CHECK';
-      const now = new Date().toISOString();
-
-      // a. Créer la transaction directement en statut RECONCILED
-      const { error: bankErr } = await supabase
-        .from('bank_transactions')
-        .insert({
-          site_id: siteId,
-          bank_account_id: selectedBankAccountId,
-          reference: dotForm.reference,
-          transaction_type: isCheck ? 'CHECK' : 'TRANSFER',
-          direction: 'EXPENSE', // ✅ Sortie de la banque vers la mini caisse
-          amount: amount,
-          counterparty: 'Mini Caisse - Ravitaillement',
-          description: `Ravitaillement mini caisse par ${isCheck ? 'chèque' : 'virement'} N° ${dotForm.reference}`,
-          transaction_date: new Date().toISOString().split('T')[0],
-          status: 'RECONCILED', // ✅ AUTO-RAPPROCHÉ
-          reconciled_at: now,   // ✅ Date de rapprochement immédiate
-          source_table: 'mini_cash_dots',
-          source_id: dotData.id,
-          notes: `🔄 Ravitaillement automatique — Mini caisse dotée de ${money(amount)} fcfa`,
-        });
-
-      if (bankErr) {
-        console.warn('Transaction bancaire non créée:', bankErr.message);
-        alert(`⚠️ Dotation enregistrée mais transaction bancaire échouée : ${bankErr.message}`);
-      } else {
-        // b. ✅ DÉBITER IMMÉDIATEMENT le solde du compte bancaire
-        const { data: account } = await supabase
-          .from('bank_accounts')
-          .select('current_balance')
-          .eq('id', selectedBankAccountId)
-          .single();
-
-        if (account) {
-          const newBankBalance = Number(account.current_balance) - amount;
-          await supabase
-            .from('bank_accounts')
-            .update({ current_balance: newBankBalance })
-            .eq('id', selectedBankAccountId);
-        }
+    if (dotForm.payment_method !== 'CASH') {
+      if (!dotForm.reference) {
+        alert('⚠️ La référence (N° chèque ou N° virement) est obligatoire.');
+        return;
+      }
+      if (!selectedBankAccountId) {
+        alert('⚠️ Veuillez sélectionner le compte bancaire de dépôt.');
+        return;
       }
     }
 
-    const methodLabel = dotForm.payment_method === 'CASH' ? 'espèces'
-      : dotForm.payment_method === 'CHECK' ? `chèque N° ${dotForm.reference}`
-      : `virement N° ${dotForm.reference}`;
+    setLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const amount = Number(dotForm.amount);
+      const newBalance = balance + amount;
 
-    let successMsg = `✅ Caisse dotée de ${money(amount)} fcfa par ${methodLabel}`;
-    if (dotForm.payment_method !== 'CASH') {
-      successMsg += `\n🏦 Transaction bancaire créée et AUTO-RAPPROCHÉE\n💰 Compte bancaire débité immédiatement`;
+      const { data: dotData, error: dotErr } = await supabase
+        .from('mini_cash_dots')
+        .insert({
+          site_id: siteId,
+          dot_date: new Date().toISOString().split('T')[0],
+          amount: amount,
+          payment_method: dotForm.payment_method,
+          reference: dotForm.reference || null,
+          balance_after: newBalance,
+          notes: dotForm.notes || null,
+          created_by: user?.id,
+        })
+        .select('id')
+        .single();
+
+      if (dotErr) throw dotErr;
+
+      if (dotForm.payment_method !== 'CASH' && selectedBankAccountId && dotData?.id) {
+        const isCheck = dotForm.payment_method === 'CHECK';
+        const now = new Date().toISOString();
+
+        const { error: bankErr } = await supabase
+          .from('bank_transactions')
+          .insert({
+            site_id: siteId,
+            bank_account_id: selectedBankAccountId,
+            reference: dotForm.reference,
+            transaction_type: isCheck ? 'CHECK' : 'TRANSFER',
+            direction: 'EXPENSE',
+            amount: amount,
+            counterparty: 'Mini Caisse - Ravitaillement',
+            description: `Ravitaillement mini caisse par ${isCheck ? 'chèque' : 'virement'} N° ${dotForm.reference}`,
+            transaction_date: new Date().toISOString().split('T')[0],
+            status: 'RECONCILED',
+            reconciled_at: now,
+            source_table: 'mini_cash_dots',
+            source_id: dotData.id,
+            notes: `🔄 Ravitaillement automatique — Mini caisse dotée de ${money(amount)} fcfa`,
+          });
+
+        if (bankErr) {
+          console.warn('Transaction bancaire non créée:', bankErr.message);
+          alert(`⚠️ Dotation enregistrée mais transaction bancaire échouée : ${bankErr.message}`);
+        } else {
+          const { data: account } = await supabase
+            .from('bank_accounts')
+            .select('current_balance')
+            .eq('id', selectedBankAccountId)
+            .single();
+
+          if (account) {
+            const newBankBalance = Number(account.current_balance) - amount;
+            await supabase
+              .from('bank_accounts')
+              .update({ current_balance: newBankBalance })
+              .eq('id', selectedBankAccountId);
+          }
+        }
+      }
+
+      const methodLabel = dotForm.payment_method === 'CASH' ? 'espèces'
+        : dotForm.payment_method === 'CHECK' ? `chèque N° ${dotForm.reference}`
+        : `virement N° ${dotForm.reference}`;
+
+      let successMsg = `✅ Caisse dotée de ${money(amount)} fcfa par ${methodLabel}`;
+      if (dotForm.payment_method !== 'CASH') {
+        successMsg += `\n🏦 Transaction bancaire créée et AUTO-RAPPROCHÉE\n💰 Compte bancaire débité immédiatement`;
+      }
+      alert(successMsg);
+
+      setDotForm({ amount: '', payment_method: 'CASH', reference: '', notes: '' });
+      setSelectedBankAccountId(bankAccounts[0]?.id || '');
+      setActiveTab('dashboard');
+      loadData();
+      onSuccess?.();
+    } catch (e: any) {
+      console.error('Erreur dotation:', e);
+      alert('Erreur: ' + e.message);
     }
-    alert(successMsg);
-
-    setDotForm({ amount: '', payment_method: 'CASH', reference: '', notes: '' });
-    setSelectedBankAccountId(bankAccounts[0]?.id || '');
-    setActiveTab('dashboard');
-    loadData();
-    onSuccess?.();
-  } catch (e: any) {
-    console.error('Erreur dotation:', e);
-    alert('Erreur: ' + e.message);
-  }
-  setLoading(false);
-};
+    setLoading(false);
+  };
 
   if (!isOpen) return null;
 
-  // ✅ Indicateur visuel du solde
   const balanceStatus = balance <= 0
     ? { color: 'bg-red-50 border-red-300 text-red-900', label: '🚨 SOLDE NÉGATIF — Doter URGEMMENT', icon: '🚨' }
     : balance < 10000
@@ -562,12 +583,20 @@ const handleAddDot = async () => {
                           >
                             <div className="flex-1 min-w-0">
                               <div className="font-medium app-text text-sm truncate">{exp.description}</div>
-                              <div className="text-xs app-text-muted mt-0.5 flex items-center gap-2">
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] ${GROUP_COLORS[ALL_CATEGORIES.find(c => c.id === exp.category)?.group || 'Divers']}`}>
-                                  {exp.category}
+                              <div className="text-xs app-text-muted mt-0.5 flex items-center gap-2 flex-wrap">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] ${GROUP_COLORS[categoryGroup(exp.category)]}`}>
+                                  {categoryLabel(exp.category)}
                                 </span>
                                 <span>{new Date(exp.expense_date).toLocaleDateString('fr-FR')}</span>
                                 {exp.impact_stock && <span className="text-amber-600">📦 Stock</span>}
+                                {/* ✅ Badge source si auto-généré */}
+                                {exp.auto_generated && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-medium">
+                                    {exp.source_table === 'employee_payslips' ? '👤 Salaire' :
+                                     exp.source_table === 'expenses' ? '📒 Dépense' :
+                                     exp.source_table === 'suppliers' ? '🤝 Fournisseur' : '🤖 Auto'}
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div className="text-right flex-shrink-0 ml-3">
@@ -584,7 +613,6 @@ const handleAddDot = async () => {
 
               {activeTab === 'expense' && (
                 <div className="space-y-4">
-                  {/* ✅ Alerte solde */}
                   <div className={`p-4 rounded-lg border-2 ${balanceStatus.color}`}>
                     <div className="flex items-center gap-3">
                       <Banknote className="w-6 h-6" />
@@ -599,7 +627,6 @@ const handleAddDot = async () => {
                     <TrendingDown className="w-5 h-5 text-red-600" /> Nouvelle dépense
                   </h3>
 
-                  {/* Catégorie groupée */}
                   <div>
                     <label className="block text-sm font-medium app-text-secondary mb-1">
                       Catégorie de dépense *
@@ -617,6 +644,16 @@ const handleAddDot = async () => {
                         </optgroup>
                       ))}
                     </select>
+                    {/* ✅ Avertissement si dépense salaire manuelle */}
+                    {expenseForm.category === 'Salaires' && (
+                      <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-2 text-xs text-amber-800 flex items-start gap-2">
+                        <ShieldAlert className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                        <span>
+                          Pour un salaire payé en espèces/mobile money, passez par le module <b>Employés → Bulletin de paie</b>.
+                          La dépense sera automatiquement créée ici avec le badge <b>👤 Salaire</b>.
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
@@ -631,7 +668,6 @@ const handleAddDot = async () => {
                         placeholder="0"
                         className="w-full app-input px-3 py-2"
                       />
-                      {/* ✅ Indicateur en temps réel */}
                       {expenseForm.amount && Number(expenseForm.amount) > 0 && (
                         <div className={`text-xs mt-1 font-medium ${
                           Number(expenseForm.amount) > balance
@@ -656,7 +692,7 @@ const handleAddDot = async () => {
                         className="w-full app-input px-3 py-2"
                       >
                         {PAYMENT_METHODS.map(m => (
-                          <option key={m} value={m}>{m}</option>
+                          <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m] || m}</option>
                         ))}
                       </select>
                     </div>
@@ -945,7 +981,7 @@ const handleAddDot = async () => {
                           ...dots.map(d => ({
                             type: 'dot' as const,
                             date: d.dot_date,
-                            description: `Dotation (${d.payment_method || 'CASH'})`,
+                            description: `Dotation (${PAYMENT_METHOD_LABELS[d.payment_method || 'CASH'] || d.payment_method || 'Espèces'})`,
                             category: 'DOTATION',
                             amount: Number(d.amount),
                           })),
@@ -957,6 +993,7 @@ const handleAddDot = async () => {
                             amount: Number(e.amount),
                           })),
                         ]
+                          .filter(item => historyFilter === 'all' || (historyFilter === 'dots' && item.type === 'dot') || (historyFilter === 'expenses' && item.type === 'expense'))
                           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
                           .map((item, idx) => (
                             <tr
@@ -979,8 +1016,8 @@ const handleAddDot = async () => {
                               </td>
                               <td className="px-3 py-2 app-text">{item.description}</td>
                               <td className="px-3 py-2">
-                                <span className={`text-xs px-2 py-0.5 rounded ${GROUP_COLORS[ALL_CATEGORIES.find(c => c.id === item.category)?.group || 'Divers']}`}>
-                                  {item.category}
+                                <span className={`text-xs px-2 py-0.5 rounded ${GROUP_COLORS[categoryGroup(item.category)]}`}>
+                                  {item.category === 'DOTATION' ? 'Dotation' : categoryLabel(item.category)}
                                 </span>
                               </td>
                               <td

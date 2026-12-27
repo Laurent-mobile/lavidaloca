@@ -47,7 +47,7 @@ export default function MiniCaissePage() {
         .eq('site_id', siteId);
       setTotalExpenses(exps?.reduce((s, e) => s + Number(e.amount), 0) || 0);
 
-      // ✅ CORRECTION : tri principal par created_at DESC (les dernières saisies)
+      // ✅ Tri principal par created_at DESC (les dernières saisies)
       // puis par expense_date DESC pour départager
       const { data: recent } = await supabase
         .from('mini_cash_expenses')
@@ -71,9 +71,26 @@ export default function MiniCaissePage() {
       'Transport': 'bg-purple-100 text-purple-800',
       'Réparations': 'bg-red-100 text-red-800',
       'Alimentation staff': 'bg-orange-100 text-orange-800',
+      'Salaires': 'bg-indigo-100 text-indigo-800', // ✅ NOUVEAU : catégorie salaires
       'Divers': 'bg-slate-100 text-slate-800',
     };
     return colors[cat] || 'bg-slate-100 text-slate-800';
+  };
+
+  // ✅ Badge source : distingue Dépense / Salaire / Fournisseur / Auto
+  const sourceBadge = (exp: any) => {
+    if (!exp.auto_generated) return null;
+    const map: Record<string, { label: string; cls: string }> = {
+      expenses:          { label: '📒 Dépense',    cls: 'bg-indigo-100 text-indigo-700' },
+      employee_payslips: { label: '👤 Salaire',    cls: 'bg-indigo-100 text-indigo-700' },
+      suppliers:         { label: '🤝 Fournisseur', cls: 'bg-indigo-100 text-indigo-700' },
+    };
+    const cfg = map[exp.source_table] || { label: '🤖 Auto', cls: 'bg-slate-100 text-slate-700' };
+    return (
+      <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${cfg.cls}`}>
+        {cfg.label}
+      </span>
+    );
   };
 
   // ✅ Imprimer le rapport complet de la mini caisse
@@ -342,8 +359,8 @@ export default function MiniCaissePage() {
           <div class="section">
             <div class="section-title">📋 Périmètre de la mini caisse</div>
             <div style="background: #eff6ff; border: 1px solid #3b82f6; padding: 10px; border-radius: 5px; font-size: 9px;">
-              <div style="margin-bottom: 6px;"><strong>✅ Dépenses autorisées :</strong> Courses urgentes, fournitures bureau, entretien, transport local, alimentation staff, petites réparations.</div>
-              <div><strong>❌ À enregistrer ailleurs :</strong> Paiements fournisseurs (module Fournisseurs), maintenance (module Maintenance), salaires (module Employés), factures (Dépenses Fixes), dépenses de caisse principale.</div>
+              <div style="margin-bottom: 6px;"><strong>✅ Dépenses autorisées :</strong> Courses urgentes, fournitures bureau, entretien, transport local, alimentation staff, petites réparations, <b>salaires payés en espèces/mobile money</b>.</div>
+              <div><strong>❌ À enregistrer ailleurs :</strong> Paiements fournisseurs (module Fournisseurs), maintenance (module Maintenance), salaires payés par chèque/virement (module Banque), factures (Dépenses Fixes), dépenses de caisse principale.</div>
             </div>
           </div>
 
@@ -497,12 +514,8 @@ export default function MiniCaissePage() {
                                 <Package className="w-3 h-3" /> Stock
                               </span>
                             )}
-                            {/* ✅ Badge source */}
-                            {exp.auto_generated && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-medium">
-                                {exp.source_table === 'expenses' ? '📒 Dépense' : '🤝 Fournisseur'}
-                              </span>
-                            )}
+                            {/* ✅ Badge source corrigé : Dépense / Salaire / Fournisseur / Auto */}
+                            {sourceBadge(exp)}
                           </div>
                         </div>
                       </div>
@@ -526,6 +539,7 @@ export default function MiniCaissePage() {
                   <li><strong>Dépense</strong> : Enregistrez les achats courants (fournitures, courses, réparations...)</li>
                   <li><strong>Impact stock</strong> : Cochez si l'achat doit décrémenter le stock automatiquement</li>
                   <li><strong>Solde</strong> : Calculé en temps réel = Dotations − Dépenses</li>
+                  <li><strong>Salaires</strong> : Les salaires payés en <b>espèces</b> ou <b>mobile money</b> apparaissent automatiquement ici (badge 👤 Salaire)</li>
                 </ul>
               </div>
             </div>
