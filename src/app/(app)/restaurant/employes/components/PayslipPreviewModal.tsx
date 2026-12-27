@@ -134,13 +134,16 @@ export default function PayslipPreviewModal({ siteId, employee, periodMonth, per
     return base + bon - ded - adv;
   };
 
-  const handleSaveDraft = async () => {
-    if (!employee || !payslip) return;
-    setLoading(true);
-    setError('');
-    try {
-      const netSalary = calculateNetSalary();
-      const payslipData: any = {
+const handleSaveDraft = async () => {
+  if (!employee || !payslip) return;
+  setLoading(true);
+  setError('');
+  try {
+    // ✅ Récupérer l'utilisateur connecté
+    const { data: { user } } = await supabase.auth.getUser();
+
+    const netSalary = calculateNetSalary();
+    const payslipData: any = {
       site_id: siteId,
       employee_id: employee.id,
       period_month: periodMonth,
@@ -150,30 +153,29 @@ export default function PayslipPreviewModal({ siteId, employee, periodMonth, per
       deductions: parseFloat(deductions) || 0,
       advances: parseFloat(advances) || 0,
       net_salary: netSalary,
-      status: 'PAID',
+      status: 'DRAFT',   // ✅ Brouillon, PAS 'PAID'
       payment_method: paymentMethod,
       payment_reference: paymentReference.trim() || null,
-      payment_date: new Date().toISOString(),
-      paid_by: user?.id,
+      paid_by: user?.id || null,   // ✅ 'user' est maintenant défini
       notes: notes
     };
 
-      const { error: err } = payslip.id
-        ? await supabase.from('employee_payslips').update(payslipData).eq('id', payslip.id)
-        : await supabase.from('employee_payslips').insert(payslipData).select().single();
+    const { error: err } = payslip.id
+      ? await supabase.from('employee_payslips').update(payslipData).eq('id', payslip.id)
+      : await supabase.from('employee_payslips').insert(payslipData).select().single();
 
-      if (err) throw err;
+    if (err) throw err;
 
-      alert('✅ Brouillon sauvegardé !');
-      onSuccess();
-      onClose();
-    } catch (err: any) {
-      console.error('Erreur sauvegarde:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    alert('✅ Brouillon sauvegardé !');
+    onSuccess();
+    onClose();
+  } catch (err: any) {
+    console.error('Erreur sauvegarde:', err);
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
 
 const handleValidateAndPay = async () => {
   if (!employee || !payslip) return;
