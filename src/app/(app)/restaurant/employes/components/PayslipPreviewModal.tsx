@@ -141,20 +141,22 @@ export default function PayslipPreviewModal({ siteId, employee, periodMonth, per
     try {
       const netSalary = calculateNetSalary();
       const payslipData: any = {
-        site_id: siteId,
-        employee_id: employee.id,
-        period_month: periodMonth,
-        period_year: periodYear,
-        base_salary: employee.base_salary || 0,
-        bonuses: parseFloat(bonuses) || 0,
-        deductions: parseFloat(deductions) || 0,
-        advances: parseFloat(advances) || 0,
-        net_salary: netSalary,
-        status: 'DRAFT',
-        payment_method: paymentMethod,
-        payment_reference: paymentReference.trim() || null,
-        notes: notes
-      };
+      site_id: siteId,
+      employee_id: employee.id,
+      period_month: periodMonth,
+      period_year: periodYear,
+      base_salary: employee.base_salary || 0,
+      bonuses: parseFloat(bonuses) || 0,
+      deductions: parseFloat(deductions) || 0,
+      advances: parseFloat(advances) || 0,
+      net_salary: netSalary,
+      status: 'PAID',
+      payment_method: paymentMethod,
+      payment_reference: paymentReference.trim() || null,
+      payment_date: new Date().toISOString(),
+      paid_by: user?.id,
+      notes: notes
+    };
 
       const { error: err } = payslip.id
         ? await supabase.from('employee_payslips').update(payslipData).eq('id', payslip.id)
@@ -257,7 +259,7 @@ const handleValidateAndPay = async () => {
       notes: notes
     };
 
-    let payslipId = payslip.id;
+    let payslipId: string = payslip.id || '';
     let savedPayslip: any;
 
     if (payslip.id) {
@@ -269,6 +271,7 @@ const handleValidateAndPay = async () => {
         .single();
       if (err) throw err;
       savedPayslip = data;
+      payslipId = data.id;
     } else {
       const { error: err, data } = await supabase
         .from('employee_payslips')
@@ -279,7 +282,10 @@ const handleValidateAndPay = async () => {
       savedPayslip = data;
       payslipId = data.id;
     }
-
+// ✅ Garantir que payslipId est bien défini avant les insertions suivantes
+    if (!payslipId) {
+      throw new Error('Impossible de récupérer l\'ID du bulletin de paie après sauvegarde.');
+    }
     // 2. CRÉER LA DÉPENSE ASSOCIÉE
     const description = `Salaire ${employee.first_name} ${employee.last_name} — ${MONTHS[periodMonth - 1]} ${periodYear}` +
       (paymentReference.trim() ? ` (${methodLabel} n° ${paymentReference.trim()})` : '');
