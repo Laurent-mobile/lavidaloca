@@ -259,309 +259,370 @@ export default function ClientsPage() {
   };
 
   // ==================== FICHE DÉTAIL PDF ====================
-  const handlePrintClientDetail = async (client: any) => {
-    const reportId = `CLT-${String(client.id).slice(0, 8).toUpperCase()}`;
-    const generatedAt = new Date().toISOString();
-    const qrData = `VIDALOCA_CLIENT|${reportId}|${client.last_name || ''}|${client.id_number || ''}|${generatedAt}`;
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+// ==================== FICHE DÉTAIL PDF (A4 PORTRAIT COMPACT) ====================
+const handlePrintClientDetail = async (client: any) => {
+  const reportId = `CLT-${String(client.id).slice(0, 8).toUpperCase()}`;
+  const generatedAt = new Date().toISOString();
+  const qrData = `VIDALOCA_CLIENT|${reportId}|${client.last_name || ''}|${client.id_number || ''}|${generatedAt}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(qrData)}`;
 
-    let stays: any[] = [];
-    let reservations: any[] = [];
-    const chargesByStay: Record<string, number> = {};
+  let stays: any[] = [];
+  let reservations: any[] = [];
+  const chargesByStay: Record<string, number> = {};
 
-    try {
-      const { data: s, error: staysErr } = await supabase
-        .from('stays')
-        .select(`
-          id, check_in_at, check_out_at, nightly_rate, folio_balance, status,
-          rooms (number, room_categories (code, name)),
-          reservations (number, check_in_date, check_out_date, total_amount)
-        `)
-        .eq('customer_id', client.id)
-        .order('check_in_at', { ascending: false });
+  try {
+    const { data: s, error: staysErr } = await supabase
+      .from('stays')
+      .select(`
+        id, check_in_at, check_out_at, nightly_rate, folio_balance, status,
+        rooms (number, room_categories (code, name)),
+        reservations (number, check_in_date, check_out_date, total_amount)
+      `)
+      .eq('customer_id', client.id)
+      .order('check_in_at', { ascending: false });
 
-      if (staysErr) throw staysErr;
-      stays = s || [];
+    if (staysErr) throw staysErr;
+    stays = s || [];
 
-      const { data: r } = await supabase
-        .from('reservations')
-        .select(`
-          id, number, check_in_date, check_out_date, status, total_amount,
-          rooms(number),
-          stays!reservation_id(id, check_in_at, check_out_at, nightly_rate)
-        `)
-        .eq('customer_id', client.id)
-        .order('check_in_date', { ascending: false });
-      reservations = r || [];
+    const { data: r } = await supabase
+      .from('reservations')
+      .select(`
+        id, number, check_in_date, check_out_date, status, total_amount,
+        rooms(number),
+        stays!reservation_id(id, check_in_at, check_out_at, nightly_rate)
+      `)
+      .eq('customer_id', client.id)
+      .order('check_in_date', { ascending: false });
+    reservations = r || [];
 
-      if (stays.length > 0) {
-        const { data: ch, error: chErr } = await supabase
-          .from('room_charges')
-          .select('stay_id, amount')
-          .eq('is_voided', false)
-          .in('stay_id', stays.map(x => x.id));
-        if (!chErr) {
-          (ch || []).forEach(c => {
-            chargesByStay[c.stay_id] = (chargesByStay[c.stay_id] || 0) + Number(c.amount || 0);
-          });
-        }
+    if (stays.length > 0) {
+      const { data: ch, error: chErr } = await supabase
+        .from('room_charges')
+        .select('stay_id, amount')
+        .eq('is_voided', false)
+        .in('stay_id', stays.map(x => x.id));
+      if (!chErr) {
+        (ch || []).forEach(c => {
+          chargesByStay[c.stay_id] = (chargesByStay[c.stay_id] || 0) + Number(c.amount || 0);
+        });
       }
-    } catch (e: any) {
-      console.error('Erreur fiche client:', e);
-      alert(`⚠️ Impossible de charger l'historique : ${e?.message || 'erreur inconnue'}`);
-      return;
     }
+  } catch (e: any) {
+    console.error('Erreur fiche client:', e);
+    alert(`⚠️ Impossible de charger l'historique : ${e?.message || 'erreur inconnue'}`);
+    return;
+  }
 
-    const pick = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
+  const pick = (rel: any) => (Array.isArray(rel) ? rel[0] : rel) || null;
 
-    const enrichedStays = stays.map(s => {
-      const room = pick(s.rooms);
-      const res = pick(s.reservations);
-      const nights =
-        computeNights(s.check_in_at, s.check_out_at) ||
-        computeNights(res?.check_in_date, res?.check_out_date) ||
-        1;
-      const roomTotal = nights * Number(s.nightly_rate || 0);
-      const extras = chargesByStay[s.id] || 0;
-      return { ...s, room, res, nights, roomTotal, extras, spent: roomTotal + extras };
-    });
+  const enrichedStays = stays.map(s => {
+    const room = pick(s.rooms);
+    const res = pick(s.reservations);
+    const nights =
+      computeNights(s.check_in_at, s.check_out_at) ||
+      computeNights(res?.check_in_date, res?.check_out_date) ||
+      1;
+    const roomTotal = nights * Number(s.nightly_rate || 0);
+    const extras = chargesByStay[s.id] || 0;
+    return { ...s, room, res, nights, roomTotal, extras, spent: roomTotal + extras };
+  });
 
-    const completed = enrichedStays.filter(s => s.status === 'CHECKED_OUT');
-    const inHouse = enrichedStays.find(s => s.status === 'IN_HOUSE');
-    const totalSpent = completed.reduce((sum, x) => sum + x.spent, 0);
-    const totalNights = completed.reduce((sum, x) => sum + x.nights, 0);
-    const avgPerNight = totalNights > 0 ? totalSpent / totalNights : 0;
+  const completed = enrichedStays.filter(s => s.status === 'CHECKED_OUT');
+  const inHouse = enrichedStays.find(s => s.status === 'IN_HOUSE');
+  const totalSpent = completed.reduce((sum, x) => sum + x.spent, 0);
+  const totalNights = completed.reduce((sum, x) => sum + x.nights, 0);
+  const avgPerNight = totalNights > 0 ? totalSpent / totalNights : 0;
 
-    const stayRows = enrichedStays.map(s => {
-      const statusColor = s.status === 'CHECKED_OUT' ? '#059669' : s.status === 'IN_HOUSE' ? '#2563eb' : '#64748b';
-      const statusLabel = s.status === 'CHECKED_OUT' ? '✅ Terminé' : s.status === 'IN_HOUSE' ? '🏨 En cours' : s.status;
-      return `
-        <tr>
-          <td>${formatDateFr(s.check_in_at)}</td>
-          <td>${s.check_out_at ? formatDateFr(s.check_out_at) : '—'}</td>
-          <td>Ch. ${s.room?.number || '—'}${s.room?.room_categories?.code ? ` (${s.room.room_categories.code})` : ''}</td>
-          <td style="text-align:center;">${s.nights}</td>
-          <td style="text-align:right;">${money(s.roomTotal)} fcfa</td>
-          <td style="text-align:right;">${money(s.extras)} fcfa</td>
-          <td style="text-align:right; font-weight:bold;">${money(s.spent)} fcfa</td>
-          <td style="color:${statusColor}; font-weight:bold;">${statusLabel}</td>
-        </tr>
-      `;
-    }).join('');
+  const transportLabel = client.transport_mode ? (TRANSPORT_LABELS[client.transport_mode] || client.transport_mode) : '—';
 
-    const RES_STATUS: Record<string, string> = {
-      CONFIRMED: 'Confirmée', CHECKED_IN: 'En séjour', CHECKED_OUT: 'Terminée',
-      CANCELLED: 'Annulée', NO_SHOW: 'Non présenté',
-    };
-    const resRows = reservations.map((res: any) => {
-      const stay = Array.isArray(res.stays) ? res.stays[0] : res.stays;
-      let realAmount: number | null = null;
-      let realNights: number | null = null;
-      if (stay?.check_in_at && stay?.check_out_at) {
-        realNights = computeNights(stay.check_in_at, stay.check_out_at);
-        realAmount = realNights * Number(stay.nightly_rate || 0) + (chargesByStay[stay.id] || 0);
-      }
-      const hasGap = realAmount !== null && Math.abs(realAmount - Number(res.total_amount || 0)) > 1;
-      return `
-        <tr ${hasGap ? 'style="background:#fffbeb;"' : ''}>
-          <td>${res.number}</td>
-          <td>${formatDateFr(res.check_in_date)} → ${formatDateFr(res.check_out_date)}</td>
-          <td>${res.rooms?.number ? `Ch. ${res.rooms.number}` : '—'}</td>
-          <td style="text-align:right;">${money(res.total_amount)} fcfa</td>
-          <td style="text-align:right; font-weight:bold;">
-            ${realAmount !== null ? `${money(realAmount)} fcfa${hasGap ? ' ⚠️' : ''}` : '—'}
-          </td>
-          <td>${RES_STATUS[res.status] || res.status}</td>
-        </tr>
-      `;
-    }).join('');
+  // ✅ Limiter l'historique à 10 séjours pour tenir sur 1 page
+  const recentStays = enrichedStays.slice(0, 10);
+  const hasMoreStays = enrichedStays.length > 10;
 
-    const printWindow = window.open('', '_blank', 'width=900,height=1200');
-    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-
-    // ✅ Bloc "Informations étendues"
-    const transportLabel = client.transport_mode ? (TRANSPORT_LABELS[client.transport_mode] || client.transport_mode) : '—';
-    const extendedRows = `
-      <div class="info-grid">
-        <div class="info-box"><label>Date de naissance</label><value>${formatDateFr(client.date_of_birth)}</value></div>
-        <div class="info-box"><label>Profession</label><value>${client.profession || '—'}</value></div>
-        <div class="info-box"><label>Téléphone</label><value>${client.phone || '—'}</value></div>
-        <div class="info-box"><label>Email</label><value>${client.email || '—'}</value></div>
-        <div class="info-box"><label>N° Pièce d'identité (CNIB/Passeport)</label><value>${client.id_number || '—'}</value></div>
-        <div class="info-box"><label>Nationalité</label><value>${client.nationality || '—'}</value></div>
-        <div class="info-box"><label>Date de délivrance CNIB</label><value>${formatDateFr(client.id_issue_date)}</value></div>
-        <div class="info-box"><label>Lieu de délivrance CNIB</label><value>${client.id_issue_place || '—'}</value></div>
-        <div class="info-box" style="grid-column: 1 / -1;"><label>Adresse complète</label><value>${client.address || '—'}</value></div>
-        <div class="info-box"><label>Venant de</label><value>${client.coming_from || '—'}</value></div>
-        <div class="info-box"><label>Allant à</label><value>${client.going_to || '—'}</value></div>
-        <div class="info-box"><label>Motif du séjour</label><value>${client.visit_purpose || '—'}</value></div>
-        <div class="info-box"><label>Moyen de transport</label><value>${transportLabel}</value></div>
-        ${client.vehicle_plate ? `<div class="info-box"><label>N° Plaque d'immatriculation</label><value>${client.vehicle_plate}</value></div>` : ''}
-        <div class="info-box"><label>Date de saisie</label><value>${formatDateTimeFr(client.data_entry_date)}</value></div>
-      </div>
+  const stayRows = recentStays.map(s => {
+    const statusColor = s.status === 'CHECKED_OUT' ? '#059669' : s.status === 'IN_HOUSE' ? '#2563eb' : '#64748b';
+    const statusLabel = s.status === 'CHECKED_OUT' ? '✅' : s.status === 'IN_HOUSE' ? '🏨' : '•';
+    return `
+      <tr>
+        <td>${formatDateFr(s.check_in_at)}</td>
+        <td>${s.check_out_at ? formatDateFr(s.check_out_at) : '—'}</td>
+        <td>Ch. ${s.room?.number || '—'}${s.room?.room_categories?.code ? ` (${s.room.room_categories.code})` : ''}</td>
+        <td style="text-align:center;">${s.nights}</td>
+        <td style="text-align:right;">${money(s.roomTotal)}</td>
+        <td style="text-align:right;">${money(s.extras)}</td>
+        <td style="text-align:right; font-weight:bold;">${money(s.spent)}</td>
+        <td style="text-align:center; color:${statusColor}; font-weight:bold;">${statusLabel}</td>
+      </tr>
     `;
+  }).join('');
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Fiche Client - ${client.last_name} ${client.first_name}</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #7c3aed; padding-bottom: 15px; margin-bottom: 20px; }
-          .header-left h1 { color: #7c3aed; margin: 0; font-size: 24px; }
-          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-          .qr-box { text-align: center; }
-          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-          .section { margin-bottom: 20px; }
-          .section-title { font-size: 14px; font-weight: bold; color: #7c3aed; border-bottom: 2px solid #7c3aed; padding-bottom: 5px; margin-bottom: 10px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
-          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #7c3aed; }
-          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; display: block; }
-          .vip-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; padding: 6px 12px; border-radius: 20px; font-weight: bold; font-size: 12px; display: inline-block; margin-top: 5px; }
-          .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-          .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
-          .stat-value { font-size: 20px; font-weight: bold; color: #7c3aed; }
-          .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
-          .stat-card.green { background: #ecfdf5; border-color: #10b981; }
-          .stat-card.green .stat-value { color: #059669; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10px; }
-          th { background: #7c3aed; color: white; padding: 6px; text-align: left; font-size: 10px; }
-          td { padding: 6px; border-bottom: 1px solid #e5e7eb; }
-          tr:nth-child(even) { background: #f9fafb; }
-          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          .text-center { text-align: center; }
-          .notes { background: #fef3c7; padding: 10px; border-radius: 6px; border-left: 3px solid #f59e0b; font-style: italic; color: #92400e; }
-          .inhouse { background: #dbeafe; padding: 12px; border-radius: 8px; border-left: 4px solid #2563eb; }
-          .client-signature-box { margin-top: 20px; padding: 15px; background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 8px; text-align: center; }
-          .client-signature-box img { max-height: 80px; border-radius: 4px; }
-          .client-signature-box .label { font-size: 10px; color: #6b7280; text-transform: uppercase; font-weight: bold; margin-bottom: 8px; }
-          @media print { body { padding: 0; } .no-print { display: none; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="header-left">
+  const RES_STATUS: Record<string, string> = {
+    CONFIRMED: 'Confirmée', CHECKED_IN: 'En séjour', CHECKED_OUT: 'Terminée',
+    CANCELLED: 'Annulée', NO_SHOW: 'Non présenté',
+  };
+
+  // ✅ Limiter les réservations à 3 dernières
+  const recentReservations = reservations.slice(0, 3);
+
+  const resRows = recentReservations.map((res: any) => {
+    const stay = Array.isArray(res.stays) ? res.stays[0] : res.stays;
+    let realAmount: number | null = null;
+    if (stay?.check_in_at && stay?.check_out_at) {
+      const realNights = computeNights(stay.check_in_at, stay.check_out_at);
+      realAmount = realNights * Number(stay.nightly_rate || 0) + (chargesByStay[stay.id] || 0);
+    }
+    const hasGap = realAmount !== null && Math.abs(realAmount - Number(res.total_amount || 0)) > 1;
+    return `
+      <tr ${hasGap ? 'style="background:#fffbeb;"' : ''}>
+        <td>${res.number}</td>
+        <td>${formatDateFr(res.check_in_date)} → ${formatDateFr(res.check_out_date)}</td>
+        <td>${res.rooms?.number ? `Ch. ${res.rooms.number}` : '—'}</td>
+        <td style="text-align:right;">${money(res.total_amount)}</td>
+        <td style="text-align:right; font-weight:bold;">
+          ${realAmount !== null ? `${money(realAmount)}${hasGap ? ' ⚠️' : ''}` : '—'}
+        </td>
+        <td>${RES_STATUS[res.status] || res.status}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const printWindow = window.open('', '_blank', 'width=900,height=1200');
+  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Fiche Client - ${client.last_name} ${client.first_name}</title>
+      <style>
+        @page { size: A4 portrait; margin: 8mm; }
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; font-size: 9px; color: #1f2937; margin: 0; padding: 0; line-height: 1.25; }
+
+        /* Header compact */
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #7c3aed; padding-bottom: 5px; margin-bottom: 6px; }
+        .header-left { display: flex; align-items: center; gap: 8px; }
+        .header-left h1 { color: #7c3aed; margin: 0; font-size: 14px; line-height: 1; }
+        .header-left .subtitle { color: #6b7280; font-size: 7px; line-height: 1.2; }
+        .header-left .title { font-size: 11px; font-weight: bold; color: #1f2937; margin-left: 6px; padding-left: 6px; border-left: 1.5px solid #d1d5db; }
+        .qr-box { text-align: center; }
+        .qr-box img { border: 1.5px solid #e2e8f0; padding: 2px; border-radius: 4px; }
+        .qr-box small { display: block; color: #6b7280; font-size: 6px; margin-top: 1px; }
+
+        /* Nom du client */
+        .client-name { font-size: 13px; font-weight: bold; color: #1f2937; margin-bottom: 4px; padding: 4px 6px; background: #f9fafb; border-radius: 4px; border-left: 3px solid #7c3aed; }
+        .vip-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; padding: 1px 6px; border-radius: 8px; font-weight: bold; font-size: 7px; margin-left: 5px; vertical-align: middle; }
+
+        /* Sections */
+        .section { margin-bottom: 6px; }
+        .section-title { font-size: 9.5px; font-weight: bold; color: #7c3aed; border-bottom: 1.5px solid #7c3aed; padding-bottom: 2px; margin-bottom: 3px; }
+
+        /* Grille 2 colonnes pour les infos */
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; }
+        .info-box { background: #f9fafb; padding: 2px 5px; border-radius: 2px; border-left: 2px solid #7c3aed; }
+        .info-box label { font-size: 6.5px; color: #6b7280; display: block; text-transform: uppercase; font-weight: bold; line-height: 1; }
+        .info-box value { font-size: 8.5px; color: #1f2937; font-weight: bold; display: block; line-height: 1.25; }
+        .info-box.full { grid-column: 1 / -1; }
+
+        /* Stats en ligne */
+        .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 5px; }
+        .stat-card { background: #f9fafb; padding: 4px; border-radius: 3px; text-align: center; border: 1px solid #e5e7eb; }
+        .stat-value { font-size: 13px; font-weight: bold; color: #7c3aed; line-height: 1.1; }
+        .stat-label { font-size: 6.5px; color: #6b7280; margin-top: 1px; }
+        .stat-card.green { background: #ecfdf5; border-color: #10b981; }
+        .stat-card.green .stat-value { color: #059669; }
+
+        /* Bandeau séjour en cours */
+        .inhouse { background: #dbeafe; padding: 4px 6px; border-radius: 3px; border-left: 3px solid #2563eb; font-size: 8px; margin-bottom: 4px; }
+        .inhouse b { color: #1e40af; }
+
+        /* Notes */
+        .notes { background: #fef3c7; padding: 4px 6px; border-radius: 3px; border-left: 2px solid #f59e0b; font-style: italic; color: #92400e; font-size: 8px; margin-bottom: 4px; }
+
+        /* Tables compactes */
+        table { width: 100%; border-collapse: collapse; font-size: 7.5px; margin-bottom: 4px; }
+        th { background: #7c3aed; color: white; padding: 2.5px 3px; text-align: left; font-size: 7px; font-weight: bold; }
+        td { padding: 2px 3px; border-bottom: 1px solid #e5e7eb; }
+        tr:nth-child(even) { background: #f9fafb; }
+        tfoot tr { background: #ede9fe !important; font-weight: bold; }
+        tfoot td { border-top: 1.5px solid #7c3aed; padding: 3px; }
+
+        /* Signature + footer */
+        .signature-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 4px; }
+        .signature-box { border: 1px dashed #cbd5e1; border-radius: 3px; padding: 3px; text-align: center; min-height: 32px; display: flex; align-items: center; justify-content: center; background: #f9fafb; }
+        .signature-box img { max-height: 30px; max-width: 100%; }
+        .signature-label { font-size: 6.5px; color: #6b7280; text-transform: uppercase; font-weight: bold; margin-bottom: 1px; text-align: center; }
+
+        .footer { margin-top: 5px; border-top: 1.5px solid #e5e7eb; padding-top: 3px; }
+        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 3px; border-radius: 3px; margin-bottom: 3px; font-size: 7px; color: #92400e; text-align: center; }
+        .footer-info { text-align: center; font-size: 6.5px; color: #6b7280; margin-top: 2px; }
+
+        .text-center { text-align: center; }
+        @media print { body { padding: 0; } .no-print { display: none; } }
+      </style>
+    </head>
+    <body>
+      <!-- HEADER -->
+      <div class="header">
+        <div class="header-left">
+          <div>
             <h1>🏨 LA VIDA-LOCA</h1>
             <div class="subtitle">Hôtel • Resto • Lounge</div>
-            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-            <div class="subtitle">📞 +226 01 04 11 11</div>
-            <div class="title">👤 FICHE CLIENT</div>
-            <div class="subtitle">N° ${reportId}</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000 • 📞 +226 01 04 11 11</div>
           </div>
-          <div class="qr-box">
-            <img src="${qrUrl}" alt="QR Code" />
-            <small>Document unique<br/>ID: ${reportId}</small>
+          <div class="title">👤 FICHE CLIENT</div>
+        </div>
+        <div class="qr-box">
+          <img src="${qrUrl}" alt="QR Code" />
+          <small>ID: ${reportId}</small>
+        </div>
+      </div>
+
+      <!-- NOM CLIENT -->
+      <div class="client-name">
+        ${client.last_name || ''} ${client.first_name || ''}
+        ${client.is_vip ? '<span class="vip-badge">👑 VIP</span>' : ''}
+      </div>
+
+      <!-- INFOS PERSONNELLES (2 colonnes) -->
+      <div class="section">
+        <div class="section-title">📋 Informations personnelles</div>
+        <div class="info-grid">
+          <div class="info-box"><label>Date naissance</label><value>${formatDateFr(client.date_of_birth)}</value></div>
+          <div class="info-box"><label>Profession</label><value>${client.profession || '—'}</value></div>
+          <div class="info-box"><label>Téléphone</label><value>${client.phone || '—'}</value></div>
+          <div class="info-box"><label>Email</label><value>${client.email || '—'}</value></div>
+          <div class="info-box"><label>Nationalité</label><value>${client.nationality || '—'}</value></div>
+          <div class="info-box"><label>Pièce d'identité</label><value>${client.id_number || '—'}</value></div>
+          <div class="info-box"><label>Délivrance CNIB</label><value>${formatDateFr(client.id_issue_date)}</value></div>
+          <div class="info-box"><label>Lieu délivrance</label><value>${client.id_issue_place || '—'}</value></div>
+          <div class="info-box full"><label>Adresse</label><value>${client.address || '—'}</value></div>
+        </div>
+      </div>
+
+      <!-- VOYAGE & TRANSPORT (2 colonnes) -->
+      <div class="section">
+        <div class="section-title">✈️ Voyage & Transport</div>
+        <div class="info-grid">
+          <div class="info-box"><label>Venant de</label><value>${client.coming_from || '—'}</value></div>
+          <div class="info-box"><label>Allant à</label><value>${client.going_to || '—'}</value></div>
+          <div class="info-box"><label>Motif du séjour</label><value>${client.visit_purpose || '—'}</value></div>
+          <div class="info-box"><label>Transport</label><value>${transportLabel}</value></div>
+          ${client.vehicle_plate ? `<div class="info-box full"><label>N° Plaque d'immatriculation</label><value>${client.vehicle_plate}</value></div>` : ''}
+          <div class="info-box full"><label>Date de saisie</label><value>${formatDateTimeFr(client.data_entry_date)}</value></div>
+        </div>
+      </div>
+
+      ${client.notes ? `<div class="notes">📝 <b>Notes :</b> ${client.notes}</div>` : ''}
+
+      <!-- STATS -->
+      <div class="section">
+        <div class="section-title">💰 Statistiques globales</div>
+        <div class="stats-row">
+          <div class="stat-card"><div class="stat-value">${completed.length}</div><div class="stat-label">Séjours</div></div>
+          <div class="stat-card"><div class="stat-value">${totalNights}</div><div class="stat-label">Nuits</div></div>
+          <div class="stat-card green"><div class="stat-value">${money(totalSpent)}</div><div class="stat-label">CA total (fcfa)</div></div>
+          <div class="stat-card"><div class="stat-value">${money(avgPerNight)}</div><div class="stat-label">Moy. / nuit</div></div>
+        </div>
+      </div>
+
+      ${inHouse ? `
+      <div class="inhouse">
+        🏨 <b>Séjour en cours</b> — Ch. ${inHouse.room?.number || '—'} • depuis ${formatDateFr(inHouse.check_in_at)} • ${inHouse.nights} nuit(s) • Folio : ${money(inHouse.folio_balance)} fcfa
+      </div>
+      ` : ''}
+
+      <!-- HISTORIQUE SÉJOURS -->
+      <div class="section">
+        <div class="section-title">📜 Historique des séjours (${enrichedStays.length}${hasMoreStays ? ' — 10 derniers affichés' : ''})</div>
+        ${enrichedStays.length === 0 ? '<p style="color:#6b7280; font-style:italic; font-size:7.5px;">Aucun séjour enregistré.</p>' : `
+        <table>
+          <thead>
+            <tr>
+              <th>Arrivée</th>
+              <th>Départ</th>
+              <th>Chambre</th>
+              <th style="text-align:center;">Nuits</th>
+              <th style="text-align:right;">Héberg.</th>
+              <th style="text-align:right;">Extras</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:center;">St.</th>
+            </tr>
+          </thead>
+          <tbody>${stayRows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3">TOTAL</td>
+              <td style="text-align:center;">${totalNights}</td>
+              <td style="text-align:right;">${money(completed.reduce((s2, x) => s2 + x.roomTotal, 0))}</td>
+              <td style="text-align:right;">${money(completed.reduce((s2, x) => s2 + x.extras, 0))}</td>
+              <td style="text-align:right;">${money(totalSpent)}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>`}
+      </div>
+
+      ${reservations.length > 0 ? `
+      <div class="section">
+        <div class="section-title">📅 Réservations (${reservations.length}${reservations.length > 3 ? ' — 3 dernières' : ''})</div>
+        <table>
+          <thead>
+            <tr>
+              <th>N°</th>
+              <th>Période</th>
+              <th>Chambre</th>
+              <th style="text-align:right;">Réservé</th>
+              <th style="text-align:right;">Facturé</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>${resRows}</tbody>
+        </table>
+      </div>
+      ` : ''}
+
+      <!-- SIGNATURES -->
+      <div class="section">
+        <div class="section-title">✍️ Signatures</div>
+        <div class="signature-grid">
+          <div>
+            <div class="signature-label">Client</div>
+            <div class="signature-box">
+              ${client.client_signature ? `<img src="${client.client_signature}" alt="Signature" />` : '<span style="color:#999; font-size:6.5px;">(à signer)</span>'}
+            </div>
+          </div>
+          <div>
+            <div class="signature-label">Réceptionniste</div>
+            <div class="signature-box"><span style="color:#999; font-size:6.5px;">(à signer)</span></div>
+          </div>
+          <div>
+            <div class="signature-label">Directeur</div>
+            <div class="signature-box"><span style="color:#999; font-size:6.5px;">(à signer)</span></div>
           </div>
         </div>
+      </div>
 
-        <div class="section">
-          <div class="section-title">📋 Informations personnelles</div>
-          <div style="font-size:20px; font-weight:bold; color:#1f2937; margin-bottom:8px;">
-            ${client.last_name || ''} ${client.first_name || ''}
-            ${client.is_vip ? '<span class="vip-badge">👑 CLIENT VIP</span>' : ''}
-          </div>
-          ${extendedRows}
-          ${client.notes ? `<div class="notes">📝 <strong>Notes internes :</strong> ${client.notes}</div>` : ''}
+      <!-- FOOTER -->
+      <div class="footer">
+        <div class="authenticity">
+          🔐 <strong>Fiche certifiée unique</strong> — Document protégé par QR code d'authenticité.
         </div>
+        <div class="footer-info">
+          Généré le ${formatDateTimeFr(generatedAt)} • LA VIDA-LOCA PMS
+        </div>
+      </div>
 
-        <div class="section">
-          <div class="section-title">💰 Statistiques globales</div>
-          <div class="stats-grid">
-            <div class="stat-card"><div class="stat-value">${completed.length}</div><div class="stat-label">Séjours terminés</div></div>
-            <div class="stat-card"><div class="stat-value">${totalNights}</div><div class="stat-label">Nuits totales</div></div>
-            <div class="stat-card green"><div class="stat-value">${money(totalSpent)} fcfa</div><div class="stat-label">CA total</div></div>
-            <div class="stat-card"><div class="stat-value">${money(avgPerNight)} fcfa</div><div class="stat-label">Moyenne / nuit</div></div>
-          </div>
-        </div>
-
-        ${inHouse ? `
-        <div class="section inhouse">
-          <div style="font-weight:bold; color:#1e40af; margin-bottom:5px;">🏨 Séjour en cours</div>
-          <div>Chambre ${inHouse.room?.number || '—'} • depuis le ${formatDateFr(inHouse.check_in_at)} • ${inHouse.nights} nuit(s) • Solde folio : ${money(inHouse.folio_balance)} fcfa</div>
-        </div>
-        ` : ''}
-
-        <div class="section">
-          <div class="section-title">📜 Historique des séjours (${enrichedStays.length})</div>
-          ${enrichedStays.length === 0 ? '<p style="color:#6b7280; font-style:italic;">Aucun séjour enregistré.</p>' : `
-          <table>
-            <thead>
-              <tr>
-                <th>Arrivée</th><th>Départ</th><th>Chambre</th>
-                <th style="text-align:center;">Nuits</th>
-                <th style="text-align:right;">Hébergement</th>
-                <th style="text-align:right;">Extras</th>
-                <th style="text-align:right;">Total</th>
-                <th>Statut</th>
-              </tr>
-            </thead>
-            <tbody>${stayRows}</tbody>
-            <tfoot>
-              <tr style="background:#ede9fe; font-weight:bold;">
-                <td colspan="3">TOTAL</td>
-                <td style="text-align:center;">${totalNights}</td>
-                <td style="text-align:right;">${money(completed.reduce((s2, x) => s2 + x.roomTotal, 0))} fcfa</td>
-                <td style="text-align:right;">${money(completed.reduce((s2, x) => s2 + x.extras, 0))} fcfa</td>
-                <td style="text-align:right;">${money(totalSpent)} fcfa</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>`}
-        </div>
-
-        ${reservations.length > 0 ? `
-        <div class="section">
-          <div class="section-title">📅 Réservations (${reservations.length})</div>
-          <table>
-            <thead>
-              <tr><th>N°</th><th>Période réservée</th><th>Chambre</th><th style="text-align:right;">Réservé</th><th style="text-align:right;">Facturé (réel)</th><th>Statut</th></tr>
-            </thead>
-            <tbody>${resRows}</tbody>
-          </table>
-        </div>
-        ` : ''}
-
-        ${client.client_signature ? `
-        <div class="section">
-          <div class="section-title">✍️ Signature du client</div>
-          <div class="client-signature-box">
-            <div class="label">Signature électronique</div>
-            <img src="${client.client_signature}" alt="Signature client" />
-          </div>
-        </div>
-        ` : ''}
-
-        <div class="footer">
-          <div class="authenticity">
-            🔐 <strong>Fiche certifiée unique</strong> — Ce document est protégé par un QR code d'authenticité. Scannez-le pour vérifier les données.
-          </div>
-          <div class="signatures">
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Réceptionniste</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          </div>
-          <div class="text-center" style="margin-top: 20px; font-size: 10px; color: #6b7280;">
-            Document généré le ${formatDateTimeFr(generatedAt)} • LA VIDA-LOCA PMS
-          </div>
-        </div>
-
-        <div class="no-print" style="text-align: center; margin-top: 30px;">
-          <button onclick="window.print()" style="padding: 12px 30px; background: #7c3aed; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer la fiche</button>
-          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-        </div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-      </body>
-      </html>
-    `);
-    printWindow.document.close();
-  };
+      <div class="no-print" style="text-align: center; margin-top: 10px;">
+        <button onclick="window.print()" style="padding: 8px 20px; background: #7c3aed; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: bold;">🖨️ Imprimer</button>
+        <button onclick="window.close()" style="padding: 8px 20px; background: #6b7280; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 12px; margin-left: 8px;">Fermer</button>
+      </div>
+      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+    </body>
+    </html>
+  `);
+  printWindow.document.close();
+};
 
   return (
     <RequirePermission perm="customers">

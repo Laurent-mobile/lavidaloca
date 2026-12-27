@@ -106,17 +106,20 @@ export default function ChambresPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const { data: roomsData } = await supabase
-        .from('rooms')
-        .select('id, number, floor, status, category_id, out_of_order_reason, room_categories (code, name, base_price)')
-        .eq('site_id', profileSiteId)
-        .order('number', { ascending: true });
+      // ✅ 1. Synchroniser les statuts côté serveur (corrige les désynchros)
+    await supabase.rpc('sync_room_statuses', { p_site_id: profileSiteId });
+      // ✅ 2. Charger les chambres (avec statuts à jour)
+    const { data: roomsData } = await supabase
+      .from('rooms')
+      .select('id, number, floor, status, category_id, out_of_order_reason, room_categories (code, name, base_price)')
+      .eq('site_id', profileSiteId)
+      .order('number', { ascending: true });
 
-      if (roomsData) {
-        setRooms(roomsData);
-        const s = roomsData.reduce((acc: any, r: any) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {});
-        setStats(s);
-      }
+    if (roomsData) {
+      setRooms(roomsData);
+      const s = roomsData.reduce((acc: any, r: any) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {});
+      setStats(s);
+    }
 
       // ✅ stays : on ajoute customer_type dans la jointure customers
       // ✅ CORRECTION : champs réels de la table "stays"
@@ -226,28 +229,48 @@ const { data: resData } = await supabase
     setSyncing(false);
   };
 
-  const cancelReservation = async (res: any) => {
-    if (!confirm(`⚠️ Confirmer l'annulation de la réservation ${res.number} ?\n\nClient : ${res.customers?.last_name || ''} ${res.customers?.first_name || ''}\nPériode : ${res.check_in_date} → ${res.check_out_date}\n\nCette action est irréversible.`)) return;
+const cancelReservation = async (res: any) => {
+  if (!confirm(`⚠️ Confirmer l'annulation de la réservation ${res.number} ?\n\nClient : ${res.customers?.last_name || ''} ${res.customers?.first_name || ''}\nPériode : ${res.check_in_date} → ${res.check_out_date}\n\nCette action est irréversible.`)) return;
 
-    try {
-      const { error } = await supabase
+  try {
+    // 1. Annuler la réservation
+    const { error } = await supabase
+      .from('reservations')
+      .update({
+        status: 'CANCELLED',
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: 'Annulée depuis le plan de chambres'
+      })
+      .eq('id', res.id);
+
+    if (error) throw error;
+
+    // ✅ 2. Libérer la chambre si elle était RESERVED (et pas d'autre résa active)
+    if (res.room_id) {
+      const { data: otherActive } = await supabase
         .from('reservations')
-        .update({
-          status: 'CANCELLED',
-          cancelled_at: new Date().toISOString(),
-          cancellation_reason: 'Annulée depuis le plan de chambres'
-        })
-        .eq('id', res.id);
+        .select('id')
+        .eq('room_id', res.room_id)
+        .in('status', ['CONFIRMED', 'CHECKED_IN'])
+        .neq('id', res.id)
+        .limit(1);
 
-      if (error) throw error;
-
-      alert(`✅ Réservation ${res.number} annulée avec succès.`);
-      setRefreshKey(k => k + 1);
-    } catch (err: any) {
-      console.error('Erreur annulation:', err);
-      alert(`❌ Erreur : ${err.message}`);
+      if (!otherActive || otherActive.length === 0) {
+        await supabase
+          .from('rooms')
+          .update({ status: 'VACANT' })
+          .eq('id', res.room_id)
+          .eq('status', 'RESERVED');
+      }
     }
-  };
+
+    alert(`✅ Réservation ${res.number} annulée.`);
+    setRefreshKey(k => k + 1);
+  } catch (err: any) {
+    console.error('Erreur annulation:', err);
+    alert(`❌ Erreur : ${err.message}`);
+  }
+};
 
   const roomsWithMultipleRes = useMemo(() => {
     const map = new Map<string, any[]>();

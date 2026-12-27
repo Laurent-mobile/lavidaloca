@@ -121,13 +121,13 @@ export default function ParametresPage() {
     }
   };
 
-  const resetForms = () => {
-    setCatForm({ id: '', code: '', name: '', base_price: 0, max_adults: 2, max_children: 0, description: '' });
-    setRoomForm({ id: '', number: '', floor: 1, category_id: '' });
-    setIsEditingCat(false);
-    setIsEditingRoom(false);
-    setError('');
-  };
+const resetForms = () => {
+  setCatForm({ id: '', code: '', name: '', base_price: 0, max_adults: 2, max_children: 0, description: '' });
+  setRoomForm({ id: '', number: '', floor: 1, category_id: '' });
+  setIsEditingCat(false);
+  setIsEditingRoom(false);
+  setError('');
+};
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,27 +168,70 @@ export default function ParametresPage() {
     }
   };
 
-  const handleSaveRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true); setError('');
-    if (!roomForm.number.trim() || !roomForm.category_id) {
-      setError('Numéro et catégorie obligatoires.'); setLoading(false); return;
-    }
-    const payload = {
-      site_id: siteId, number: roomForm.number, floor: roomForm.floor, category_id: roomForm.category_id,
-    };
-    let error;
-    if (isEditingRoom && roomForm.id) {
-      const res = await supabase.from('rooms').update(payload).eq('id', roomForm.id);
-      error = res.error;
-    } else {
-      const res = await supabase.from('rooms').insert({ ...payload, status: 'VACANT' });
-      error = res.error;
-    }
-    if (error) setError(error.message);
-    else { loadData(); resetForms(); }
+const handleSaveRoom = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setLoading(true);
+  setError('');
+
+  if (!roomForm.number.trim() || !roomForm.category_id) {
+    setError('Numéro et catégorie obligatoires.');
     setLoading(false);
-  };
+    return;
+  }
+
+  try {
+    // ✅ Ne pas envoyer site_id en update (inutile et peut bloquer)
+    if (isEditingRoom && roomForm.id) {
+      const { data, error } = await supabase
+        .from('rooms')
+        .update({
+          number: roomForm.number.trim(),
+          floor: roomForm.floor,
+          category_id: roomForm.category_id,
+        })
+        .eq('id', roomForm.id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      alert(`✅ Chambre ${roomForm.number} modifiée avec succès !`);
+    } else {
+      // Création : vérifier si le numéro existe déjà dans ce site
+      const { data: existing } = await supabase
+        .from('rooms')
+        .select('id')
+        .eq('site_id', siteId)
+        .eq('number', roomForm.number.trim())
+        .maybeSingle();
+
+      if (existing) {
+        setError(`⛔ Le numéro "${roomForm.number}" existe déjà pour ce site.`);
+        setLoading(false);
+        return;
+      }
+
+      const { error } = await supabase.from('rooms').insert({
+        site_id: siteId,
+        number: roomForm.number.trim(),
+        floor: roomForm.floor,
+        category_id: roomForm.category_id,
+        status: 'VACANT',
+      });
+
+      if (error) throw error;
+      alert(`✅ Chambre ${roomForm.number} créée avec succès !`);
+    }
+
+    // ✅ Recharger les données + réinitialiser le formulaire
+    await loadData();
+    resetForms();
+  } catch (err: any) {
+    console.error('Erreur sauvegarde chambre:', err);
+    setError(err.message || 'Erreur lors de l\'enregistrement.');
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleEditCategory = (cat: any) => {
     setCatForm({
@@ -203,10 +246,17 @@ export default function ParametresPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleEditRoom = (room: any) => {
-    setRoomForm({ id: room.id, number: room.number, floor: room.floor || 1, category_id: room.category_id });
-    setIsEditingRoom(true);
-  };
+const handleEditRoom = (room: any) => {
+  setRoomForm({
+    id: room.id,
+    number: room.number,
+    floor: room.floor || 1,
+    category_id: room.category_id || '',
+  });
+  setIsEditingRoom(true);
+  // ✅ Scroll en haut pour que l'utilisateur voie le formulaire
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
 
   const handleDeleteCategory = async (cat: any) => {
     const { count } = await supabase.from('rooms').select('*', { count: 'exact', head: true }).eq('category_id', cat.id);
@@ -453,8 +503,11 @@ export default function ParametresPage() {
                 {isEditingRoom ? <Edit className="w-5 h-5 text-indigo-600" /> : <Plus className="w-5 h-5 text-indigo-600" />}
                 {isEditingRoom ? 'Modifier la chambre' : 'Nouvelle chambre'}
                 {isEditingRoom && (
-                  <button type="button" onClick={resetForms} className="ml-auto text-sm app-text-muted hover:app-text font-normal">✕ Annuler la modification</button>
-                )}
+  <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 mb-3 flex items-center gap-2 text-xs text-amber-900">
+    <AlertTriangle className="w-4 h-4" />
+    <span>Mode édition : chambre <strong>{roomForm.number}</strong> — cliquez sur « Enregistrer les modifications » pour valider.</span>
+  </div>
+)}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
