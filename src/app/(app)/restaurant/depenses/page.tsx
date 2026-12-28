@@ -201,64 +201,142 @@ export default function DepensesPage() {
     }
   };
 
-  const handleCreateExpense = async (e: React.FormEvent) => {
+    const handleCreateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newExpenseForm.category || !newExpenseForm.amount || !newExpenseForm.description) {
       alert('Veuillez remplir tous les champs obligatoires');
       return;
     }
-    if (parseFloat(newExpenseForm.amount) <= 0) {
+    const amount = parseFloat(newExpenseForm.amount);
+    if (amount <= 0) {
       alert('Le montant doit être supérieur à 0');
       return;
     }
 
     setIsCreating(true);
     try {
+      // 1. Vérification du solde de la mini-caisse pour Espèces et Mobile Money
+      if (newExpenseForm.payment_method === 'Espèces' || newExpenseForm.payment_method === 'Mobile Money') {
+        const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
+        const currentBalance = Number(bal) || 0;
+        if (amount > currentBalance) {
+          const proceed = confirm(
+            `⚠️ Solde mini-caisse insuffisant !\n\n` +
+            `💰 Solde actuel : ${currentBalance.toLocaleString('fr-FR')} f CFA\n` +
+            `💸 Montant : ${amount.toLocaleString('fr-FR')} f CFA\n` +
+            `❌ Déficit : ${(amount - currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
+            `Voulez-vous quand même valider ? (la caisse passera en négatif)`
+          );
+          if (!proceed) {
+            setIsCreating(false);
+            return;
+          }
+        }
+      }
+
       const { data: { user } } = await supabase.auth.getUser();
       
-      const { error } = await supabase.from('expenses').insert({
-        site_id: siteId,
-        date: newExpenseForm.date,
-        category: newExpenseForm.category,
-        description: newExpenseForm.description,
-        type: newExpenseForm.type,
-        subtype: newExpenseForm.subtype,
-        amount: parseFloat(newExpenseForm.amount),
-        payment_method: newExpenseForm.payment_method,
-        reference: newExpenseForm.reference?.trim() || null,
-        notes: newExpenseForm.notes || null,
-        is_recurring: newExpenseForm.is_recurring,
-        created_by: user?.id
-      });
+      // 2. Insertion de la dépense
+      const { data: expenseData, error: expenseError } = await supabase
+        .from('expenses')
+        .insert({
+          site_id: siteId,
+          date: newExpenseForm.date,
+          category: newExpenseForm.category,
+          description: newExpenseForm.description,
+          type: newExpenseForm.type,
+          subtype: newExpenseForm.subtype,
+          amount: amount,
+          payment_method: newExpenseForm.payment_method,
+          reference: newExpenseForm.reference?.trim() || null,
+          notes: newExpenseForm.notes || null,
+          is_recurring: newExpenseForm.is_recurring,
+          created_by: user?.id
+        })
+        .select('id')
+        .single();
 
-      if (error) throw error;
+      if (expenseError) throw expenseError;
 
-      const bankMethods = ['Virement', 'Chèque', 'Mobile Money'];
+      // 3. Création de la dépense dans la mini-caisse (Espèces ou Mobile Money)
+      if (newExpenseForm.payment_method === 'Espèces' || newExpenseForm.payment_method === 'Mobile Money') {
+        const { data: existingMiniCash } = await supabase
+          .from('mini_cash_expenses')
+          .select('id')
+          .eq('source_table', 'expenses')
+          .eq('source_id', expenseData.id)
+          .maybeSingle();
+
+        if (!existingMiniCash) {
+          const { error: miniCashError } = await supabase
+            .from('mini_cash_expenses')
+            .insert({
+              site_id: siteId,
+              expense_date: newExpenseForm.date,
+              category: newExpenseForm.category,
+              description: newExpenseForm.description,
+              amount: amount,
+              payment_method: newExpenseForm.payment_method,
+              provider_name: newExpenseForm.description,
+              source_table: 'expenses',
+              source_id: expenseData.id,
+              auto_generated: true,
+              expense_category: newExpenseForm.type, // ex: FIXE ou COURANTE
+              expense_payment_method: newExpenseForm.payment_method === 'Espèces' ? 'CASH' : 'MOBILE_MONEY',
+              expense_reference: newExpenseForm.reference?.trim() || null,
+              notes: newExpenseForm.notes || null
+            });
+
+          if (miniCashError) {
+            console.warn('⚠️ Impossible de créer la dépense mini caisse:', miniCashError.message);
+            throw new Error(`Dépense mini caisse : ${miniCashError.message}`);
+          }
+        }
+      }
+
+      // 4. Création de la transaction bancaire (Virement ou Chèque)
+      const bankMethods = ['Virement', 'Chèque'];
       if (bankMethods.includes(newExpenseForm.payment_method) && newExpenseForm.reference?.trim()) {
         const { data: bankAccount } = await supabase
           .from('bank_accounts')
-          .select('id')
+          .select('id, current_balance')
           .eq('site_id', siteId)
           .eq('is_active', true)
           .limit(1)
           .maybeSingle();
 
-        await supabase.from('bank_transactions').insert({
+        if (!bankAccount) {
+          throw new Error('Aucun compte bancaire actif configuré pour ce site.');
+        }
+
+        const { error: bankError } = await supabase.from('bank_transactions').insert({
           site_id: siteId,
-          bank_account_id: bankAccount?.id || null,
+          bank_account_id: bankAccount.id,
           reference: newExpenseForm.reference.trim(),
-          transaction_type: newExpenseForm.payment_method === 'Virement' ? 'TRANSFER' 
-                          : newExpenseForm.payment_method === 'Chèque' ? 'CHECK' 
-                          : 'MOBILE_MONEY',
+          transaction_type: newExpenseForm.payment_method === 'Virement' ? 'TRANSFER' : 'CHECK',
           direction: 'EXPENSE',
-          amount: parseFloat(newExpenseForm.amount),
+          amount: amount,
           counterparty: newExpenseForm.description,
           description: `Dépense: ${newExpenseForm.description}`,
           transaction_date: newExpenseForm.date,
-          status: 'PENDING',
+          status: 'RECONCILED', // ✅ Directement rapproché
+          reconciled_at: new Date().toISOString(),
           source_table: 'expenses',
+          source_id: expenseData.id,
+          notes: newExpenseForm.notes || null
         });
+
+        if (bankError) throw bankError;
+
+        // ✅ Débiter le solde bancaire
+        const newBalance = Number(bankAccount.current_balance) - amount;
+        await supabase
+          .from('bank_accounts')
+          .update({ current_balance: newBalance })
+          .eq('id', bankAccount.id);
       }
+
+      // 5. Réinitialisation et fin
       setNewExpenseForm({
         type: 'COURANTE',
         subtype: 'HOTEL',
@@ -477,21 +555,55 @@ export default function DepensesPage() {
   };
 
   const handleDeleteExpense = async () => {
-    if (!deletingExpense) return;
-    setIsDeleting(true);
-    try {
-      const { error } = await supabase.from('expenses').delete().eq('id', deletingExpense.id);
-      if (error) throw error;
-      setDeletingExpense(null);
-      loadExpenses();
-      alert('✅ Dépense supprimée avec succès !');
-    } catch (error: any) {
-      console.error('Erreur suppression:', error);
-      alert(`Erreur: ${error.message}`);
-    } finally {
-      setIsDeleting(false);
+  if (!deletingExpense) return;
+  setIsDeleting(true);
+  try {
+    // Supprimer la dépense
+    const { error } = await supabase.from('expenses').delete().eq('id', deletingExpense.id);
+    if (error) throw error;
+
+    // ✅ Supprimer la dépense liée dans la mini-caisse
+    await supabase
+      .from('mini_cash_expenses')
+      .delete()
+      .eq('source_table', 'expenses')
+      .eq('source_id', deletingExpense.id);
+
+    // ✅ Supprimer la transaction bancaire liée (et recréditer le solde si besoin)
+    const { data: existingTx } = await supabase
+      .from('bank_transactions')
+      .select('id, bank_account_id, amount')
+      .eq('source_table', 'expenses')
+      .eq('source_id', deletingExpense.id)
+      .maybeSingle();
+
+    if (existingTx) {
+      await supabase.from('bank_transactions').delete().eq('id', existingTx.id);
+      if (existingTx.bank_account_id) {
+        const { data: account } = await supabase
+          .from('bank_accounts')
+          .select('current_balance')
+          .eq('id', existingTx.bank_account_id)
+          .single();
+        if (account) {
+          await supabase
+            .from('bank_accounts')
+            .update({ current_balance: Number(account.current_balance) + Number(existingTx.amount) })
+            .eq('id', existingTx.bank_account_id);
+        }
+      }
     }
-  };
+
+    setDeletingExpense(null);
+    loadExpenses();
+    alert('✅ Dépense supprimée avec succès !');
+  } catch (error: any) {
+    console.error('Erreur suppression:', error);
+    alert(`Erreur: ${error.message}`);
+  } finally {
+    setIsDeleting(false);
+  }
+};
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
