@@ -304,7 +304,7 @@ export default function CommandesFournisseursPage() {
                 <td>${o.suppliers?.name || '-'}</td>
                 <td>${new Date(o.order_date).toLocaleDateString('fr-FR')}</td>
                 <td>${o.status}</td>
-                <td>${o.total_amount.toLocaleString('fr-FR')} F</td>
+                <td>${o.total_amount.toLocaleString('fr-FR')} FCFA</td>
               </tr>
             `).join('')}
           </tbody>
@@ -343,9 +343,9 @@ export default function CommandesFournisseursPage() {
         <tr>
           <td>${name}</td>
           <td style="text-align:center;">${data.count}</td>
-          <td style="text-align:right; font-weight: bold;">${formatMoney(data.total)} F</td>
-          <td style="text-align:right; color:#059669;">${formatMoney(data.paid)} F</td>
-          <td style="text-align:right; color:#dc2626;">${formatMoney(data.unpaid)} F</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(data.total)} FCFA</td>
+          <td style="text-align:right; color:#059669;">${formatMoney(data.paid)} FCFA</td>
+          <td style="text-align:right; color:#dc2626;">${formatMoney(data.unpaid)} FCFA</td>
           <td style="text-align:right;">${data.total > 0 ? ((data.paid / data.total) * 100).toFixed(1) : 0}%</td>
         </tr>
       `).join('');
@@ -368,7 +368,7 @@ export default function CommandesFournisseursPage() {
             <td style="font-family:monospace; font-size:10px;">${o.order_number}</td>
             <td>${o.suppliers?.name || '-'}</td>
             <td>${new Date(o.order_date).toLocaleDateString('fr-FR')}</td>
-            <td style="text-align:right; font-weight: bold;">${formatMoney(o.total_amount)} F</td>
+            <td style="text-align:right; font-weight: bold;">${formatMoney(o.total_amount)} FCFA</td>
             <td style="text-align:center;">
               <span style="padding:2px 6px; border-radius:10px; font-size:9px; background:${receptionStatus.color.includes('emerald') ? '#dcfce7' : receptionStatus.color.includes('amber') ? '#fef3c7' : '#f1f5f9'}; color:${receptionStatus.color.includes('emerald') ? '#059669' : receptionStatus.color.includes('amber') ? '#d97706' : '#64748b'};">
                 ${receptionStatus.label}
@@ -462,15 +462,15 @@ export default function CommandesFournisseursPage() {
           <div class="section-title">💰 Synthèse financière (30 derniers jours)</div>
           <div class="stats-grid">
             <div class="stat-card">
-              <div class="stat-value">${formatMoney(stats.totalMonth)} F</div>
+              <div class="stat-value">${formatMoney(stats.totalMonth)} FCFA</div>
               <div class="stat-label">Total commandes</div>
             </div>
             <div class="stat-card green">
-              <div class="stat-value">${formatMoney(stats.paidMonth)} F</div>
+              <div class="stat-value">${formatMoney(stats.paidMonth)} FCFA</div>
               <div class="stat-label">Payé</div>
             </div>
             <div class="stat-card red">
-              <div class="stat-value">${formatMoney(stats.unpaidMonth)} F</div>
+              <div class="stat-value">${formatMoney(stats.unpaidMonth)} FCFA</div>
               <div class="stat-label">Reste à payer</div>
             </div>
             <div class="stat-card amber">
@@ -485,15 +485,15 @@ export default function CommandesFournisseursPage() {
           <div class="stats-grid" style="grid-template-columns: repeat(3, 1fr);">
             <div class="stat-card green">
               <div class="stat-value">${paidOrders.length}</div>
-              <div class="stat-label">Payées (${formatMoney(paidTotal)} F)</div>
+              <div class="stat-label">Payées (${formatMoney(paidTotal)} FCFA)</div>
             </div>
             <div class="stat-card amber">
               <div class="stat-value">${partialOrders.length}</div>
-              <div class="stat-label">Partielles (${formatMoney(partialTotal)} F)</div>
+              <div class="stat-label">Partielles (${formatMoney(partialTotal)} FCFA)</div>
             </div>
             <div class="stat-card red">
               <div class="stat-value">${unpaidOrders.length}</div>
-              <div class="stat-label">Impayées (${formatMoney(unpaidTotal)} F)</div>
+              <div class="stat-label">Impayées (${formatMoney(unpaidTotal)} FCFA)</div>
             </div>
           </div>
         </div>
@@ -517,8 +517,8 @@ export default function CommandesFournisseursPage() {
                 <td>TOTAL</td>
                 <td style="text-align:center;">${filteredOrders.length}</td>
                 <td style="text-align:right;">${formatMoney(filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0))} F</td>
-                <td style="text-align:right;">${formatMoney(paidTotal)} F</td>
-                <td style="text-align:right;">${formatMoney(unpaidTotal + partialTotal)} F</td>
+                <td style="text-align:right;">${formatMoney(paidTotal)} FCFA</td>
+                <td style="text-align:right;">${formatMoney(unpaidTotal + partialTotal)} FCFA</td>
                 <td style="text-align:right;">${filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0) > 0 ? ((paidTotal / filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0)) * 100).toFixed(1) : 0}%</td>
               </tr>
             </tfoot>
@@ -592,7 +592,7 @@ export default function CommandesFournisseursPage() {
           <td style="text-align:center; color:#059669; font-weight: bold;">${item.received_quantity || 0}</td>
           <td style="text-align:center; color:${remaining > 0 ? '#dc2626' : '#059669'}; font-weight: bold;">${remaining}</td>
           <td style="text-align:right;">${formatMoney(item.unit_price || 0)} F</td>
-          <td style="text-align:right; font-weight: bold;">${formatMoney(item.total_price || 0)} F</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(item.total_price || 0)} FCFA</td>
           <td style="text-align:center;">
             <div style="background:#e5e7eb; border-radius:4px; height:8px; width:100%; display:inline-block;">
               <div style="background:${isComplete ? '#059669' : '#d97706'}; height:8px; border-radius:4px; width:${itemProgress}%;"></div>
@@ -672,7 +672,7 @@ export default function CommandesFournisseursPage() {
             <div class="info-box"><label>N° Commande</label><value>${order.order_number}</value></div>
             <div class="info-box"><label>Fournisseur</label><value>${order.suppliers?.name || '-'}</value></div>
             <div class="info-box"><label>Date de commande</label><value>${new Date(order.order_date).toLocaleDateString('fr-FR')}</value></div>
-            <div class="info-box"><label>Montant total</label><value>${formatMoney(order.total_amount)} F</value></div>
+            <div class="info-box"><label>Montant total</label><value>${formatMoney(order.total_amount)} FCFA</value></div>
           </div>
         </div>
 
@@ -721,7 +721,7 @@ export default function CommandesFournisseursPage() {
                 <td style="text-align:center;">${totalReceived}</td>
                 <td style="text-align:center;">${totalRemaining}</td>
                 <td></td>
-                <td style="text-align:right;">${formatMoney(order.total_amount)} F</td>
+                <td style="text-align:right;">${formatMoney(order.total_amount)} FCFA</td>
                 <td style="text-align:center;">${progress.toFixed(0)}%</td>
               </tr>
             </tfoot>
@@ -1139,7 +1139,7 @@ export default function CommandesFournisseursPage() {
                 </div>
                 <div className="bg-[var(--app-card-hover)] p-3 rounded-lg">
                   <div className="text-xs app-text-muted mb-1">Montant Total</div>
-                  <div className="font-bold text-indigo-600 text-lg">{selectedOrder.total_amount.toLocaleString('fr-FR')} F</div>
+                  <div className="font-bold text-indigo-600 text-lg">{selectedOrder.total_amount.toLocaleString('fr-FR')} FCFA</div>
                 </div>
               </div>
 
@@ -1178,8 +1178,8 @@ export default function CommandesFournisseursPage() {
                             <td className="px-4 py-2 text-center font-medium">{item.quantity}</td>
                             <td className="px-4 py-2 text-center text-emerald-600 font-medium">{item.received_quantity}</td>
                             <td className="px-4 py-2 text-center text-amber-600 font-medium">{remaining}</td>
-                            <td className="px-4 py-2 text-right">{item.unit_price?.toLocaleString('fr-FR')} F</td>
-                            <td className="px-4 py-2 text-right font-bold">{item.total_price?.toLocaleString('fr-FR')} F</td>
+                            <td className="px-4 py-2 text-right">{item.unit_price?.toLocaleString('fr-FR')} FCFA</td>
+                            <td className="px-4 py-2 text-right font-bold">{item.total_price?.toLocaleString('fr-FR')} FCFA</td>
                             <td className="px-4 py-2">
                               <div className="flex items-center gap-2">
                                 <div className="flex-1 bg-[var(--app-border)] rounded-full h-2">
