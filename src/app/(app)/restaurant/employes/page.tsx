@@ -899,7 +899,7 @@ const handleConfirmPayPeriod = async () => {
         <tr>
           <td>${role}</td>
           <td style="text-align:center;">${data.count}</td>
-          <td style="text-align:right; font-weight: bold;">${formatMoney(data.totalSalary)} F</td>
+          <td style="text-align:right; font-weight: bold;">${formatMoney(data.totalSalary)} fcfa</td>
           <td style="text-align:right;">${stats.monthlySalary > 0 ? ((data.totalSalary / stats.monthlySalary) * 100).toFixed(1) : 0}%</td>
         </tr>
       `).join('');
@@ -911,7 +911,7 @@ const handleConfirmPayPeriod = async () => {
         <td>${emp.phone || '-'}</td>
         <td>${emp.email || '-'}</td>
         <td>${emp.hire_date ? new Date(emp.hire_date).toLocaleDateString('fr-FR') : '-'}</td>
-        <td style="text-align:right; font-weight: bold;">${formatMoney(emp.salary || 0)} F</td>
+        <td style="text-align:right; font-weight: bold;">${formatMoney(emp.salary || 0)} fcfa</td>
       </tr>
     `).join('');
 
@@ -982,7 +982,7 @@ const handleConfirmPayPeriod = async () => {
               <div class="stat-label">Employés inactifs</div>
             </div>
             <div class="stat-card">
-              <div class="stat-value">${formatMoney(stats.monthlySalary)} F</div>
+              <div class="stat-value">${formatMoney(stats.monthlySalary)} fcfa</div>
               <div class="stat-label">Masse salariale</div>
             </div>
             <div class="stat-card">
@@ -1008,7 +1008,7 @@ const handleConfirmPayPeriod = async () => {
               <tr style="background:#eef2ff; font-weight:bold;">
                 <td>TOTAL</td>
                 <td style="text-align:center;">${activeEmployees.length}</td>
-                <td style="text-align:right;">${formatMoney(stats.monthlySalary)} F</td>
+                <td style="text-align:right;">${formatMoney(stats.monthlySalary)} fcfa</td>
                 <td style="text-align:right;">100%</td>
               </tr>
             </tfoot>
@@ -1176,93 +1176,224 @@ const handleConfirmPayPeriod = async () => {
     printWindow.document.close();
   };
 
-  const handlePrintPayrollReport = (payroll: Payroll) => {
-    const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
-    const generatedAt = new Date().toISOString();
-    const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${generatedAt}`;
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+const handlePrintPayrollReport = async (payroll: Payroll) => {
+  const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
+  const generatedAt = new Date().toISOString();
+  const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${payroll.employee_count}|${generatedAt}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
 
-    const printWindow = window.open('', '_blank', 'width=900,height=1200');
-    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+  // ✅ Récupérer les bulletins individuels pour avoir le détail nominatif
+  const startDate = new Date(payroll.period_start);
+  const periodMonth = startDate.getMonth() + 1;
+  const periodYear = startDate.getFullYear();
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Bulletin de Paie - ${reportId}</title>
-        <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: Arial, sans-serif; font-size: 11px; color: #1f2937; margin: 0; padding: 20px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 15px; margin-bottom: 20px; }
-          .header-left h1 { color: #10b981; margin: 0; font-size: 24px; }
-          .header-left .subtitle { color: #6b7280; font-size: 12px; margin-top: 4px; }
-          .header-left .title { font-size: 18px; font-weight: bold; margin-top: 10px; color: #1f2937; }
-          .qr-box { text-align: center; }
-          .qr-box img { border: 2px solid #e2e8f0; padding: 5px; border-radius: 8px; }
-          .qr-box small { display: block; margin-top: 5px; color: #6b7280; font-size: 10px; }
-          .section { margin-bottom: 20px; }
-          .section-title { font-size: 14px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 5px; margin-bottom: 10px; }
-          .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-          .info-box { background: #f9fafb; padding: 10px; border-radius: 6px; border-left: 3px solid #10b981; }
-          .info-box label { font-size: 10px; color: #6b7280; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: bold; }
-          .info-box value { font-size: 13px; color: #1f2937; font-weight: bold; }
-          .highlight-box { background: #ecfdf5; border: 2px solid #10b981; padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
-          .highlight-box .label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
-          .highlight-box .value { font-size: 24px; font-weight: bold; color: #10b981; }
-          .footer { margin-top: 40px; border-top: 2px solid #e5e7eb; padding-top: 15px; }
-          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 6px; margin-bottom: 20px; font-size: 11px; color: #92400e; text-align: center; }
-          .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; }
-          .signature-box { border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 11px; }
-          @media print { body { padding: 0; } .no-print { display: none; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="header-left">
-            <h1>🏨 LA VIDA-LOCA</h1>
-            <div class="subtitle">Hôtel • Resto • Lounge</div>
-            <div class="title">💰 BULLETIN DE PAIE</div>
-            <div class="subtitle">N° ${reportId}</div>
+  const { data: payslips } = await supabase
+    .from('employee_payslips')
+    .select('*, restaurant_employees(first_name, last_name, role)')
+    .eq('site_id', siteId)
+    .eq('period_month', periodMonth)
+    .eq('period_year', periodYear);
+
+  const payslipByEmp = new Map<string, any>();
+  payslips?.forEach(p => payslipByEmp.set(p.employee_id, p));
+
+  const activeEmployees = employees.filter(e => e.is_active !== false);
+  const detailRows = activeEmployees.map(emp => {
+    const p = payslipByEmp.get(emp.id);
+    const base = p ? Number(p.base_salary) : Number(emp.salary || 0);
+    const bonus = p ? Number(p.bonuses || 0) : 0;
+    const ded = p ? Number(p.deductions || 0) : 0;
+    const adv = p ? Number(p.advances || 0) : 0;
+    const net = p ? Number(p.net_salary) : Number(emp.salary || 0);
+    const brut = base + bonus;
+    return `
+      <tr>
+        <td>
+          <strong>${emp.first_name} ${emp.last_name}</strong><br/>
+          <small style="color:#6b7280;">${emp.role || '—'} • EMP${emp.id.slice(0, 6).toUpperCase()}</small>
+        </td>
+        <td style="text-align:right;">${formatMoney(base)} f cfa</td>
+        <td style="text-align:right; color:#059669;">${bonus > 0 ? `+${formatMoney(bonus)}` : '—'}</td>
+        <td style="text-align:right; color:#ea580c;">${adv > 0 ? `-${formatMoney(adv)}` : '—'}</td>
+        <td style="text-align:right; color:#dc2626;">${ded > 0 ? `-${formatMoney(ded)}` : '—'}</td>
+        <td style="text-align:right; font-weight:bold;">${formatMoney(brut)} f cfa</td>
+        <td style="text-align:right; font-weight:bold; color:#059669;">${formatMoney(net)} f cfa</td>
+      </tr>
+    `;
+  }).join('');
+
+  const methodMap: Record<string, { count: number; total: number }> = {};
+  payslips?.forEach(p => {
+    const m = p.payment_method || 'NON DÉFINI';
+    if (!methodMap[m]) methodMap[m] = { count: 0, total: 0 };
+    methodMap[m].count++;
+    methodMap[m].total += Number(p.net_salary || 0);
+  });
+  const methodRows = Object.entries(methodMap).map(([m, d]) => `
+    <tr>
+      <td>${m === 'CASH' ? '💵 Espèces' : m === 'CHECK' ? '📝 Chèque' : m === 'BANK_TRANSFER' ? '🏦 Virement' : m === 'MOBILE_MONEY' ? '📱 Mobile Money' : m}</td>
+      <td style="text-align:center;">${d.count}</td>
+      <td style="text-align:right; font-weight:bold;">${formatMoney(d.total)} FCFA</td>
+    </tr>
+  `).join('');
+
+  const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>État de Paie - ${reportId}</title>
+      <style>
+        @page { size: A4; margin: 12mm; }
+        body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 12px; margin-bottom: 15px; }
+        .header-left h1 { color: #10b981; margin: 0; font-size: 22px; }
+        .header-left .subtitle { color: #6b7280; font-size: 10px; margin-top: 3px; }
+        .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+        .qr-box { text-align: center; }
+        .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+        .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+        .section { margin-bottom: 15px; }
+        .section-title { font-size: 12px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 4px; margin-bottom: 8px; }
+        .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+        .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #10b981; }
+        .info-box label { font-size: 8px; color: #6b7280; display: block; text-transform: uppercase; font-weight: bold; }
+        .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; margin-top: 2px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+        .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
+        .stat-value { font-size: 18px; font-weight: bold; color: #10b981; }
+        .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
+        .stat-card.green { background: #ecfdf5; border-color: #10b981; }
+        .stat-card.green .stat-value { color: #059669; }
+        .stat-card.blue { background: #eff6ff; border-color: #3b82f6; }
+        .stat-card.blue .stat-value { color: #1d4ed8; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+        th { background: #10b981; color: white; padding: 6px; text-align: left; font-size: 9px; }
+        td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+        tr:nth-child(even) { background: #f9fafb; }
+        tfoot td { background: #ecfdf5; font-weight: bold; }
+        .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+        .text-center { text-align: center; }
+        @media print { body { padding: 0; } .no-print { display: none; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div class="header-left">
+          <h1>🏨 LA VIDA-LOCA</h1>
+          <div class="subtitle">Hôtel • Resto • Lounge</div>
+          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+          <div class="subtitle">📞 +226 01 04 11 11</div>
+          <div class="title">💰 ÉTAT DE PAIE GLOBAL</div>
+          <div class="subtitle">N° ${reportId}</div>
+        </div>
+        <div class="qr-box">
+          <img src="${qrUrl}" alt="QR Code" />
+          <small>Document unique<br/>ID: ${reportId}</small>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">📋 Informations de la période</div>
+        <div class="info-grid">
+          <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
+          <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
+          <div class="info-box"><label>Employés</label><value>${payroll.employee_count}</value></div>
+          <div class="info-box"><label>Généré le</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">💰 Synthèse financière</div>
+        <div class="stats-grid">
+          <div class="stat-card green">
+            <div class="stat-value">${formatMoney(payroll.total_amount)} f cfa</div>
+            <div class="stat-label">Montant total net</div>
           </div>
-          <div class="qr-box">
-            <img src="${qrUrl}" alt="QR Code" />
-            <small>ID: ${reportId}</small>
+          <div class="stat-card blue">
+            <div class="stat-value">${payroll.employee_count}</div>
+            <div class="stat-label">Employés payés</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${formatMoney(payroll.total_amount / (payroll.employee_count || 1))} f cfa</div>
+            <div class="stat-label">Salaire moyen</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${Object.keys(methodMap).length}</div>
+            <div class="stat-label">Mode(s) de paiement</div>
           </div>
         </div>
+      </div>
 
-        <div class="section">
-          <div class="section-title">📋 Informations de la période</div>
-          <div class="info-grid">
-            <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
-            <div class="info-box"><label>Nombre d'employés</label><value>${payroll.employee_count}</value></div>
-            <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
-            <div class="info-box"><label>Date de génération</label><value>${new Date().toLocaleDateString('fr-FR')}</value></div>
-          </div>
-        </div>
+      <div class="section">
+        <div class="section-title">👥 Détail nominatif des employés (${activeEmployees.length})</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Employé / Poste</th>
+              <th style="text-align:right;">Base</th>
+              <th style="text-align:right;">Primes</th>
+              <th style="text-align:right;">Avances</th>
+              <th style="text-align:right;">Déduct.</th>
+              <th style="text-align:right;">Brut</th>
+              <th style="text-align:right;">Net</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${detailRows}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>TOTAL GÉNÉRAL</td>
+              <td colspan="5" style="text-align:right;">Net à payer :</td>
+              <td style="text-align:right; color:#059669;">${formatMoney(payroll.total_amount)} FCFA</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
 
-        <div class="highlight-box">
-          <div class="label">MONTANT TOTAL DE LA PAIE</div>
-          <div class="value">${formatMoney(payroll.total_amount)} FCFA</div>
-        </div>
+      <div class="section">
+        <div class="section-title">💳 Répartition par mode de règlement</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Mode de paiement</th>
+              <th style="text-align:center;">Nombre</th>
+              <th style="text-align:right;">Montant</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${methodRows || '<tr><td colspan="3" class="text-center">Aucun détail disponible</td></tr>'}
+          </tbody>
+        </table>
+      </div>
 
-        <div class="footer">
-          <div class="authenticity">🔐 Document certifié unique avec QR code d'authenticité.</div>
-          <div class="signatures">
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Responsable Paie</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-            <div><div class="signature-box"><div style="height: 50px;"></div><div><b>Directeur Général</b></div><div style="font-size: 10px; color: #6b7280;">Nom et signature</div></div></div>
-          </div>
+      <div class="footer">
+        <div class="authenticity">
+          🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité.
         </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
+          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable Paie</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+        </div>
+        <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
+          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • Paie
+        </div>
+      </div>
 
-        <div class="no-print" style="text-align: center; margin-top: 30px;">
-          <button onclick="window.print()" style="padding: 12px 30px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">🖨️ Imprimer</button>
-          <button onclick="window.close()" style="padding: 12px 30px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; margin-left: 10px;">Fermer</button>
-        </div>
-        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-      </body>
-      </html>
-    `);
-    printWindow.document.close();
-  };
+      <div class="no-print" style="text-align: center; margin-top: 20px;">
+        <button onclick="window.print()" style="padding: 10px 25px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
+        <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
+      </div>
+      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+    </body>
+    </html>
+  `);
+  printWindow.document.close();
+};
 
   return (
     <div className="p-4 lg:p-6 space-y-6 app-bg">
