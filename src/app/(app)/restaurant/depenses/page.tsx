@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { 
   RefreshCw, Filter, Settings, Plus, Calendar, DollarSign,
   ShoppingCart, Wallet, Users, TrendingUp, TrendingDown,
-  Edit2, Trash2, X, Search, ChevronDown, Receipt, Lock, AlertTriangle, Building2, Utensils, Printer, FileText, QrCode
+  Edit2, Trash2, X, Search, ChevronDown, Receipt, Lock, AlertTriangle, AlertCircle, Building2, Utensils, Printer, FileText, QrCode
 } from 'lucide-react';
 
 interface Expense {
@@ -110,6 +110,12 @@ export default function DepensesPage() {
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
+  const [availableBalance, setAvailableBalance] = useState<{
+    amount: number;
+    label: string;
+    source: 'MINI_CASH' | 'BANK' | 'NONE';
+  } | null>(null);
+
   const applyPeriod = (period: 'today' | 'week' | 'month' | 'year' | 'custom') => {
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -165,6 +171,29 @@ export default function DepensesPage() {
     }
   }, [siteId, activeTab, startDate, endDate]);
 
+  // ✅ Charger le solde disponible en temps réel (pour le modal Nouvelle Dépense et Édition)
+  useEffect(() => {
+    const loadBalance = async () => {
+      const method = showNewExpenseModal 
+        ? newExpenseForm.payment_method 
+        : editingExpense 
+          ? editForm.payment_method 
+          : null;
+
+      if (!siteId || !method) {
+        setAvailableBalance(null);
+        return;
+      }
+      const check = await checkAvailableBalance(method, 0);
+      setAvailableBalance({
+        amount: check.currentBalance,
+        label: check.label,
+        source: check.source,
+      });
+    };
+    loadBalance();
+  }, [siteId, newExpenseForm.payment_method, editForm.payment_method, showNewExpenseModal, editingExpense]);
+
   const loadExpenses = async () => {
     setLoading(true);
     try {
@@ -201,7 +230,59 @@ export default function DepensesPage() {
     }
   };
 
-    const handleCreateExpense = async (e: React.FormEvent) => {
+  // ✅ Helper : vérifie le solde disponible selon le mode de paiement
+  const checkAvailableBalance = async (paymentMethod: string, amount: number): Promise<{
+    ok: boolean;
+    currentBalance: number;
+    source: 'MINI_CASH' | 'BANK';
+    label: string;
+  }> => {
+    const isMiniCash = ['Espèces', 'Mobile Money'].includes(paymentMethod);
+    const isBank = ['Virement', 'Chèque', 'Carte bancaire'].includes(paymentMethod);
+
+    if (isMiniCash) {
+      const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
+      const currentBalance = Number(bal) || 0;
+      return {
+        ok: amount <= currentBalance,
+        currentBalance,
+        source: 'MINI_CASH',
+        label: 'Mini Caisse',
+      };
+    }
+
+    if (isBank) {
+      const { data: bankAccount } = await supabase
+        .from('bank_accounts')
+        .select('id, bank_name, current_balance')
+        .eq('site_id', siteId)
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!bankAccount) {
+        return {
+          ok: false,
+          currentBalance: 0,
+          source: 'BANK',
+          label: 'Banque (aucun compte actif)',
+        };
+      }
+
+      const currentBalance = Number(bankAccount.current_balance) || 0;
+      return {
+        ok: amount <= currentBalance,
+        currentBalance,
+        source: 'BANK',
+        label: `Banque ${bankAccount.bank_name}`,
+      };
+    }
+
+    return { ok: true, currentBalance: 0, source: 'MINI_CASH', label: 'Non vérifié' };
+  };
+
+  const handleCreateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newExpenseForm.category || !newExpenseForm.amount || !newExpenseForm.description) {
       alert('Veuillez remplir tous les champs obligatoires');
@@ -213,30 +294,24 @@ export default function DepensesPage() {
       return;
     }
 
+    // ✅ VÉRIFICATION UNIQUE DU SOLDE SELON LE MODE DE PAIEMENT
+    const balanceCheck = await checkAvailableBalance(newExpenseForm.payment_method, amount);
+    if (!balanceCheck.ok) {
+      const proceed = confirm(
+        `⚠️ Solde insuffisant dans ${balanceCheck.label} !\n\n` +
+        `💰 Solde actuel : ${balanceCheck.currentBalance.toLocaleString('fr-FR')} f CFA\n` +
+        `💸 Montant : ${amount.toLocaleString('fr-FR')} f CFA\n` +
+        `❌ Déficit : ${(amount - balanceCheck.currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
+        `Voulez-vous quand même valider ? (le solde passera en négatif)`
+      );
+      if (!proceed) return;
+    }
+
     setIsCreating(true);
     try {
-      // 1. Vérification du solde de la mini-caisse pour Espèces et Mobile Money
-      if (newExpenseForm.payment_method === 'Espèces' || newExpenseForm.payment_method === 'Mobile Money') {
-        const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
-        const currentBalance = Number(bal) || 0;
-        if (amount > currentBalance) {
-          const proceed = confirm(
-            `⚠️ Solde mini-caisse insuffisant !\n\n` +
-            `💰 Solde actuel : ${currentBalance.toLocaleString('fr-FR')} f CFA\n` +
-            `💸 Montant : ${amount.toLocaleString('fr-FR')} f CFA\n` +
-            `❌ Déficit : ${(amount - currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
-            `Voulez-vous quand même valider ? (la caisse passera en négatif)`
-          );
-          if (!proceed) {
-            setIsCreating(false);
-            return;
-          }
-        }
-      }
-
       const { data: { user } } = await supabase.auth.getUser();
       
-      // 2. Insertion de la dépense
+      // 1. Insertion de la dépense
       const { data: expenseData, error: expenseError } = await supabase
         .from('expenses')
         .insert({
@@ -258,7 +333,7 @@ export default function DepensesPage() {
 
       if (expenseError) throw expenseError;
 
-      // 3. Création de la dépense dans la mini-caisse (Espèces ou Mobile Money)
+      // 2. Création de la dépense dans la mini-caisse (Espèces ou Mobile Money)
       if (newExpenseForm.payment_method === 'Espèces' || newExpenseForm.payment_method === 'Mobile Money') {
         const { data: existingMiniCash } = await supabase
           .from('mini_cash_expenses')
@@ -281,7 +356,7 @@ export default function DepensesPage() {
               source_table: 'expenses',
               source_id: expenseData.id,
               auto_generated: true,
-              expense_category: newExpenseForm.type, // ex: FIXE ou COURANTE
+              expense_category: newExpenseForm.type,
               expense_payment_method: newExpenseForm.payment_method === 'Espèces' ? 'CASH' : 'MOBILE_MONEY',
               expense_reference: newExpenseForm.reference?.trim() || null,
               notes: newExpenseForm.notes || null
@@ -294,8 +369,8 @@ export default function DepensesPage() {
         }
       }
 
-      // 4. Création de la transaction bancaire (Virement ou Chèque)
-      const bankMethods = ['Virement', 'Chèque'];
+      // 3. Création de la transaction bancaire (Virement, Chèque ou Carte bancaire)
+      const bankMethods = ['Virement', 'Chèque', 'Carte bancaire'];
       if (bankMethods.includes(newExpenseForm.payment_method) && newExpenseForm.reference?.trim()) {
         const { data: bankAccount } = await supabase
           .from('bank_accounts')
@@ -309,17 +384,21 @@ export default function DepensesPage() {
           throw new Error('Aucun compte bancaire actif configuré pour ce site.');
         }
 
+        const txType = newExpenseForm.payment_method === 'Virement' ? 'TRANSFER' 
+          : newExpenseForm.payment_method === 'Chèque' ? 'CHECK' 
+          : 'CARD';
+
         const { error: bankError } = await supabase.from('bank_transactions').insert({
           site_id: siteId,
           bank_account_id: bankAccount.id,
           reference: newExpenseForm.reference.trim(),
-          transaction_type: newExpenseForm.payment_method === 'Virement' ? 'TRANSFER' : 'CHECK',
+          transaction_type: txType,
           direction: 'EXPENSE',
           amount: amount,
           counterparty: newExpenseForm.description,
           description: `Dépense: ${newExpenseForm.description}`,
           transaction_date: newExpenseForm.date,
-          status: 'RECONCILED', // ✅ Directement rapproché
+          status: 'RECONCILED',
           reconciled_at: new Date().toISOString(),
           source_table: 'expenses',
           source_id: expenseData.id,
@@ -336,7 +415,7 @@ export default function DepensesPage() {
           .eq('id', bankAccount.id);
       }
 
-      // 5. Réinitialisation et fin
+      // 4. Réinitialisation et fin
       setNewExpenseForm({
         type: 'COURANTE',
         subtype: 'HOTEL',
@@ -525,6 +604,35 @@ export default function DepensesPage() {
   const handleUpdateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingExpense) return;
+
+    const newAmount = parseFloat(editForm.amount);
+    const oldAmount = Number(editingExpense.amount);
+    const amountChanged = newAmount !== oldAmount;
+    const methodChanged = editForm.payment_method !== editingExpense.payment_method;
+
+    // ✅ Vérification du solde si montant ou mode de paiement changé
+    if (amountChanged || methodChanged) {
+      let deltaAmount = newAmount;
+      if (!methodChanged && amountChanged && newAmount > oldAmount) {
+        deltaAmount = newAmount - oldAmount;
+      } else if (!methodChanged && amountChanged && newAmount < oldAmount) {
+        deltaAmount = 0;
+      }
+
+      if (deltaAmount > 0) {
+        const balanceCheck = await checkAvailableBalance(editForm.payment_method, deltaAmount);
+        if (!balanceCheck.ok) {
+          const proceed = confirm(
+            `⚠️ Solde insuffisant dans ${balanceCheck.label} !\n\n` +
+            `💰 Solde actuel : ${balanceCheck.currentBalance.toLocaleString('fr-FR')} f CFA\n` +
+            `💸 Montant supplémentaire : ${deltaAmount.toLocaleString('fr-FR')} f CFA\n` +
+            `❌ Déficit : ${(deltaAmount - balanceCheck.currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
+            `Voulez-vous quand même valider ?`
+          );
+          if (!proceed) return;
+        }
+      }
+    }
     
     setIsEditing(true);
     try {
@@ -555,55 +663,52 @@ export default function DepensesPage() {
   };
 
   const handleDeleteExpense = async () => {
-  if (!deletingExpense) return;
-  setIsDeleting(true);
-  try {
-    // Supprimer la dépense
-    const { error } = await supabase.from('expenses').delete().eq('id', deletingExpense.id);
-    if (error) throw error;
+    if (!deletingExpense) return;
+    setIsDeleting(true);
+    try {
+      const { error } = await supabase.from('expenses').delete().eq('id', deletingExpense.id);
+      if (error) throw error;
 
-    // ✅ Supprimer la dépense liée dans la mini-caisse
-    await supabase
-      .from('mini_cash_expenses')
-      .delete()
-      .eq('source_table', 'expenses')
-      .eq('source_id', deletingExpense.id);
+      await supabase
+        .from('mini_cash_expenses')
+        .delete()
+        .eq('source_table', 'expenses')
+        .eq('source_id', deletingExpense.id);
 
-    // ✅ Supprimer la transaction bancaire liée (et recréditer le solde si besoin)
-    const { data: existingTx } = await supabase
-      .from('bank_transactions')
-      .select('id, bank_account_id, amount')
-      .eq('source_table', 'expenses')
-      .eq('source_id', deletingExpense.id)
-      .maybeSingle();
+      const { data: existingTx } = await supabase
+        .from('bank_transactions')
+        .select('id, bank_account_id, amount')
+        .eq('source_table', 'expenses')
+        .eq('source_id', deletingExpense.id)
+        .maybeSingle();
 
-    if (existingTx) {
-      await supabase.from('bank_transactions').delete().eq('id', existingTx.id);
-      if (existingTx.bank_account_id) {
-        const { data: account } = await supabase
-          .from('bank_accounts')
-          .select('current_balance')
-          .eq('id', existingTx.bank_account_id)
-          .single();
-        if (account) {
-          await supabase
+      if (existingTx) {
+        await supabase.from('bank_transactions').delete().eq('id', existingTx.id);
+        if (existingTx.bank_account_id) {
+          const { data: account } = await supabase
             .from('bank_accounts')
-            .update({ current_balance: Number(account.current_balance) + Number(existingTx.amount) })
-            .eq('id', existingTx.bank_account_id);
+            .select('current_balance')
+            .eq('id', existingTx.bank_account_id)
+            .single();
+          if (account) {
+            await supabase
+              .from('bank_accounts')
+              .update({ current_balance: Number(account.current_balance) + Number(existingTx.amount) })
+              .eq('id', existingTx.bank_account_id);
+          }
         }
       }
-    }
 
-    setDeletingExpense(null);
-    loadExpenses();
-    alert('✅ Dépense supprimée avec succès !');
-  } catch (error: any) {
-    console.error('Erreur suppression:', error);
-    alert(`Erreur: ${error.message}`);
-  } finally {
-    setIsDeleting(false);
-  }
-};
+      setDeletingExpense(null);
+      loadExpenses();
+      alert('✅ Dépense supprimée avec succès !');
+    } catch (error: any) {
+      console.error('Erreur suppression:', error);
+      alert(`Erreur: ${error.message}`);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1483,6 +1588,29 @@ export default function DepensesPage() {
                 </div>
               </div>
 
+              {/* ✅ Affichage du solde disponible en temps réel */}
+              {availableBalance && (
+                <div className={`rounded-lg p-3 text-xs flex items-start gap-2 border ${
+                  parseFloat(newExpenseForm.amount || '0') > availableBalance.amount
+                    ? 'bg-red-50 border-red-300 text-red-800'
+                    : 'bg-blue-50 border-blue-200 text-blue-800'
+                }`}>
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <div><b>Solde disponible ({availableBalance.label}) :</b> {availableBalance.amount.toLocaleString('fr-FR')} f CFA</div>
+                    {parseFloat(newExpenseForm.amount || '0') > availableBalance.amount ? (
+                      <div className="font-bold mt-1">
+                        ⚠️ Déficit de {(parseFloat(newExpenseForm.amount || '0') - availableBalance.amount).toLocaleString('fr-FR')} f CFA
+                      </div>
+                    ) : (
+                      <div className="mt-1">
+                        ✅ Reste après paiement : {(availableBalance.amount - parseFloat(newExpenseForm.amount || '0')).toLocaleString('fr-FR')} f CFA
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {['Virement', 'Chèque', 'Mobile Money', 'Carte bancaire'].includes(newExpenseForm.payment_method) && (
                 <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
@@ -1838,6 +1966,27 @@ export default function DepensesPage() {
                     <option value="Mobile Money">📱 Mobile Money</option>
                   </select>
                 </div>
+                {availableBalance && (
+                  <div className={`rounded-lg p-3 text-xs flex items-start gap-2 border ${
+                    parseFloat(editForm.amount || '0') > availableBalance.amount
+                      ? 'bg-red-50 border-red-300 text-red-800'
+                      : 'bg-blue-50 border-blue-200 text-blue-800'
+                  }`}>
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div><b>Solde disponible ({availableBalance.label}) :</b> {availableBalance.amount.toLocaleString('fr-FR')} f CFA</div>
+                      {parseFloat(editForm.amount || '0') > availableBalance.amount ? (
+                        <div className="font-bold mt-1">
+                          ⚠️ Déficit de {(parseFloat(editForm.amount || '0') - availableBalance.amount).toLocaleString('fr-FR')} f CFA
+                        </div>
+                      ) : (
+                        <div className="mt-1">
+                          ✅ Reste après paiement : {(availableBalance.amount - parseFloat(editForm.amount || '0')).toLocaleString('fr-FR')} f CFA
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-end">
                   <label className="flex items-center gap-2 cursor-pointer p-3 app-card w-full">
                     <input 

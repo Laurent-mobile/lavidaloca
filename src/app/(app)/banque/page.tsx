@@ -1,6 +1,6 @@
 // src/app/(app)/banque/page.tsx
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useProfile } from '@/hooks/useHotel';
 import {
@@ -383,7 +383,7 @@ export default function BanquePage() {
           <td>${getTransactionTypeLabel(t.transaction_type)}</td>
           <td>${t.description || '—'}${t.counterparty ? `<br/><small style="color:#6b7280;">${t.counterparty}</small>` : ''}</td>
           <td style="text-align:right; color: ${t.direction === 'INCOME' ? '#059669' : '#dc2626'}; font-weight: bold;">
-            ${t.direction === 'INCOME' ? '+' : '-'}${money(t.amount)} F
+            ${t.direction === 'INCOME' ? '+' : '-'}${money(t.amount)} fcfa
           </td>
           <td style="text-align:center;"><span style="color:#059669;">✅</span></td>
         </tr>
@@ -464,15 +464,15 @@ export default function BanquePage() {
           <div class="section-title">💰 Résumé financier</div>
           <div class="stats-grid">
             <div class="stat-card balance">
-              <div class="stat-value">${money(stats.theoreticalBalance)} F</div>
+              <div class="stat-value">${money(stats.theoreticalBalance)} fcfa</div>
               <div class="stat-label">Solde actuel</div>
             </div>
             <div class="stat-card income">
-              <div class="stat-value">${money(totalDeposits)} F</div>
+              <div class="stat-value">${money(totalDeposits)} fcfa</div>
               <div class="stat-label">Total dépôts</div>
             </div>
             <div class="stat-card dot">
-              <div class="stat-value">${money(totalDots)} F</div>
+              <div class="stat-value">${money(totalDots)} fcfa</div>
               <div class="stat-label">🔄 Ravitaillements Mini Caisse</div>
             </div>
             <div class="stat-card">
@@ -539,12 +539,40 @@ export default function BanquePage() {
     countDots: transactions.filter(t => t.source_table === 'mini_cash_dots' && t.direction === 'EXPENSE').length,
   };
 
-  const filteredTransactions = transactions.filter(t => {
-    if (!searchTerm) return true;
-    return t.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (t.counterparty || '').toLowerCase().includes(searchTerm.toLowerCase());
-  });
+  // ✅ Calcul du solde avant / après chaque transaction (tri chronologique)
+  const transactionsWithBalance = useMemo(() => {
+    if (!selectedAccount) return [];
+
+    // Trier par date croissante, puis par created_at pour départager
+    const sorted = [...transactions].sort((a, b) => {
+      const dateA = new Date(a.transaction_date).getTime();
+      const dateB = new Date(b.transaction_date).getTime();
+      if (dateA !== dateB) return dateA - dateB;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
+
+    let runningBalance = Number(selectedAccount.opening_balance || 0);
+    const withBalance = sorted.map(t => {
+      const before = runningBalance;
+      const amount = Number(t.amount || 0);
+      runningBalance = t.direction === 'INCOME' ? before + amount : before - amount;
+      return {
+        ...t,
+        balance_before: before,
+        balance_after: runningBalance,
+      };
+    });
+
+    // Ré-afficher en ordre décroissant (plus récent en haut) comme avant
+    return withBalance.reverse();
+  }, [transactions, selectedAccount]);
+
+const filteredTransactions = transactionsWithBalance.filter(t => {
+  if (!searchTerm) return true;
+  return t.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (t.counterparty || '').toLowerCase().includes(searchTerm.toLowerCase());
+});
 
   if (profileLoading) {
     return (
@@ -711,76 +739,85 @@ export default function BanquePage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50/50 text-xs uppercase app-text-secondary font-semibold border-b border-[var(--app-border)]">
-                <tr>
-                  <th className="px-4 py-3 text-left">Date</th>
-                  <th className="px-4 py-3 text-left">Type</th>
-                  <th className="px-4 py-3 text-left">Référence</th>
-                  <th className="px-4 py-3 text-left">Description</th>
-                  <th className="px-4 py-3 text-right">Montant</th>
-                  <th className="px-4 py-3 text-center">Statut</th>
-                  <th className="px-4 py-3 text-center">Actions</th>
-                </tr>
-              </thead>
+  <tr>
+    <th className="px-4 py-3 text-left">Date</th>
+    <th className="px-4 py-3 text-left">Type</th>
+    <th className="px-4 py-3 text-left">Référence</th>
+    <th className="px-4 py-3 text-left">Description</th>
+    <th className="px-4 py-3 text-right">Solde avant</th>
+    <th className="px-4 py-3 text-right">Montant</th>
+    <th className="px-4 py-3 text-right">Solde après</th>
+    <th className="px-4 py-3 text-center">Statut</th>
+    <th className="px-4 py-3 text-center">Actions</th>
+  </tr>
+</thead>
               <tbody className="divide-y divide-[var(--app-border)]">
                 {filteredTransactions.map(trans => {
-                  const isDot = trans.source_table === 'mini_cash_dots';
-                  return (
-                    <tr key={trans.id} className={`hover:bg-black/5 transition-colors ${isDot ? 'bg-purple-50/40' : ''}`}>
-                      <td className="px-4 py-3 app-text-secondary">
-                        {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
-                          trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                        }`}>
-                          {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
-                          {getTransactionTypeLabel(trans.transaction_type)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="app-text flex items-center gap-1.5">
-                          {isDot && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
-                              🔄 RAVITAILLEMENT
-                            </span>
-                          )}
-                          {trans.description}
-                        </div>
-                        {trans.counterparty && <div className="text-xs app-text-muted">{trans.counterparty}</div>}
-                        {isDot && (
-                          <div className="text-[10px] text-purple-600 font-medium mt-0.5">
-                            ✅ Auto-rapproché — Mini caisse
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
-                          {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {/* ✅ Badge unique : Rapprochée */}
-                        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
-                          <CheckCircle className="w-3 h-3" /> Rapprochée
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => handlePrintTransaction(trans)}
-                            className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
-                            title="Imprimer le reçu PDF"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+  const isDot = trans.source_table === 'mini_cash_dots';
+  return (
+    <tr key={trans.id} className={`hover:bg-black/5 transition-colors ${isDot ? 'bg-purple-50/40' : ''}`}>
+      <td className="px-4 py-3 app-text-secondary">
+        {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
+      </td>
+      <td className="px-4 py-3">
+        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
+          trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+        }`}>
+          {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
+          {getTransactionTypeLabel(trans.transaction_type)}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
+      </td>
+      <td className="px-4 py-3">
+        <div className="app-text flex items-center gap-1.5">
+          {isDot && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
+              🔄 RAVITAILLEMENT
+            </span>
+          )}
+          {trans.description}
+        </div>
+        {trans.counterparty && <div className="text-xs app-text-muted">{trans.counterparty}</div>}
+        {isDot && (
+          <div className="text-[10px] text-purple-600 font-medium mt-0.5">
+            ✅ Auto-rapproché — Mini caisse
+          </div>
+        )}
+      </td>
+      {/* ✅ NOUVEAU : Solde avant */}
+      <td className="px-4 py-3 text-right text-xs app-text-secondary font-mono">
+        {Number(trans.balance_before).toLocaleString('fr-FR')} FCFA
+      </td>
+      <td className="px-4 py-3 text-right">
+        <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
+          {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
+        </span>
+      </td>
+      {/* ✅ NOUVEAU : Solde après */}
+      <td className="px-4 py-3 text-right text-sm font-bold app-text font-mono">
+        {Number(trans.balance_after).toLocaleString('fr-FR')} FCFA
+      </td>
+      <td className="px-4 py-3 text-center">
+        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
+          <CheckCircle className="w-3 h-3" /> Rapprochée
+        </span>
+      </td>
+      <td className="px-4 py-3 text-center">
+        <div className="flex items-center justify-center gap-1">
+          <button
+            onClick={() => handlePrintTransaction(trans)}
+            className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
+            title="Imprimer le reçu PDF"
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+})}
               </tbody>
             </table>
           </div>
