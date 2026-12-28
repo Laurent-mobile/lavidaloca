@@ -516,7 +516,7 @@ export default function CommandesFournisseursPage() {
               <tr style="background:#f5f3ff; font-weight:bold;">
                 <td>TOTAL</td>
                 <td style="text-align:center;">${filteredOrders.length}</td>
-                <td style="text-align:right;">${formatMoney(filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0))} F</td>
+                <td style="text-align:right;">${formatMoney(filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0))} FCFA</td>
                 <td style="text-align:right;">${formatMoney(paidTotal)} FCFA</td>
                 <td style="text-align:right;">${formatMoney(unpaidTotal + partialTotal)} FCFA</td>
                 <td style="text-align:right;">${filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0) > 0 ? ((paidTotal / filteredOrders.reduce((s, o) => s + (o.total_amount || 0), 0)) * 100).toFixed(1) : 0}%</td>
@@ -591,7 +591,7 @@ export default function CommandesFournisseursPage() {
           <td style="text-align:center; font-weight: bold;">${item.quantity}</td>
           <td style="text-align:center; color:#059669; font-weight: bold;">${item.received_quantity || 0}</td>
           <td style="text-align:center; color:${remaining > 0 ? '#dc2626' : '#059669'}; font-weight: bold;">${remaining}</td>
-          <td style="text-align:right;">${formatMoney(item.unit_price || 0)} F</td>
+          <td style="text-align:right;">${formatMoney(item.unit_price || 0)} FCFA</td>
           <td style="text-align:right; font-weight: bold;">${formatMoney(item.total_price || 0)} FCFA</td>
           <td style="text-align:center;">
             <div style="background:#e5e7eb; border-radius:4px; height:8px; width:100%; display:inline-block;">
