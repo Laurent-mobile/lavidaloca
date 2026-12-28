@@ -89,14 +89,24 @@ export default function ReservationModal({ siteId, isOpen, onClose, onSuccess, p
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
 
-  useEffect(() => {
+ useEffect(() => {
   if (isOpen) {
     setIsOnline(navigator.onLine);
     loadData();
     const today = new Date().toISOString().split('T')[0];
     const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 
+    // ✅ RESET COMPLET À CHAQUE OUVERTURE
+    setError('');
+    setConflictReservation(null);
+    setResolutionMotif('');
+    setResolutionAction('CHANGE_ROOM');
+    setShowNewCustomerForm(false);
+    setShowCustomerHistory(false);
+    setRoomReservations([]);
+
     if (editingReservation) {
+      // Mode édition
       setMode('RESERVATION');
       setForm({
         customer_id: editingReservation.customer_id || '',
@@ -109,20 +119,50 @@ export default function ReservationModal({ siteId, isOpen, onClose, onSuccess, p
         nightly_rate: editingReservation.nightly_rate || 0,
         deposit: editingReservation.deposit || 0,
         notes: editingReservation.notes || '',
-        // ✅ NOUVEAU : Récupérer les champs de réduction
         discount_percent: Number(editingReservation.discount_percent) || 0,
         discount_reason: editingReservation.discount_reason || '',
       });
+      setLockedRoom(null);   // ✅ Reset lockedRoom en mode édition
       if (editingReservation.room_id) {
         hydrateRoom(editingReservation.room_id);
       }
+    } else if (preselectRoomId) {
+      // ✅ Mode nouvelle réservation AVEC chambre pré-sélectionnée
+      setMode('RESERVATION');
+      setLockedRoom(null);   // ✅ Reset AVANT hydrate
+      setForm({
+        customer_id: '',
+        room_category_id: '',
+        room_id: '',
+        check_in_date: today,
+        check_out_date: tomorrow,
+        adults: 1,
+        children: 0,
+        nightly_rate: 0,
+        deposit: 0,
+        notes: '',
+        discount_percent: 0,
+        discount_reason: '',
+      });
+      hydrateRoom(preselectRoomId);
     } else {
-      setForm(prev => ({ ...prev, check_in_date: today, check_out_date: tomorrow }));
+      // ✅ Mode nouvelle réservation SANS pré-sélection
       setMode('RESERVATION');
       setLockedRoom(null);
-      setConflictReservation(null);
-      setResolutionMotif('');
-      if (preselectRoomId) hydrateRoom(preselectRoomId);
+      setForm({
+        customer_id: '',
+        room_category_id: '',
+        room_id: '',
+        check_in_date: today,
+        check_out_date: tomorrow,
+        adults: 1,
+        children: 0,
+        nightly_rate: 0,
+        deposit: 0,
+        notes: '',
+        discount_percent: 0,
+        discount_reason: '',
+      });
     }
   }
 }, [isOpen, preselectRoomId, editingReservation]);
@@ -396,196 +436,275 @@ export default function ReservationModal({ siteId, isOpen, onClose, onSuccess, p
     setNewCustomer({ ...EMPTY_NEW_CUSTOMER });
     setSignatureDirty(false);
   };
-// ✅ Génère un numéro unique en incrémentant le dernier existant
+// ✅ Génère un numéro unique côté base (atomique, pas de race condition)
 const generateReservationNumber = async (): Promise<string> => {
-  const year = new Date().getFullYear();
-  const { data: last } = await supabase
+  const { data, error } = await supabase.rpc('generate_reservation_number', {
+    p_site_id: siteId
+  });
+  if (error || !data) {
+    console.error('Erreur génération numéro:', error);
+    // Fallback : timestamp en cas d'échec RPC
+    return `RES-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+  }
+  return data;
+};
+// ==================== SOUMISSION RÉSERVATION ====================
+const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setLoading(true);
+  setError('');
+
+  // ── 1. VALIDATIONS ──────────────────────────────────────────────
+  if (!form.customer_id || !form.room_category_id || !form.check_in_date) {
+    setError('Veuillez remplir client, catégorie et date d\'arrivée.');
+    setLoading(false);
+    return;
+  }
+  const isWalkIn = mode === 'WALK_IN' && !editingReservation;
+  if (!isWalkIn && !form.check_out_date) {
+    setError('Date de départ obligatoire.');
+    setLoading(false);
+    return;
+  }
+  if (!isWalkIn && new Date(form.check_out_date) <= new Date(form.check_in_date)) {
+    setError('La date de départ doit être postérieure à l\'arrivée.');
+    setLoading(false);
+    return;
+  }
+
+  // ── 2. DÉTERMINER LA CHAMBRE ────────────────────────────────────
+  let roomId = form.room_id;
+  let roomNumber = lockedRoom?.number || '';
+  if (!roomId) {
+    const { data: availableRoom } = await supabase
+      .from('rooms')
+      .select('id, number')
+      .eq('site_id', siteId)
+      .eq('category_id', form.room_category_id)
+      .eq('status', 'VACANT')
+      .order('number')
+      .limit(1)
+      .maybeSingle();
+    if (!availableRoom) {
+      setError('Aucune chambre libre dans cette catégorie.');
+      setLoading(false);
+      return;
+    }
+    roomId = availableRoom.id;
+    roomNumber = availableRoom.number;
+  }
+
+  // ── 3. DÉTECTION DE CONFLIT ─────────────────────────────────────
+  const { data: existingRes } = await supabase
     .from('reservations')
-    .select('number')
+    .select('id, number, room_id, check_in_date, check_out_date, status, customer_id, customers(last_name, first_name), notes')
     .eq('site_id', siteId)
-    .like('number', `RES-${year}-%`)
-    .order('number', { ascending: false })
-    .limit(1)
+    .eq('room_id', roomId)
+    .in('status', ['CONFIRMED', 'CHECKED_IN'])
+    .lte('check_in_date', isWalkIn ? form.check_in_date : form.check_out_date)
+    .gte('check_out_date', form.check_in_date)
+    .neq('id', editingReservation?.id || 'none')
     .maybeSingle();
 
-  let seq = 1;
-  if (last?.number) {
-    const match = last.number.match(/(\d+)$/);
-    if (match) seq = parseInt(match[1], 10) + 1;
-  }
-  return `RES-${year}-${String(seq).padStart(4, '0')}`; // ex: RES-2026-0042
-};
-  // ==================== SOUMISSION RÉSERVATION ====================
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
+  const newIn = form.check_in_date;
+  const newOut = isWalkIn ? form.check_in_date : form.check_out_date;
 
-    if (!form.customer_id || !form.room_category_id || !form.check_in_date) {
-      setError('Veuillez remplir client, catégorie et date d\'arrivée.'); setLoading(false); return;
-    }
-    const isWalkIn = mode === 'WALK_IN' && !editingReservation;
-    if (!isWalkIn && !form.check_out_date) { setError('Date de départ obligatoire.'); setLoading(false); return; }
-    if (!isWalkIn && new Date(form.check_out_date) <= new Date(form.check_in_date)) {
-      setError('La date de départ doit être postérieure à l\'arrivée.'); setLoading(false); return;
+  const hasConflict = existingRes && (
+    (existingRes.check_in_date < newOut && existingRes.check_out_date > newIn) ||
+    (existingRes.check_out_date === newIn || existingRes.check_in_date === newOut)
+  );
+
+  let conflictMotifText = '';
+
+  if (hasConflict) {
+    setConflictReservation(existingRes);
+    if (!resolutionMotif.trim()) {
+      setError('⚠️ Conflit détecté. Veuillez choisir une action de résolution et fournir un motif obligatoire.');
+      setLoading(false);
+      return;
     }
 
-    let roomId = form.room_id;
-    let roomNumber = lockedRoom?.number || '';
-    if (!roomId) {
-      const { data: availableRoom } = await supabase.from('rooms')
-        .select('id, number').eq('site_id', siteId).eq('category_id', form.room_category_id)
-        .eq('status', 'VACANT').order('number').limit(1).maybeSingle();
-      if (!availableRoom) { setError('Aucune chambre libre dans cette catégorie.'); setLoading(false); return; }
-      roomId = availableRoom.id; roomNumber = availableRoom.number;
-    }
+    conflictMotifText = `RÉSOLU CONFLIT : ${resolutionMotif} (Nouvelle résa: ${isWalkIn ? 'Walk-in' : `${formatDateFr(newIn)} au ${formatDateFr(newOut)}`})`;
 
-    const { data: existingRes } = await supabase.from('reservations')
-      .select('id, number, room_id, check_in_date, check_out_date, status, customer_id, customers(last_name, first_name), notes')
-      .eq('site_id', siteId)
-      .eq('room_id', roomId)
-      .in('status', ['CONFIRMED', 'CHECKED_IN'])
-      .lte('check_in_date', isWalkIn ? form.check_in_date : form.check_out_date)
-      .gte('check_out_date', form.check_in_date)
-      .neq('id', editingReservation?.id || 'none')
-      .maybeSingle();
-
-    const newIn = form.check_in_date;
-    const newOut = isWalkIn ? form.check_in_date : form.check_out_date;
-
-    const hasConflict = existingRes && (
-      (existingRes.check_in_date < newOut && existingRes.check_out_date > newIn) ||
-      (existingRes.check_out_date === newIn || existingRes.check_in_date === newOut)
-    );
-
-    let conflictMotifText = '';
-
-    if (hasConflict) {
-      setConflictReservation(existingRes);
-      if (!resolutionMotif.trim()) {
-        setError('⚠️ Conflit détecté. Veuillez choisir une action de résolution et fournir un motif obligatoire.');
+    if (resolutionAction === 'CANCEL_EXISTING') {
+      const { error: cancelErr } = await supabase
+        .from('reservations')
+        .update({
+          status: 'CANCELLED',
+          notes: `${existingRes.notes ? existingRes.notes + ' | ' : ''}${conflictMotifText}`
+        })
+        .eq('id', existingRes.id);
+      if (cancelErr) {
+        setError(`Erreur annulation ancienne réservation: ${cancelErr.message}`);
         setLoading(false);
         return;
       }
-
-      conflictMotifText = `RÉSOLU CONFLIT : ${resolutionMotif} (Nouvelle résa: ${isWalkIn ? 'Walk-in' : `${formatDateFr(newIn)} au ${formatDateFr(newOut)}`})`;
-
-      if (resolutionAction === 'CANCEL_EXISTING') {
-        const { error: cancelErr } = await supabase.from('reservations').update({
-          status: 'CANCELLED',
-          notes: `${existingRes.notes ? existingRes.notes + ' | ' : ''}${conflictMotifText}`
-        }).eq('id', existingRes.id);
-        if (cancelErr) { setError(`Erreur annulation ancienne réservation: ${cancelErr.message}`); setLoading(false); return; }
-      } else if (resolutionAction === 'CHANGE_ROOM') {
-        if (roomId === existingRes.room_id) {
-          setError('Vous avez choisi "Changer de chambre", mais la chambre sélectionnée est la même. Veuillez en sélectionner une autre.');
-          setLoading(false);
-          return;
-        }
+    } else if (resolutionAction === 'CHANGE_ROOM') {
+      if (roomId === existingRes.room_id) {
+        setError('Vous avez choisi "Changer de chambre", mais la chambre sélectionnée est la même. Veuillez en sélectionner une autre.');
+        setLoading(false);
+        return;
       }
-    } else {
-      setConflictReservation(null);
-      setResolutionMotif('');
     }
-
-    // ✅ Calculs financiers avec réduction
-    const nights = isWalkIn ? 1 : Math.ceil((new Date(form.check_out_date).getTime() - new Date(form.check_in_date).getTime()) / 86400000);
-    const baseTotal = nights * form.nightly_rate;
-    const discountAmount = baseTotal * (Number(form.discount_percent || 0) / 100);
-    const finalTotal = baseTotal - discountAmount;
-
-    const { data: { user } } = await supabase.auth.getUser();
-    // ✅ APRÈS : numéro séquentiel (ou timestamp en mode hors-ligne)
-let reservationNumber = editingReservation?.number || '';
-if (!reservationNumber) {
-  reservationNumber = isOnline
-    ? await generateReservationNumber()
-    : `RES-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
-}
-
-    const reservationData = {
-      site_id: siteId, number: reservationNumber, customer_id: form.customer_id,
-      room_category_id: form.room_category_id, room_id: roomId,
-      check_in_date: form.check_in_date, check_out_date: isWalkIn ? form.check_in_date : form.check_out_date,
-      adults: form.adults, children: form.children, nightly_rate: form.nightly_rate,
-      total_amount: finalTotal,                // ✅ Total après réduction
-      original_total: baseTotal,               // ✅ Prix avant réduction (traçabilité)
-      discount_percent: form.discount_percent || 0, // ✅ Pourcentage
-      discount_amount: discountAmount,         // ✅ Montant de la réduction
-      discount_reason: form.discount_reason || null, // ✅ Motif
-      deposit: form.deposit,
-      status: isWalkIn ? 'CHECKED_IN' : (editingReservation?.status || 'CONFIRMED'),
-      notes: form.notes ? (conflictMotifText ? `${form.notes} | ${conflictMotifText}` : form.notes) : conflictMotifText,
-    };
-
-    if (!isOnline) {
-      try {
-        if (editingReservation) {
-          await addToOutbox({ type: 'UPDATE', table: 'reservations', data: { ...reservationData, id: editingReservation.id } });
-        } else {
-          await addToOutbox({ type: 'INSERT', table: 'reservations', data: reservationData });
-          const newRoomStatus = isWalkIn ? 'OCCUPIED' : (form.check_in_date <= new Date().toISOString().split('T')[0] ? 'RESERVED' : null);
-          if (newRoomStatus) await addToOutbox({ type: 'UPDATE', table: 'rooms', data: { id: roomId, status: newRoomStatus } });
-          if (isWalkIn) {
-            await addToOutbox({ type: 'INSERT', table: 'stays', data: { room_id: roomId, customer_id: form.customer_id, check_in_at: new Date().toISOString(), status: 'IN_HOUSE', folio_balance: 0, nightly_rate: form.nightly_rate } });
-          }
-        }
-        setLoading(false); onSuccess(); onClose(); return;
-      } catch (err: any) { setError(`Erreur hors-ligne: ${err.message}`); setLoading(false); return; }
-    }
-
-    if (editingReservation) {
-      const { error: updateError } = await supabase.from('reservations').update(reservationData).eq('id', editingReservation.id);
-      if (updateError) { setError(`Erreur modification: ${updateError.message}`); setLoading(false); return; }
-      alert(`✅ Réservation ${reservationNumber} modifiée avec succès !`);
-    } else {
-      // ✅ APRÈS : 3 tentatives si le numéro est pris (course entre deux postes)
-let createdRes: any = null;
-let resError: any = null;
-
-for (let attempt = 0; attempt < 3; attempt++) {
-  const { data, error } = await supabase
-    .from('reservations')
-    .insert({ ...reservationData, number: reservationNumber })
-    .select('id')
-    .single();
-
-  if (!error) { createdRes = data; break; }
-  resError = error;
-
-  if (error.code === '23505') {
-    // Doublon → on régénère et on réessaie
-    reservationNumber = await generateReservationNumber();
-    continue;
+  } else {
+    setConflictReservation(null);
+    setResolutionMotif('');
   }
-  break; // autre erreur → on sort
-}
 
-if (!createdRes) {
-  setError(`Erreur réservation: ${resError?.message}`);
-  setLoading(false);
-  return;
-}
+  // ── 4. CALCULS FINANCIERS ───────────────────────────────────────
+  const nights = isWalkIn
+    ? 1
+    : Math.ceil((new Date(form.check_out_date).getTime() - new Date(form.check_in_date).getTime()) / 86400000);
+  const baseTotal = nights * form.nightly_rate;
+  const discountAmount = baseTotal * (Number(form.discount_percent || 0) / 100);
+  const finalTotal = baseTotal - discountAmount;
 
-      if (isWalkIn) {
-        const { error: stayErr } = await supabase.from('stays').insert({
-          room_id: roomId, customer_id: form.customer_id, reservation_id: createdRes.id,
-          check_in_at: new Date().toISOString(), status: 'IN_HOUSE', folio_balance: 0, nightly_rate: form.nightly_rate,
-        });
-        if (stayErr) { setError(`Réservation créée mais check-in échoué: ${stayErr.message}`); setLoading(false); return; }
-        await supabase.from('rooms').update({ status: 'OCCUPIED' }).eq('id', roomId);
-        alert(`✅ Check-in direct effectué !\nChambre ${roomNumber} occupée.`);
-      } else if (form.check_in_date <= new Date().toISOString().split('T')[0]) {
-        await supabase.from('rooms').update({ status: 'RESERVED' }).eq('id', roomId);
-        alert(`✅ Réservation ${reservationNumber} créée — chambre ${roomNumber} marquée Réservée.`);
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // ── 5. NUMÉRO DE RÉSERVATION (généré côté base) ─────────────────
+  let reservationNumber = editingReservation?.number || '';
+  if (!reservationNumber) {
+    if (isOnline) {
+      const { data: numData, error: numErr } = await supabase.rpc('generate_reservation_number', {
+        p_site_id: siteId,
+      });
+      if (numErr || !numData) {
+        console.error('Erreur génération numéro:', numErr);
+        // Fallback timestamp si la RPC échoue
+        reservationNumber = `RES-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
       } else {
-        alert(`✅ Réservation ${reservationNumber} enregistrée pour le ${formatDateFr(form.check_in_date)}.\nLa chambre ${roomNumber} reste Libre jusqu'à l'arrivée.`);
+        reservationNumber = numData;
       }
+    } else {
+      reservationNumber = `RES-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+    }
+  }
+
+  // ── 6. CONSTRUCTION DU PAYLOAD ──────────────────────────────────
+  const reservationData = {
+    site_id: siteId,
+    number: reservationNumber,
+    customer_id: form.customer_id,
+    room_category_id: form.room_category_id,
+    room_id: roomId,
+    check_in_date: form.check_in_date,
+    check_out_date: isWalkIn ? form.check_in_date : form.check_out_date,
+    adults: form.adults,
+    children: form.children,
+    nightly_rate: form.nightly_rate,
+    total_amount: finalTotal,
+    original_total: baseTotal,
+    discount_percent: form.discount_percent || 0,
+    discount_amount: discountAmount,
+    discount_reason: form.discount_reason || null,
+    deposit: form.deposit,
+    status: isWalkIn ? 'CHECKED_IN' : (editingReservation?.status || 'CONFIRMED'),
+    notes: form.notes
+      ? (conflictMotifText ? `${form.notes} | ${conflictMotifText}` : form.notes)
+      : conflictMotifText,
+  };
+
+  // ── 7. MODE HORS-LIGNE ──────────────────────────────────────────
+  if (!isOnline) {
+    try {
+      if (editingReservation) {
+        await addToOutbox({
+          type: 'UPDATE',
+          table: 'reservations',
+          data: { ...reservationData, id: editingReservation.id },
+        });
+      } else {
+        await addToOutbox({ type: 'INSERT', table: 'reservations', data: reservationData });
+        const newRoomStatus = isWalkIn
+          ? 'OCCUPIED'
+          : (form.check_in_date <= new Date().toISOString().split('T')[0] ? 'RESERVED' : null);
+        if (newRoomStatus) {
+          await addToOutbox({ type: 'UPDATE', table: 'rooms', data: { id: roomId, status: newRoomStatus } });
+        }
+        if (isWalkIn) {
+          await addToOutbox({
+            type: 'INSERT',
+            table: 'stays',
+            data: {
+              room_id: roomId,
+              customer_id: form.customer_id,
+              check_in_at: new Date().toISOString(),
+              status: 'IN_HOUSE',
+              folio_balance: 0,
+              nightly_rate: form.nightly_rate,
+            },
+          });
+        }
+      }
+      setLoading(false);
+      onSuccess();
+      onClose();
+      return;
+    } catch (err: any) {
+      setError(`Erreur hors-ligne: ${err.message}`);
+      setLoading(false);
+      return;
+    }
+  }
+
+  // ── 8. MODE EN LIGNE ────────────────────────────────────────────
+  if (editingReservation) {
+    // === MODIFICATION ===
+    const { error: updateError } = await supabase
+      .from('reservations')
+      .update(reservationData)
+      .eq('id', editingReservation.id);
+    if (updateError) {
+      setError(`Erreur modification: ${updateError.message}`);
+      setLoading(false);
+      return;
+    }
+    alert(`✅ Réservation ${reservationNumber} modifiée avec succès !`);
+  } else {
+    // === CRÉATION ===
+    const { data: createdRes, error: resError } = await supabase
+      .from('reservations')
+      .insert(reservationData)
+      .select('id')
+      .single();
+
+    if (resError || !createdRes) {
+      setError(`Erreur réservation: ${resError?.message || 'Échec insertion'}`);
+      setLoading(false);
+      return;
     }
 
-    await new Promise(r => setTimeout(r, 400));
-    setLoading(false); onSuccess(); onClose();
-  };
+    if (isWalkIn) {
+      const { error: stayErr } = await supabase.from('stays').insert({
+        room_id: roomId,
+        customer_id: form.customer_id,
+        reservation_id: createdRes.id,
+        check_in_at: new Date().toISOString(),
+        status: 'IN_HOUSE',
+        folio_balance: 0,
+        nightly_rate: form.nightly_rate,
+      });
+      if (stayErr) {
+        setError(`Réservation créée mais check-in échoué: ${stayErr.message}`);
+        setLoading(false);
+        return;
+      }
+      await supabase.from('rooms').update({ status: 'OCCUPIED' }).eq('id', roomId);
+      alert(`✅ Check-in direct effectué !\nChambre ${roomNumber} occupée.`);
+    } else if (form.check_in_date <= new Date().toISOString().split('T')[0]) {
+      await supabase.from('rooms').update({ status: 'RESERVED' }).eq('id', roomId);
+      alert(`✅ Réservation ${reservationNumber} créée — chambre ${roomNumber} marquée Réservée.`);
+    } else {
+      alert(`✅ Réservation ${reservationNumber} enregistrée pour le ${formatDateFr(form.check_in_date)}.\nLa chambre ${roomNumber} reste Libre jusqu'à l'arrivée.`);
+    }
+  }
+
+  // ── 9. FIN ──────────────────────────────────────────────────────
+  await new Promise(r => setTimeout(r, 400));
+  setLoading(false);
+  onSuccess();
+  onClose();
+};
 
   if (!isOpen) return null;
 

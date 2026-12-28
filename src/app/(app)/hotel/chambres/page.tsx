@@ -521,15 +521,16 @@ const cancelReservation = async (res: any) => {
                       <button
                         key={room.id}
                         onClick={() => {
-                          if (ds === 'VACANT') {
-                            setReservationRoomId(room.id);
-                            setIsModalOpen(true);
-                          } else {
-                            setSelectedRoom({ ...room, status: ds });
-                            setSelectedReservation(todayResMap.get(room.id) || null);
-                            setIsRoomModalOpen(true);
-                          }
-                        }}
+  if (ds === 'VACANT') {
+    setReservationRoomId(room.id);
+    setEditingReservation(null);   // ✅ AJOUT : forcer mode nouvelle réservation
+    setIsModalOpen(true);
+  } else {
+    setSelectedRoom({ ...room, status: ds });
+    setSelectedReservation(todayResMap.get(room.id) || null);
+    setIsRoomModalOpen(true);
+  }
+}}
                         onContextMenu={(e) => { e.preventDefault(); setMaintenanceRoomId(room.id); setIsMaintenanceOpen(true); }}
                         className={`rounded-lg border-2 p-2 text-left hover:shadow-md transition-all cursor-pointer relative ${cfg.color} ${
                           isBoss ? 'ring-2 ring-red-500 ring-offset-1' : isVip ? 'ring-2 ring-purple-500 ring-offset-1' : ''
@@ -782,22 +783,22 @@ const cancelReservation = async (res: any) => {
 
         {/* Modals */}
         <ReservationModal
-          siteId={profileSiteId}
-          isOpen={isModalOpen}
-          editingReservation={editingReservation}
-          preselectRoomId={!editingReservation ? reservationRoomId : undefined}
-          onClose={() => {
-            setIsModalOpen(false);
-            setReservationRoomId(undefined);
-            setEditingReservation(null);
-          }}
-          onSuccess={() => {
-            setReservationRoomId(undefined);
-            setEditingReservation(null);
-            setRefreshKey(k => k + 1);
-            setIsModalOpen(false);
-          }}
-        />
+  siteId={profileSiteId}
+  isOpen={isModalOpen}
+  editingReservation={editingReservation}
+  preselectRoomId={!editingReservation ? reservationRoomId : undefined}
+  onClose={() => {
+    setIsModalOpen(false);
+    setReservationRoomId(undefined);   // ✅ Reset
+    setEditingReservation(null);        // ✅ Reset
+  }}
+  onSuccess={() => {
+    setReservationRoomId(undefined);   // ✅ Reset
+    setEditingReservation(null);        // ✅ Reset
+    setRefreshKey(k => k + 1);
+    setIsModalOpen(false);
+  }}
+/>
         <RoomActionModal
           siteId={profileSiteId}
           room={selectedRoom}
