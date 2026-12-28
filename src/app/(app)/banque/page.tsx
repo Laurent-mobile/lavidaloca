@@ -38,6 +38,8 @@ interface BankTransaction {
   notes: string;
   reconciled_at?: string;
   created_at: string;
+  balance_before?: number;
+  balance_after?: number;
 }
 
 const money = (n: number) => Number(n || 0).toLocaleString('fr-FR');
@@ -62,7 +64,6 @@ export default function BanquePage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
 
-  // ✅ Onglet 'pending' SUPPRIMÉ — tout est rapproché automatiquement
   const [activeTab, setActiveTab] = useState<'all' | 'reconciled' | 'deposits' | 'dots'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -86,6 +87,15 @@ export default function BanquePage() {
     transaction_date: new Date().toISOString().split('T')[0],
     notes: ''
   });
+
+  // ✅ Génère une référence unique de dépôt : DEP-YYYYMMDD-HHMMSS
+  const generateDepositReference = () => {
+    const now = new Date();
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return `DEP-${date}-${time}`;
+  };
 
   useEffect(() => {
     if (siteId) {
@@ -183,7 +193,6 @@ export default function BanquePage() {
     setLoading(true);
     try {
       const amount = parseFloat(depositForm.amount);
-      // ✅ Tous les dépôts sont immédiatement rapprochés (statut RECONCILED)
       const { error: transError } = await supabase.from('bank_transactions').insert({
         site_id: siteId,
         bank_account_id: selectedAccountId,
@@ -531,7 +540,6 @@ export default function BanquePage() {
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
   const stats = {
     theoreticalBalance: selectedAccount?.current_balance || 0,
-    // ✅ Plus de PENDING — tout est rapproché
     reconciledCount: transactions.filter(t => t.status === 'RECONCILED').length,
     totalTransactions: transactions.length,
     totalDeposits: transactions.filter(t => t.direction === 'INCOME').reduce((sum, t) => sum + Number(t.amount), 0),
@@ -543,7 +551,6 @@ export default function BanquePage() {
   const transactionsWithBalance = useMemo(() => {
     if (!selectedAccount) return [];
 
-    // Trier par date croissante, puis par created_at pour départager
     const sorted = [...transactions].sort((a, b) => {
       const dateA = new Date(a.transaction_date).getTime();
       const dateB = new Date(b.transaction_date).getTime();
@@ -563,16 +570,15 @@ export default function BanquePage() {
       };
     });
 
-    // Ré-afficher en ordre décroissant (plus récent en haut) comme avant
     return withBalance.reverse();
   }, [transactions, selectedAccount]);
 
-const filteredTransactions = transactionsWithBalance.filter(t => {
-  if (!searchTerm) return true;
-  return t.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (t.counterparty || '').toLowerCase().includes(searchTerm.toLowerCase());
-});
+  const filteredTransactions = transactionsWithBalance.filter(t => {
+    if (!searchTerm) return true;
+    return t.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (t.counterparty || '').toLowerCase().includes(searchTerm.toLowerCase());
+  });
 
   if (profileLoading) {
     return (
@@ -607,7 +613,13 @@ const filteredTransactions = transactionsWithBalance.filter(t => {
             <FileText className="w-4 h-4" /> Relevé PDF
           </button>
           <button
-            onClick={() => setShowDeposit(true)}
+            onClick={() => {
+              setDepositForm(prev => ({
+                ...prev,
+                reference: generateDepositReference(),
+              }));
+              setShowDeposit(true);
+            }}
             disabled={!selectedAccountId}
             className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg text-sm font-medium"
           >
@@ -622,7 +634,7 @@ const filteredTransactions = transactionsWithBalance.filter(t => {
         </div>
       </div>
 
-      {/* ✅ Bandeau explicatif */}
+      {/* Bandeau explicatif */}
       <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-3 flex items-start gap-3">
         <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
         <div className="text-sm text-blue-900">
@@ -688,7 +700,7 @@ const filteredTransactions = transactionsWithBalance.filter(t => {
         </div>
       )}
 
-      {/* ✅ Onglets — 'pending' supprimé */}
+      {/* Onglets */}
       <div className="flex gap-2 border-b border-[var(--app-border)]">
         {([
           { id: 'all', label: 'Toutes', icon: Receipt },
@@ -739,85 +751,83 @@ const filteredTransactions = transactionsWithBalance.filter(t => {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50/50 text-xs uppercase app-text-secondary font-semibold border-b border-[var(--app-border)]">
-  <tr>
-    <th className="px-4 py-3 text-left">Date</th>
-    <th className="px-4 py-3 text-left">Type</th>
-    <th className="px-4 py-3 text-left">Référence</th>
-    <th className="px-4 py-3 text-left">Description</th>
-    <th className="px-4 py-3 text-right">Solde avant</th>
-    <th className="px-4 py-3 text-right">Montant</th>
-    <th className="px-4 py-3 text-right">Solde après</th>
-    <th className="px-4 py-3 text-center">Statut</th>
-    <th className="px-4 py-3 text-center">Actions</th>
-  </tr>
-</thead>
+                <tr>
+                  <th className="px-4 py-3 text-left">Date</th>
+                  <th className="px-4 py-3 text-left">Type</th>
+                  <th className="px-4 py-3 text-left">Référence</th>
+                  <th className="px-4 py-3 text-left">Description</th>
+                  <th className="px-4 py-3 text-right">Solde avant</th>
+                  <th className="px-4 py-3 text-right">Montant</th>
+                  <th className="px-4 py-3 text-right">Solde après</th>
+                  <th className="px-4 py-3 text-center">Statut</th>
+                  <th className="px-4 py-3 text-center">Actions</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-[var(--app-border)]">
                 {filteredTransactions.map(trans => {
-  const isDot = trans.source_table === 'mini_cash_dots';
-  return (
-    <tr key={trans.id} className={`hover:bg-black/5 transition-colors ${isDot ? 'bg-purple-50/40' : ''}`}>
-      <td className="px-4 py-3 app-text-secondary">
-        {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
-      </td>
-      <td className="px-4 py-3">
-        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
-          trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-        }`}>
-          {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
-          {getTransactionTypeLabel(trans.transaction_type)}
-        </span>
-      </td>
-      <td className="px-4 py-3">
-        <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
-      </td>
-      <td className="px-4 py-3">
-        <div className="app-text flex items-center gap-1.5">
-          {isDot && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
-              🔄 RAVITAILLEMENT
-            </span>
-          )}
-          {trans.description}
-        </div>
-        {trans.counterparty && <div className="text-xs app-text-muted">{trans.counterparty}</div>}
-        {isDot && (
-          <div className="text-[10px] text-purple-600 font-medium mt-0.5">
-            ✅ Auto-rapproché — Mini caisse
-          </div>
-        )}
-      </td>
-      {/* ✅ NOUVEAU : Solde avant */}
-      <td className="px-4 py-3 text-right text-xs app-text-secondary font-mono">
-        {Number(trans.balance_before).toLocaleString('fr-FR')} FCFA
-      </td>
-      <td className="px-4 py-3 text-right">
-        <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
-          {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
-        </span>
-      </td>
-      {/* ✅ NOUVEAU : Solde après */}
-      <td className="px-4 py-3 text-right text-sm font-bold app-text font-mono">
-        {Number(trans.balance_after).toLocaleString('fr-FR')} FCFA
-      </td>
-      <td className="px-4 py-3 text-center">
-        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
-          <CheckCircle className="w-3 h-3" /> Rapprochée
-        </span>
-      </td>
-      <td className="px-4 py-3 text-center">
-        <div className="flex items-center justify-center gap-1">
-          <button
-            onClick={() => handlePrintTransaction(trans)}
-            className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
-            title="Imprimer le reçu PDF"
-          >
-            <Printer className="w-4 h-4" />
-          </button>
-        </div>
-      </td>
-    </tr>
-  );
-})}
+                  const isDot = trans.source_table === 'mini_cash_dots';
+                  return (
+                    <tr key={trans.id} className={`hover:bg-black/5 transition-colors ${isDot ? 'bg-purple-50/40' : ''}`}>
+                      <td className="px-4 py-3 app-text-secondary">
+                        {new Date(trans.transaction_date).toLocaleDateString('fr-FR')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded font-medium ${
+                          trans.direction === 'INCOME' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {trans.direction === 'INCOME' ? <ArrowDownCircle className="w-3 h-3" /> : <ArrowUpCircle className="w-3 h-3" />}
+                          {getTransactionTypeLabel(trans.transaction_type)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-mono text-xs text-blue-600">{trans.reference}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="app-text flex items-center gap-1.5">
+                          {isDot && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-bold">
+                              🔄 RAVITAILLEMENT
+                            </span>
+                          )}
+                          {trans.description}
+                        </div>
+                        {trans.counterparty && <div className="text-xs app-text-muted">{trans.counterparty}</div>}
+                        {isDot && (
+                          <div className="text-[10px] text-purple-600 font-medium mt-0.5">
+                            ✅ Auto-rapproché — Mini caisse
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right text-xs app-text-secondary font-mono">
+                        {Number(trans.balance_before).toLocaleString('fr-FR')} FCFA
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span className={`font-bold ${trans.direction === 'INCOME' ? 'text-emerald-900' : 'text-red-900'}`}>
+                          {trans.direction === 'INCOME' ? '+' : '-'}{Number(trans.amount).toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-sm font-bold app-text font-mono">
+                        {Number(trans.balance_after).toLocaleString('fr-FR')} FCFA
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium bg-emerald-100 text-emerald-800">
+                          <CheckCircle className="w-3 h-3" /> Rapprochée
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => handlePrintTransaction(trans)}
+                            className="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded"
+                            title="Imprimer le reçu PDF"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -948,15 +958,30 @@ const filteredTransactions = transactionsWithBalance.filter(t => {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium app-text-secondary mb-1">Référence du dépôt *</label>
-                <input
-                  type="text"
-                  value={depositForm.reference}
-                  onChange={(e) => setDepositForm({ ...depositForm, reference: e.target.value })}
-                  className="w-full app-input px-3 py-2"
-                  placeholder="Ex: DEP-2026-1118"
-                  required
-                />
+                <label className="block text-sm font-medium app-text-secondary mb-1">
+                  Référence du dépôt *
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={depositForm.reference}
+                    onChange={(e) => setDepositForm({ ...depositForm, reference: e.target.value })}
+                    className="flex-1 app-input px-3 py-2 font-mono text-sm"
+                    placeholder="Ex: DEP-20261228-160530"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDepositForm({ ...depositForm, reference: generateDepositReference() })}
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium"
+                    title="Régénérer la référence"
+                  >
+                    🔄
+                  </button>
+                </div>
+                <p className="text-[10px] app-text-muted mt-1">
+                  💡 Référence générée automatiquement — modifiable si besoin
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium app-text-secondary mb-1">Description</label>
