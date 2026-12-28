@@ -45,6 +45,8 @@ interface Payroll {
   created_at: string;
 }
 
+const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
 export default function GestionEmployesPage() {
   const supabase = createClient();
   const [siteId, setSiteId] = useState<string>('');
@@ -97,7 +99,7 @@ export default function GestionEmployesPage() {
     notes: '',
     is_active: true
   });
-const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
   const [newAttendanceForm, setNewAttendanceForm] = useState({
     employee_id: '',
     date: new Date().toISOString().split('T')[0],
@@ -211,9 +213,21 @@ const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'
     }
   };
 
+  // ✅ CORRECTION : sélectionne automatiquement le mois de la période PENDING
   const handleOpenPayslip = (employee: any) => {
     const payslipEmployee = { ...employee, base_salary: employee.salary || 0 };
     setSelectedEmployeeForPayslip(payslipEmployee);
+
+    const pendingPayroll = payrolls.find(p => p.status === 'PENDING');
+    if (pendingPayroll) {
+      const start = new Date(pendingPayroll.period_start);
+      setSelectedPeriodMonth(start.getMonth() + 1);
+      setSelectedPeriodYear(start.getFullYear());
+    } else {
+      setSelectedPeriodMonth(new Date().getMonth() + 1);
+      setSelectedPeriodYear(new Date().getFullYear());
+    }
+
     setShowPayslipModal(true);
   };
 
@@ -529,111 +543,56 @@ const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'
     }
   };
 
-const handleConfirmPayPeriod = async () => {
-  if (!payingPayroll) return;
+  // ✅ CORRECTION : anti-double paiement + recalcul du montant restant
+  const handleConfirmPayPeriod = async () => {
+    if (!payingPayroll) return;
 
-  // ✅ Validation : référence obligatoire pour Chèque, Virement et Mobile Money
-  if ((payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' || payMethod === 'MOBILE_MONEY') && !payReference.trim()) {
-    alert(`⚠️ Veuillez saisir la référence ${payMethod === 'CHECK' ? 'du chèque' : payMethod === 'BANK_TRANSFER' ? 'du virement' : 'de la transaction mobile'}.`);
-    return;
-  }
-
-  setLoading(true);
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    const startDate = new Date(payingPayroll.period_start);
-    const periodMonth = startDate.getMonth() + 1;
-    const periodYear = startDate.getFullYear();
-    const methodLabel =
-      payMethod === 'BANK_TRANSFER' ? 'Virement bancaire' :
-      payMethod === 'CASH' ? 'Espèces' :
-      payMethod === 'CHECK' ? 'Chèque' :
-      payMethod === 'MOBILE_MONEY' ? 'Mobile Money' :
-      'Paiements individuels';
-
-    // ============================================================
-    // 1. CRÉER / METTRE À JOUR LES BULLETINS INDIVIDUELS
-    // ============================================================
-    const activeEmployees = employees.filter(e => e.is_active !== false);
-
-    const { data: existingPayslips } = await supabase
-      .from('employee_payslips')
-      .select('id, employee_id, status')
-      .eq('site_id', siteId)
-      .eq('period_month', periodMonth)
-      .eq('period_year', periodYear);
-
-    const existingByEmployee = new Map<string, any>();
-    existingPayslips?.forEach(p => existingByEmployee.set(p.employee_id, p));
-
-    let createdCount = 0;
-    let updatedCount = 0;
-
-    for (const emp of activeEmployees) {
-      const existing = existingByEmployee.get(emp.id);
-
-      if (!existing) {
-        const { error: insErr } = await supabase
-          .from('employee_payslips')
-          .insert({
-            site_id: siteId,
-            employee_id: emp.id,
-            period_month: periodMonth,
-            period_year: periodYear,
-            base_salary: emp.salary || 0,
-            bonuses: 0,
-            deductions: 0,
-            advances: 0,
-            net_salary: emp.salary || 0,
-            status: 'PAID',
-            payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
-            payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
-            payment_date: new Date().toISOString(),
-            paid_by: user?.id,
-            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
-          });
-        if (insErr) {
-          console.warn(`⚠️ Bulletin non créé pour ${emp.first_name} ${emp.last_name}:`, insErr.message);
-        } else {
-          createdCount++;
-        }
-      } else if (existing.status !== 'PAID') {
-        const { error: updErr } = await supabase
-          .from('employee_payslips')
-          .update({
-            status: 'PAID',
-            payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
-            payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
-            payment_date: new Date().toISOString(),
-            paid_by: user?.id
-          })
-          .eq('id', existing.id);
-        if (updErr) {
-          console.warn(`⚠️ Bulletin non mis à jour pour ${emp.first_name} ${emp.last_name}:`, updErr.message);
-        } else {
-          updatedCount++;
-        }
-      }
+    // ✅ Validation : référence obligatoire pour Chèque, Virement et Mobile Money
+    if ((payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' || payMethod === 'MOBILE_MONEY') && !payReference.trim()) {
+      alert(`⚠️ Veuillez saisir la référence ${payMethod === 'CHECK' ? 'du chèque' : payMethod === 'BANK_TRANSFER' ? 'du virement' : 'de la transaction mobile'}.`);
+      return;
     }
 
-    // ============================================================
-    // 2. CRÉER LA DÉPENSE / TRANSACTION GLOBALE DE LA PÉRIODE
-    // ============================================================
-    const totalNet = Number(payingPayroll.total_amount);
-    const periodDescription = `Paie ${MONTHS[periodMonth - 1]} ${periodYear} — ${payingPayroll.employee_count} employés` +
-      (payReference.trim() ? ` (${methodLabel} n° ${payReference.trim()})` : '');
+    setLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const startDate = new Date(payingPayroll.period_start);
+      const periodMonth = startDate.getMonth() + 1;
+      const periodYear = startDate.getFullYear();
+      const methodLabel =
+        payMethod === 'BANK_TRANSFER' ? 'Virement bancaire' :
+        payMethod === 'CASH' ? 'Espèces' :
+        payMethod === 'CHECK' ? 'Chèque' :
+        payMethod === 'MOBILE_MONEY' ? 'Mobile Money' :
+        'Paiements individuels';
 
-    // --- A. ESPÈCES / MOBILE MONEY → MINI CAISSE ---
-    if (payMethod === 'CASH' || payMethod === 'MOBILE_MONEY') {
-      const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
-      const currentBalance = Number(bal) || 0;
-      if (totalNet > currentBalance) {
+      // ============================================================
+      // 1. ANALYSER LES BULLETINS EXISTANTS
+      // ============================================================
+      const activeEmployees = employees.filter(e => e.is_active !== false);
+
+      const { data: existingPayslips } = await supabase
+        .from('employee_payslips')
+        .select('id, employee_id, status, payment_method, net_salary')
+        .eq('site_id', siteId)
+        .eq('period_month', periodMonth)
+        .eq('period_year', periodYear);
+
+      const existingByEmployee = new Map<string, any>();
+      existingPayslips?.forEach(p => existingByEmployee.set(p.employee_id, p));
+
+      // ✅ Compter les employés déjà payés individuellement
+      const alreadyPaidCount = activeEmployees.filter(
+        e => existingByEmployee.get(e.id)?.status === 'PAID'
+      ).length;
+      const allPaidIndividually = alreadyPaidCount === activeEmployees.length && activeEmployees.length > 0;
+
+      // ✅ Si TOUS les employés sont déjà payés individuellement → avertir
+      if (allPaidIndividually && payMethod !== 'INDIVIDUAL') {
         const proceed = confirm(
-          `⚠️ Solde mini-caisse insuffisant !\n\n` +
-          `💰 Solde actuel : ${currentBalance.toLocaleString('fr-FR')} f CFA\n` +
-          `💸 Montant à payer : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
-          `❌ Déficit : ${(totalNet - currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
-          `Voulez-vous quand même valider ? (la caisse passera en négatif)`
+          `⚠️ Tous les employés (${activeEmployees.length}) sont déjà marqués PAYÉS individuellement.\n\n` +
+          `Voulez-vous vraiment créer une dépense globale supplémentaire ?\n` +
+          `(Cela risque de créer un DOUBLE PAIEMENT dans la comptabilité.)`
         );
         if (!proceed) {
           setLoading(false);
@@ -641,137 +600,243 @@ const handleConfirmPayPeriod = async () => {
         }
       }
 
-      const { data: existingExp } = await supabase
-        .from('mini_cash_expenses')
-        .select('id')
-        .eq('source_table', 'payroll_periods')
-        .eq('source_id', payingPayroll.id)
-        .maybeSingle();
+      // ============================================================
+      // 2. CRÉER / METTRE À JOUR LES BULLETINS INDIVIDUELS
+      // ============================================================
+      let createdCount = 0;
+      let updatedCount = 0;
 
-      if (!existingExp) {
-        const { error: expErr } = await supabase
-          .from('mini_cash_expenses')
-          .insert({
-            site_id: siteId,
-            amount: totalNet,
-            category: 'Salaires',
-            description: periodDescription,
-            expense_date: new Date().toISOString().split('T')[0],
-            payment_method: payMethod === 'CASH' ? 'Espèces' : 'Mobile Money',
-            provider_name: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
-            source_table: 'payroll_periods',
-            source_id: payingPayroll.id,
-            auto_generated: true,
-            expense_category: 'SALAIRE',
-            expense_payment_method: payMethod,
-            expense_reference: payReference.trim() || null,
-            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
-          });
-        if (expErr) throw new Error(`Dépense mini caisse : ${expErr.message}`);
-      }
-    }
+      for (const emp of activeEmployees) {
+        const existing = existingByEmployee.get(emp.id);
 
-    // --- B. CHÈQUE / VIREMENT → BANQUE ---
-    if (payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER') {
-      const { data: bankAccount, error: bankErr } = await supabase
-        .from('bank_accounts')
-        .select('id, bank_name, current_balance')
-        .eq('site_id', siteId)
-        .eq('is_active', true)
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (bankErr) throw new Error(`Compte bancaire : ${bankErr.message}`);
-      if (!bankAccount) {
-        throw new Error('Aucun compte bancaire actif configuré pour ce site.');
-      }
-
-      const { data: existingTx } = await supabase
-        .from('bank_transactions')
-        .select('id')
-        .eq('source_table', 'payroll_periods')
-        .eq('source_id', payingPayroll.id)
-        .maybeSingle();
-
-      if (!existingTx) {
-        const { error: txErr } = await supabase
-          .from('bank_transactions')
-          .insert({
-            site_id: siteId,
-            bank_account_id: bankAccount.id,
-            reference: payReference.trim() || `PAIE-${payingPayroll.id.slice(0, 8)}`,
-            transaction_type: payMethod === 'CHECK' ? 'CHECK' : 'TRANSFER',
-            direction: 'EXPENSE',
-            amount: totalNet,
-            counterparty: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
-            description: periodDescription,
-            transaction_date: new Date().toISOString().split('T')[0],
-            status: 'RECONCILED',
-            reconciled_at: new Date().toISOString(),
-            source_table: 'payroll_periods',
-            source_id: payingPayroll.id,
-            notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
-          });
-        if (txErr) throw new Error(`Transaction bancaire : ${txErr.message}`);
-
-        // ✅ Débiter le solde bancaire
-        const newBalance = Number(bankAccount.current_balance) - totalNet;
-        const { error: updErr } = await supabase
-          .from('bank_accounts')
-          .update({ current_balance: newBalance })
-          .eq('id', bankAccount.id);
-        if (updErr) {
-          console.warn('⚠️ Solde bancaire non mis à jour:', updErr.message);
+        if (!existing) {
+          const { error: insErr } = await supabase
+            .from('employee_payslips')
+            .insert({
+              site_id: siteId,
+              employee_id: emp.id,
+              period_month: periodMonth,
+              period_year: periodYear,
+              base_salary: emp.salary || 0,
+              bonuses: 0,
+              deductions: 0,
+              advances: 0,
+              net_salary: emp.salary || 0,
+              status: 'PAID',
+              payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
+              payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
+              payment_date: new Date().toISOString(),
+              paid_by: user?.id,
+              notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+            });
+          if (insErr) {
+            console.warn(`⚠️ Bulletin non créé pour ${emp.first_name} ${emp.last_name}:`, insErr.message);
+          } else {
+            createdCount++;
+          }
+        } else if (existing.status !== 'PAID') {
+          const { error: updErr } = await supabase
+            .from('employee_payslips')
+            .update({
+              status: 'PAID',
+              payment_method: payMethod === 'INDIVIDUAL' ? null : payMethod,
+              payment_reference: payMethod === 'INDIVIDUAL' ? null : (payReference.trim() || null),
+              payment_date: new Date().toISOString(),
+              paid_by: user?.id
+            })
+            .eq('id', existing.id);
+          if (updErr) {
+            console.warn(`⚠️ Bulletin non mis à jour pour ${emp.first_name} ${emp.last_name}:`, updErr.message);
+          } else {
+            updatedCount++;
+          }
         }
       }
+
+      // ============================================================
+      // 3. CALCULER LE MONTANT RÉELLEMENT À PAYER
+      // ============================================================
+      let totalNet = 0;
+      let actuallyPaidEmployees: any[] = [];
+
+      if (payMethod === 'INDIVIDUAL') {
+        // Mode "paiements individuels" : aucune dépense globale
+        totalNet = 0;
+      } else if (alreadyPaidCount > 0) {
+        // Certains employés sont déjà payés individuellement → payer uniquement les restants
+        const remainingEmployees = activeEmployees.filter(
+          e => existingByEmployee.get(e.id)?.status !== 'PAID'
+        );
+        totalNet = remainingEmployees.reduce((sum, e) => {
+          const p = existingByEmployee.get(e.id);
+          return sum + (p?.net_salary || e.salary || 0);
+        }, 0);
+        actuallyPaidEmployees = remainingEmployees;
+        console.log(`💰 Montant global recalculé : ${totalNet} f CFA (${remainingEmployees.length} employés restants)`);
+      } else {
+        // Aucun employé payé individuellement → total de la période
+        totalNet = Number(payingPayroll.total_amount);
+        actuallyPaidEmployees = activeEmployees;
+      }
+
+      // ============================================================
+      // 4. CRÉER LA DÉPENSE / TRANSACTION GLOBALE (si totalNet > 0)
+      // ============================================================
+      if (totalNet > 0) {
+        const periodDescription = `Paie ${MONTHS[periodMonth - 1]} ${periodYear} — ${actuallyPaidEmployees.length} employés` +
+          (payReference.trim() ? ` (${methodLabel} n° ${payReference.trim()})` : '');
+
+        // --- A. ESPÈCES / MOBILE MONEY → MINI CAISSE ---
+        if (payMethod === 'CASH' || payMethod === 'MOBILE_MONEY') {
+          const { data: bal } = await supabase.rpc('get_mini_cash_balance', { p_site_id: siteId });
+          const currentBalance = Number(bal) || 0;
+          if (totalNet > currentBalance) {
+            const proceed = confirm(
+              `⚠️ Solde mini-caisse insuffisant !\n\n` +
+              `💰 Solde actuel : ${currentBalance.toLocaleString('fr-FR')} f CFA\n` +
+              `💸 Montant à payer : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
+              `❌ Déficit : ${(totalNet - currentBalance).toLocaleString('fr-FR')} f CFA\n\n` +
+              `Voulez-vous quand même valider ? (la caisse passera en négatif)`
+            );
+            if (!proceed) {
+              setLoading(false);
+              return;
+            }
+          }
+
+          const { data: existingExp } = await supabase
+            .from('mini_cash_expenses')
+            .select('id')
+            .eq('source_table', 'payroll_periods')
+            .eq('source_id', payingPayroll.id)
+            .maybeSingle();
+
+          if (!existingExp) {
+            const { error: expErr } = await supabase
+              .from('mini_cash_expenses')
+              .insert({
+                site_id: siteId,
+                amount: totalNet,
+                category: 'Salaires',
+                description: periodDescription,
+                expense_date: new Date().toISOString().split('T')[0],
+                payment_method: payMethod === 'CASH' ? 'Espèces' : 'Mobile Money',
+                provider_name: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
+                source_table: 'payroll_periods',
+                source_id: payingPayroll.id,
+                auto_generated: true,
+                expense_category: 'SALAIRE',
+                expense_payment_method: payMethod,
+                expense_reference: payReference.trim() || null,
+                notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+              });
+            if (expErr) throw new Error(`Dépense mini caisse : ${expErr.message}`);
+          }
+        }
+
+        // --- B. CHÈQUE / VIREMENT → BANQUE ---
+        if (payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER') {
+          const { data: bankAccount, error: bankErr } = await supabase
+            .from('bank_accounts')
+            .select('id, bank_name, current_balance')
+            .eq('site_id', siteId)
+            .eq('is_active', true)
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle();
+
+          if (bankErr) throw new Error(`Compte bancaire : ${bankErr.message}`);
+          if (!bankAccount) {
+            throw new Error('Aucun compte bancaire actif configuré pour ce site.');
+          }
+
+          const { data: existingTx } = await supabase
+            .from('bank_transactions')
+            .select('id')
+            .eq('source_table', 'payroll_periods')
+            .eq('source_id', payingPayroll.id)
+            .maybeSingle();
+
+          if (!existingTx) {
+            const { error: txErr } = await supabase
+              .from('bank_transactions')
+              .insert({
+                site_id: siteId,
+                bank_account_id: bankAccount.id,
+                reference: payReference.trim() || `PAIE-${payingPayroll.id.slice(0, 8)}`,
+                transaction_type: payMethod === 'CHECK' ? 'CHECK' : 'TRANSFER',
+                direction: 'EXPENSE',
+                amount: totalNet,
+                counterparty: `Paie globale ${MONTHS[periodMonth - 1]} ${periodYear}`,
+                description: periodDescription,
+                transaction_date: new Date().toISOString().split('T')[0],
+                status: 'RECONCILED',
+                reconciled_at: new Date().toISOString(),
+                source_table: 'payroll_periods',
+                source_id: payingPayroll.id,
+                notes: `Paiement période ${payingPayroll.period_start} → ${payingPayroll.period_end}`
+              });
+            if (txErr) throw new Error(`Transaction bancaire : ${txErr.message}`);
+
+            // ✅ Débiter le solde bancaire
+            const newBalance = Number(bankAccount.current_balance) - totalNet;
+            const { error: updErr } = await supabase
+              .from('bank_accounts')
+              .update({ current_balance: newBalance })
+              .eq('id', bankAccount.id);
+            if (updErr) {
+              console.warn('⚠️ Solde bancaire non mis à jour:', updErr.message);
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 5. METTRE À JOUR LA PÉRIODE
+      // ============================================================
+      const updateData: any = {
+        status: 'PAID',
+        payment_method: payMethod,
+        payment_reference: payReference.trim() || null,
+        paid_at: new Date().toISOString(),
+        paid_by: user?.id
+      };
+
+      const { error } = await supabase
+        .from('payroll_periods')
+        .update(updateData)
+        .eq('id', payingPayroll.id);
+      if (error) throw error;
+
+      const impactLabel =
+        payMethod === 'CASH' || payMethod === 'MOBILE_MONEY' ? '💵 Déduit de la mini caisse' :
+        payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' ? '💳 Déduit de la banque' :
+        '🔄 Paiements individuels — aucune dépense globale';
+
+      alert(
+        `✅ Période de paie marquée comme PAYÉE !\n\n` +
+        `💰 Total : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
+        `💳 Mode : ${methodLabel}` +
+        (payReference.trim() ? `\n📝 Référence : ${payReference.trim()}` : '') +
+        (createdCount > 0 ? `\n📄 ${createdCount} bulletin(s) créé(s)` : '') +
+        (updatedCount > 0 ? `\n✏️ ${updatedCount} bulletin(s) mis à jour` : '') +
+        (alreadyPaidCount > 0 && payMethod !== 'INDIVIDUAL' ? `\n⚠️ ${alreadyPaidCount} employé(s) déjà payé(s) individuellement (exclus du total)` : '') +
+        `\n\n${impactLabel}`
+      );
+
+      setShowPayPeriodModal(false);
+      setPayingPayroll(null);
+      setPayReference('');
+      setPayMethod('BANK_TRANSFER');
+      loadPayrolls();
+      loadEmployees();
+    } catch (error: any) {
+      console.error('Erreur paiement période:', error);
+      alert(`❌ Erreur :\n\n${error.message}`);
+    } finally {
+      setLoading(false);
     }
-
-    // ============================================================
-    // 3. METTRE À JOUR LA PÉRIODE
-    // ============================================================
-    const updateData: any = {
-      status: 'PAID',
-      payment_method: payMethod,
-      payment_reference: payReference.trim() || null,
-      paid_at: new Date().toISOString(),
-      paid_by: user?.id
-    };
-
-    const { error } = await supabase
-      .from('payroll_periods')
-      .update(updateData)
-      .eq('id', payingPayroll.id);
-    if (error) throw error;
-
-    const impactLabel =
-      payMethod === 'CASH' || payMethod === 'MOBILE_MONEY' ? '💵 Déduit de la mini caisse' :
-      payMethod === 'CHECK' || payMethod === 'BANK_TRANSFER' ? '💳 Déduit de la banque' :
-      '🔄 Paiements individuels';
-
-    alert(
-      `✅ Période de paie marquée comme PAYÉE !\n\n` +
-      `💰 Total : ${totalNet.toLocaleString('fr-FR')} f CFA\n` +
-      `💳 Mode : ${methodLabel}` +
-      (payReference.trim() ? `\n📝 Référence : ${payReference.trim()}` : '') +
-      (createdCount > 0 ? `\n📄 ${createdCount} bulletin(s) créé(s)` : '') +
-      (updatedCount > 0 ? `\n✏️ ${updatedCount} bulletin(s) mis à jour` : '') +
-      `\n\n${impactLabel}`
-    );
-
-    setShowPayPeriodModal(false);
-    setPayingPayroll(null);
-    setPayReference('');
-    setPayMethod('BANK_TRANSFER');
-    loadPayrolls();
-    loadEmployees();
-  } catch (error: any) {
-    console.error('Erreur paiement période:', error);
-    alert(`❌ Erreur :\n\n${error.message}`);
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const handleViewEmployee = (employee: Employee) => {
     setSelectedEmployee(employee);
@@ -866,7 +931,7 @@ const handleConfirmPayPeriod = async () => {
     return <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">Inactif</span>;
   };
 
-   if (loading) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center h-64 app-bg">
         <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
@@ -1176,224 +1241,223 @@ const handleConfirmPayPeriod = async () => {
     printWindow.document.close();
   };
 
-const handlePrintPayrollReport = async (payroll: Payroll) => {
-  const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
-  const generatedAt = new Date().toISOString();
-  const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${payroll.employee_count}|${generatedAt}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+  const handlePrintPayrollReport = async (payroll: Payroll) => {
+    const reportId = `PAY-${payroll.id.slice(0, 8).toUpperCase()}`;
+    const generatedAt = new Date().toISOString();
+    const qrData = `VIDALOCA_PAYROLL|${reportId}|${payroll.total_amount}|${payroll.employee_count}|${generatedAt}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
 
-  // ✅ Récupérer les bulletins individuels pour avoir le détail nominatif
-  const startDate = new Date(payroll.period_start);
-  const periodMonth = startDate.getMonth() + 1;
-  const periodYear = startDate.getFullYear();
+    const startDate = new Date(payroll.period_start);
+    const periodMonth = startDate.getMonth() + 1;
+    const periodYear = startDate.getFullYear();
 
-  const { data: payslips } = await supabase
-    .from('employee_payslips')
-    .select('*, restaurant_employees(first_name, last_name, role)')
-    .eq('site_id', siteId)
-    .eq('period_month', periodMonth)
-    .eq('period_year', periodYear);
+    const { data: payslips } = await supabase
+      .from('employee_payslips')
+      .select('*, restaurant_employees(first_name, last_name, role)')
+      .eq('site_id', siteId)
+      .eq('period_month', periodMonth)
+      .eq('period_year', periodYear);
 
-  const payslipByEmp = new Map<string, any>();
-  payslips?.forEach(p => payslipByEmp.set(p.employee_id, p));
+    const payslipByEmp = new Map<string, any>();
+    payslips?.forEach(p => payslipByEmp.set(p.employee_id, p));
 
-  const activeEmployees = employees.filter(e => e.is_active !== false);
-  const detailRows = activeEmployees.map(emp => {
-    const p = payslipByEmp.get(emp.id);
-    const base = p ? Number(p.base_salary) : Number(emp.salary || 0);
-    const bonus = p ? Number(p.bonuses || 0) : 0;
-    const ded = p ? Number(p.deductions || 0) : 0;
-    const adv = p ? Number(p.advances || 0) : 0;
-    const net = p ? Number(p.net_salary) : Number(emp.salary || 0);
-    const brut = base + bonus;
-    return `
+    const activeEmployees = employees.filter(e => e.is_active !== false);
+    const detailRows = activeEmployees.map(emp => {
+      const p = payslipByEmp.get(emp.id);
+      const base = p ? Number(p.base_salary) : Number(emp.salary || 0);
+      const bonus = p ? Number(p.bonuses || 0) : 0;
+      const ded = p ? Number(p.deductions || 0) : 0;
+      const adv = p ? Number(p.advances || 0) : 0;
+      const net = p ? Number(p.net_salary) : Number(emp.salary || 0);
+      const brut = base + bonus;
+      return `
+        <tr>
+          <td>
+            <strong>${emp.first_name} ${emp.last_name}</strong><br/>
+            <small style="color:#6b7280;">${emp.role || '—'} • EMP${emp.id.slice(0, 6).toUpperCase()}</small>
+          </td>
+          <td style="text-align:right;">${formatMoney(base)} f cfa</td>
+          <td style="text-align:right; color:#059669;">${bonus > 0 ? `+${formatMoney(bonus)}` : '—'}</td>
+          <td style="text-align:right; color:#ea580c;">${adv > 0 ? `-${formatMoney(adv)}` : '—'}</td>
+          <td style="text-align:right; color:#dc2626;">${ded > 0 ? `-${formatMoney(ded)}` : '—'}</td>
+          <td style="text-align:right; font-weight:bold;">${formatMoney(brut)} f cfa</td>
+          <td style="text-align:right; font-weight:bold; color:#059669;">${formatMoney(net)} f cfa</td>
+        </tr>
+      `;
+    }).join('');
+
+    const methodMap: Record<string, { count: number; total: number }> = {};
+    payslips?.forEach(p => {
+      const m = p.payment_method || 'NON DÉFINI';
+      if (!methodMap[m]) methodMap[m] = { count: 0, total: 0 };
+      methodMap[m].count++;
+      methodMap[m].total += Number(p.net_salary || 0);
+    });
+    const methodRows = Object.entries(methodMap).map(([m, d]) => `
       <tr>
-        <td>
-          <strong>${emp.first_name} ${emp.last_name}</strong><br/>
-          <small style="color:#6b7280;">${emp.role || '—'} • EMP${emp.id.slice(0, 6).toUpperCase()}</small>
-        </td>
-        <td style="text-align:right;">${formatMoney(base)} f cfa</td>
-        <td style="text-align:right; color:#059669;">${bonus > 0 ? `+${formatMoney(bonus)}` : '—'}</td>
-        <td style="text-align:right; color:#ea580c;">${adv > 0 ? `-${formatMoney(adv)}` : '—'}</td>
-        <td style="text-align:right; color:#dc2626;">${ded > 0 ? `-${formatMoney(ded)}` : '—'}</td>
-        <td style="text-align:right; font-weight:bold;">${formatMoney(brut)} f cfa</td>
-        <td style="text-align:right; font-weight:bold; color:#059669;">${formatMoney(net)} f cfa</td>
+        <td>${m === 'CASH' ? '💵 Espèces' : m === 'CHECK' ? '📝 Chèque' : m === 'BANK_TRANSFER' ? '🏦 Virement' : m === 'MOBILE_MONEY' ? '📱 Mobile Money' : m}</td>
+        <td style="text-align:center;">${d.count}</td>
+        <td style="text-align:right; font-weight:bold;">${formatMoney(d.total)} FCFA</td>
       </tr>
-    `;
-  }).join('');
+    `).join('');
 
-  const methodMap: Record<string, { count: number; total: number }> = {};
-  payslips?.forEach(p => {
-    const m = p.payment_method || 'NON DÉFINI';
-    if (!methodMap[m]) methodMap[m] = { count: 0, total: 0 };
-    methodMap[m].count++;
-    methodMap[m].total += Number(p.net_salary || 0);
-  });
-  const methodRows = Object.entries(methodMap).map(([m, d]) => `
-    <tr>
-      <td>${m === 'CASH' ? '💵 Espèces' : m === 'CHECK' ? '📝 Chèque' : m === 'BANK_TRANSFER' ? '🏦 Virement' : m === 'MOBILE_MONEY' ? '📱 Mobile Money' : m}</td>
-      <td style="text-align:center;">${d.count}</td>
-      <td style="text-align:right; font-weight:bold;">${formatMoney(d.total)} FCFA</td>
-    </tr>
-  `).join('');
+    const printWindow = window.open('', '_blank', 'width=1000,height=1400');
+    if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
 
-  const printWindow = window.open('', '_blank', 'width=1000,height=1400');
-  if (!printWindow) { alert('Veuillez autoriser les popups.'); return; }
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>État de Paie - ${reportId}</title>
-      <style>
-        @page { size: A4; margin: 12mm; }
-        body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 12px; margin-bottom: 15px; }
-        .header-left h1 { color: #10b981; margin: 0; font-size: 22px; }
-        .header-left .subtitle { color: #6b7280; font-size: 10px; margin-top: 3px; }
-        .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
-        .qr-box { text-align: center; }
-        .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
-        .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
-        .section { margin-bottom: 15px; }
-        .section-title { font-size: 12px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 4px; margin-bottom: 8px; }
-        .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-        .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #10b981; }
-        .info-box label { font-size: 8px; color: #6b7280; display: block; text-transform: uppercase; font-weight: bold; }
-        .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; margin-top: 2px; }
-        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-        .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
-        .stat-value { font-size: 18px; font-weight: bold; color: #10b981; }
-        .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
-        .stat-card.green { background: #ecfdf5; border-color: #10b981; }
-        .stat-card.green .stat-value { color: #059669; }
-        .stat-card.blue { background: #eff6ff; border-color: #3b82f6; }
-        .stat-card.blue .stat-value { color: #1d4ed8; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
-        th { background: #10b981; color: white; padding: 6px; text-align: left; font-size: 9px; }
-        td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
-        tr:nth-child(even) { background: #f9fafb; }
-        tfoot td { background: #ecfdf5; font-weight: bold; }
-        .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
-        .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
-        .text-center { text-align: center; }
-        @media print { body { padding: 0; } .no-print { display: none; } }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="header-left">
-          <h1>🏨 LA VIDA-LOCA</h1>
-          <div class="subtitle">Hôtel • Resto • Lounge</div>
-          <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
-          <div class="subtitle">📞 +226 01 04 11 11</div>
-          <div class="title">💰 ÉTAT DE PAIE GLOBAL</div>
-          <div class="subtitle">N° ${reportId}</div>
-        </div>
-        <div class="qr-box">
-          <img src="${qrUrl}" alt="QR Code" />
-          <small>Document unique<br/>ID: ${reportId}</small>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">📋 Informations de la période</div>
-        <div class="info-grid">
-          <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
-          <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
-          <div class="info-box"><label>Employés</label><value>${payroll.employee_count}</value></div>
-          <div class="info-box"><label>Généré le</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">💰 Synthèse financière</div>
-        <div class="stats-grid">
-          <div class="stat-card green">
-            <div class="stat-value">${formatMoney(payroll.total_amount)} f cfa</div>
-            <div class="stat-label">Montant total net</div>
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>État de Paie - ${reportId}</title>
+        <style>
+          @page { size: A4; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 15px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #10b981; padding-bottom: 12px; margin-bottom: 15px; }
+          .header-left h1 { color: #10b981; margin: 0; font-size: 22px; }
+          .header-left .subtitle { color: #6b7280; font-size: 10px; margin-top: 3px; }
+          .header-left .title { font-size: 16px; font-weight: bold; margin-top: 8px; color: #1f2937; }
+          .qr-box { text-align: center; }
+          .qr-box img { border: 2px solid #e2e8f0; padding: 4px; border-radius: 6px; }
+          .qr-box small { display: block; margin-top: 3px; color: #6b7280; font-size: 9px; }
+          .section { margin-bottom: 15px; }
+          .section-title { font-size: 12px; font-weight: bold; color: #10b981; border-bottom: 2px solid #10b981; padding-bottom: 4px; margin-bottom: 8px; }
+          .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+          .info-box { background: #f9fafb; padding: 8px; border-radius: 5px; border-left: 3px solid #10b981; }
+          .info-box label { font-size: 8px; color: #6b7280; display: block; text-transform: uppercase; font-weight: bold; }
+          .info-box value { font-size: 11px; color: #1f2937; font-weight: bold; display: block; margin-top: 2px; }
+          .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+          .stat-card { background: #f9fafb; padding: 10px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb; }
+          .stat-value { font-size: 18px; font-weight: bold; color: #10b981; }
+          .stat-label { font-size: 9px; color: #6b7280; margin-top: 3px; }
+          .stat-card.green { background: #ecfdf5; border-color: #10b981; }
+          .stat-card.green .stat-value { color: #059669; }
+          .stat-card.blue { background: #eff6ff; border-color: #3b82f6; }
+          .stat-card.blue .stat-value { color: #1d4ed8; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
+          th { background: #10b981; color: white; padding: 6px; text-align: left; font-size: 9px; }
+          td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+          tr:nth-child(even) { background: #f9fafb; }
+          tfoot td { background: #ecfdf5; font-weight: bold; }
+          .footer { margin-top: 30px; border-top: 2px solid #e5e7eb; padding-top: 12px; }
+          .authenticity { background: #fef3c7; border: 1px solid #f59e0b; padding: 8px; border-radius: 5px; margin-bottom: 15px; font-size: 10px; color: #92400e; text-align: center; }
+          .text-center { text-align: center; }
+          @media print { body { padding: 0; } .no-print { display: none; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="header-left">
+            <h1>🏨 LA VIDA-LOCA</h1>
+            <div class="subtitle">Hôtel • Resto • Lounge</div>
+            <div class="subtitle">📍 Rue 15.293, Ouaga 2000, Ouagadougou</div>
+            <div class="subtitle">📞 +226 01 04 11 11</div>
+            <div class="title">💰 ÉTAT DE PAIE GLOBAL</div>
+            <div class="subtitle">N° ${reportId}</div>
           </div>
-          <div class="stat-card blue">
-            <div class="stat-value">${payroll.employee_count}</div>
-            <div class="stat-label">Employés payés</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">${formatMoney(payroll.total_amount / (payroll.employee_count || 1))} f cfa</div>
-            <div class="stat-label">Salaire moyen</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">${Object.keys(methodMap).length}</div>
-            <div class="stat-label">Mode(s) de paiement</div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR Code" />
+            <small>Document unique<br/>ID: ${reportId}</small>
           </div>
         </div>
-      </div>
 
-      <div class="section">
-        <div class="section-title">👥 Détail nominatif des employés (${activeEmployees.length})</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Employé / Poste</th>
-              <th style="text-align:right;">Base</th>
-              <th style="text-align:right;">Primes</th>
-              <th style="text-align:right;">Avances</th>
-              <th style="text-align:right;">Déduct.</th>
-              <th style="text-align:right;">Brut</th>
-              <th style="text-align:right;">Net</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${detailRows}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>TOTAL GÉNÉRAL</td>
-              <td colspan="5" style="text-align:right;">Net à payer :</td>
-              <td style="text-align:right; color:#059669;">${formatMoney(payroll.total_amount)} FCFA</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      <div class="section">
-        <div class="section-title">💳 Répartition par mode de règlement</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Mode de paiement</th>
-              <th style="text-align:center;">Nombre</th>
-              <th style="text-align:right;">Montant</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${methodRows || '<tr><td colspan="3" class="text-center">Aucun détail disponible</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="footer">
-        <div class="authenticity">
-          🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité.
+        <div class="section">
+          <div class="section-title">📋 Informations de la période</div>
+          <div class="info-grid">
+            <div class="info-box"><label>Période</label><value>${new Date(payroll.period_start).toLocaleDateString('fr-FR')} au ${new Date(payroll.period_end).toLocaleDateString('fr-FR')}</value></div>
+            <div class="info-box"><label>Statut</label><value>${payroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</value></div>
+            <div class="info-box"><label>Employés</label><value>${payroll.employee_count}</value></div>
+            <div class="info-box"><label>Généré le</label><value>${new Date().toLocaleString('fr-FR')}</value></div>
+          </div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable Paie</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-          <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
-        </div>
-        <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
-          Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • Paie
-        </div>
-      </div>
 
-      <div class="no-print" style="text-align: center; margin-top: 20px;">
-        <button onclick="window.print()" style="padding: 10px 25px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
-        <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
-      </div>
-      <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
-};
+        <div class="section">
+          <div class="section-title">💰 Synthèse financière</div>
+          <div class="stats-grid">
+            <div class="stat-card green">
+              <div class="stat-value">${formatMoney(payroll.total_amount)} f cfa</div>
+              <div class="stat-label">Montant total net</div>
+            </div>
+            <div class="stat-card blue">
+              <div class="stat-value">${payroll.employee_count}</div>
+              <div class="stat-label">Employés payés</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">${formatMoney(payroll.total_amount / (payroll.employee_count || 1))} f cfa</div>
+              <div class="stat-label">Salaire moyen</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">${Object.keys(methodMap).length}</div>
+              <div class="stat-label">Mode(s) de paiement</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">👥 Détail nominatif des employés (${activeEmployees.length})</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Employé / Poste</th>
+                <th style="text-align:right;">Base</th>
+                <th style="text-align:right;">Primes</th>
+                <th style="text-align:right;">Avances</th>
+                <th style="text-align:right;">Déduct.</th>
+                <th style="text-align:right;">Brut</th>
+                <th style="text-align:right;">Net</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${detailRows}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>TOTAL GÉNÉRAL</td>
+                <td colspan="5" style="text-align:right;">Net à payer :</td>
+                <td style="text-align:right; color:#059669;">${formatMoney(payroll.total_amount)} FCFA</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="section">
+          <div class="section-title">💳 Répartition par mode de règlement</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Mode de paiement</th>
+                <th style="text-align:center;">Nombre</th>
+                <th style="text-align:right;">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${methodRows || '<tr><td colspan="3" class="text-center">Aucun détail disponible</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="footer">
+          <div class="authenticity">
+            🔐 <strong>Document certifié unique</strong> — Ce document est protégé par un QR code d'authenticité.
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 20px;">
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Responsable Paie</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+            <div><div style="border-top: 1px solid #1f2937; padding-top: 5px; text-align: center; font-size: 10px;"><div style="height: 40px;"></div><b>Directeur Général</b><div style="font-size: 9px; color: #6b7280;">Nom et signature</div></div></div>
+          </div>
+          <div class="text-center" style="margin-top: 15px; font-size: 9px; color: #6b7280;">
+            Document généré le ${new Date().toLocaleString('fr-FR')} • LA VIDA-LOCA PMS • Paie
+          </div>
+        </div>
+
+        <div class="no-print" style="text-align: center; margin-top: 20px;">
+          <button onclick="window.print()" style="padding: 10px 25px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">🖨️ Imprimer l'état</button>
+          <button onclick="window.close()" style="padding: 10px 25px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Fermer</button>
+        </div>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
   return (
     <div className="p-4 lg:p-6 space-y-6 app-bg">
@@ -1710,256 +1774,331 @@ const handlePrintPayrollReport = async (payroll: Payroll) => {
         </div>
       )}
 
-      {/* MODALES — toutes avec modal-overlay + app-card-solid */}
+      {/* MODALES */}
       {showNewEmployeeModal && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
-      <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
-        <h3 className="text-lg font-bold">{selectedEmployee ? "Modifier l'Employé" : 'Nouvel Employé'}</h3>
-        <button onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <form onSubmit={handleSubmitEmployee} className="p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Prénom *</label>
-            <input type="text" value={newEmployeeForm.first_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, first_name: e.target.value})} className="w-full app-input px-3 py-2" required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Nom *</label>
-            <input type="text" value={newEmployeeForm.last_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, last_name: e.target.value})} className="w-full app-input px-3 py-2" required />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl">
+            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+              <h3 className="text-lg font-bold">{selectedEmployee ? "Modifier l'Employé" : 'Nouvel Employé'}</h3>
+              <button onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitEmployee} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Prénom *</label>
+                  <input type="text" value={newEmployeeForm.first_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, first_name: e.target.value})} className="w-full app-input px-3 py-2" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Nom *</label>
+                  <input type="text" value={newEmployeeForm.last_name} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, last_name: e.target.value})} className="w-full app-input px-3 py-2" required />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Poste / Rôle *</label>
+                  <input type="text" value={newEmployeeForm.role} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, role: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: Serveur, Cuisinier..." required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Salaire (f CFA)</label>
+                  <input type="number" min="0" value={newEmployeeForm.salary} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, salary: Number(e.target.value)})} className="w-full app-input px-3 py-2" placeholder="0" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Téléphone</label>
+                  <input type="text" value={newEmployeeForm.phone} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, phone: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: +226 70 00 00 00" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Email</label>
+                  <input type="email" value={newEmployeeForm.email} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, email: e.target.value})} className="w-full app-input px-3 py-2" placeholder="email@exemple.com" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Date d'embauche</label>
+                  <input type="date" value={newEmployeeForm.hire_date} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, hire_date: e.target.value})} className="w-full app-input px-3 py-2" />
+                </div>
+                <div className="flex items-end">
+                  <label className="flex items-center gap-2 cursor-pointer p-3 app-card-solid w-full rounded-lg">
+                    <input type="checkbox" checked={newEmployeeForm.is_active} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, is_active: e.target.checked})} className="w-4 h-4 text-blue-600 rounded" />
+                    <span className="text-sm font-medium app-text-secondary">Employé actif</span>
+                  </label>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Notes</label>
+                <textarea value={newEmployeeForm.notes} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, notes: e.target.value})} className="w-full app-input px-3 py-2" rows={2} placeholder="Informations supplémentaires..." />
+              </div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Annuler
+                </button>
+                <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Save className="w-4 h-4" /> {selectedEmployee ? 'Enregistrer' : 'Créer'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Poste / Rôle *</label>
-            <input type="text" value={newEmployeeForm.role} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, role: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: Serveur, Cuisinier..." required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Salaire (f CFA)</label>
-            <input type="number" min="0" value={newEmployeeForm.salary} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, salary: Number(e.target.value)})} className="w-full app-input px-3 py-2" placeholder="0" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Téléphone</label>
-            <input type="text" value={newEmployeeForm.phone} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, phone: e.target.value})} className="w-full app-input px-3 py-2" placeholder="Ex: +226 70 00 00 00" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Email</label>
-            <input type="email" value={newEmployeeForm.email} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, email: e.target.value})} className="w-full app-input px-3 py-2" placeholder="email@exemple.com" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Date d'embauche</label>
-            <input type="date" value={newEmployeeForm.hire_date} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, hire_date: e.target.value})} className="w-full app-input px-3 py-2" />
-          </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 cursor-pointer p-3 app-card-solid w-full rounded-lg">
-              <input type="checkbox" checked={newEmployeeForm.is_active} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, is_active: e.target.checked})} className="w-4 h-4 text-blue-600 rounded" />
-              <span className="text-sm font-medium app-text-secondary">Employé actif</span>
-            </label>
-          </div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium app-text-secondary mb-2">Notes</label>
-          <textarea value={newEmployeeForm.notes} onChange={(e) => setNewEmployeeForm({...newEmployeeForm, notes: e.target.value})} className="w-full app-input px-3 py-2" rows={2} placeholder="Informations supplémentaires..." />
-        </div>
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button type="button" onClick={() => { setShowNewEmployeeModal(false); setSelectedEmployee(null); }}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Annuler
-          </button>
-          <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Save className="w-4 h-4" /> {selectedEmployee ? 'Enregistrer' : 'Créer'}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
+      )}
 
-      {/* MODAL NOUVEAU POINTAGE */}
       {showAttendanceModal && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
-      <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Nouveau Pointage</h3>
-        <button onClick={() => setShowAttendanceModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <form onSubmit={handleCreateAttendance} className="p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
-          <select value={newAttendanceForm.employee_id} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
-            <option value="">Sélectionner un employé</option>
-            {employees.filter(e => e.is_active !== false).map(emp => (
-              <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name} - {emp.role}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Heure d'arrivée *</label>
-            <input type="time" value={newAttendanceForm.check_in} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_in: e.target.value})} className="w-full app-input px-3 py-2" required />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Nouveau Pointage</h3>
+              <button onClick={() => setShowAttendanceModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateAttendance} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
+                <select value={newAttendanceForm.employee_id} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
+                  <option value="">Sélectionner un employé</option>
+                  {employees.filter(e => e.is_active !== false).map(emp => (
+                    <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name} - {emp.role}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Heure d'arrivée *</label>
+                  <input type="time" value={newAttendanceForm.check_in} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_in: e.target.value})} className="w-full app-input px-3 py-2" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Heure de départ</label>
+                  <input type="time" value={newAttendanceForm.check_out} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_out: e.target.value})} className="w-full app-input px-3 py-2" />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => setShowAttendanceModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Annuler
+                </button>
+                <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Save className="w-4 h-4" /> Enregistrer
+                </button>
+              </div>
+            </form>
           </div>
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Heure de départ</label>
-            <input type="time" value={newAttendanceForm.check_out} onChange={(e) => setNewAttendanceForm({...newAttendanceForm, check_out: e.target.value})} className="w-full app-input px-3 py-2" />
-          </div>
         </div>
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button type="button" onClick={() => setShowAttendanceModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Annuler
-          </button>
-          <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Save className="w-4 h-4" /> Enregistrer
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
+      )}
 
-      {/* MODAL NOUVELLE DEMANDE DE CONGÉ */}
       {showLeaveModal && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
-      <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Nouvelle Demande de Congé</h3>
-        <button onClick={() => setShowLeaveModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <form onSubmit={handleCreateLeave} className="p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
-          <select value={newLeaveForm.employee_id} onChange={(e) => setNewLeaveForm({...newLeaveForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
-            <option value="">Sélectionner un employé</option>
-            {employees.filter(e => e.is_active !== false).map(emp => (
-              <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Date de début *</label>
-            <input type="date" value={newLeaveForm.start_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, start_date: e.target.value})} className="w-full app-input px-3 py-2" required />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+            <div className="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Nouvelle Demande de Congé</h3>
+              <button onClick={() => setShowLeaveModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateLeave} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Employé *</label>
+                <select value={newLeaveForm.employee_id} onChange={(e) => setNewLeaveForm({...newLeaveForm, employee_id: e.target.value})} className="w-full app-input px-3 py-2" required>
+                  <option value="">Sélectionner un employé</option>
+                  {employees.filter(e => e.is_active !== false).map(emp => (
+                    <option key={emp.id} value={emp.id}>{emp.first_name} {emp.last_name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Date de début *</label>
+                  <input type="date" value={newLeaveForm.start_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, start_date: e.target.value})} className="w-full app-input px-3 py-2" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">Date de fin *</label>
+                  <input type="date" value={newLeaveForm.end_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, end_date: e.target.value})} className="w-full app-input px-3 py-2" required />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Motif</label>
+                <textarea value={newLeaveForm.reason} onChange={(e) => setNewLeaveForm({...newLeaveForm, reason: e.target.value})} className="w-full app-input px-3 py-2" rows={3} placeholder="Motif de la demande..." />
+              </div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button type="button" onClick={() => setShowLeaveModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Annuler
+                </button>
+                <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Save className="w-4 h-4" /> Créer la demande
+                </button>
+              </div>
+            </form>
           </div>
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">Date de fin *</label>
-            <input type="date" value={newLeaveForm.end_date} onChange={(e) => setNewLeaveForm({...newLeaveForm, end_date: e.target.value})} className="w-full app-input px-3 py-2" required />
-          </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium app-text-secondary mb-2">Motif</label>
-          <textarea value={newLeaveForm.reason} onChange={(e) => setNewLeaveForm({...newLeaveForm, reason: e.target.value})} className="w-full app-input px-3 py-2" rows={3} placeholder="Motif de la demande..." />
-        </div>
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button type="button" onClick={() => setShowLeaveModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Annuler
-          </button>
-          <button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Save className="w-4 h-4" /> Créer la demande
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
+      )}
 
-      {/* MODAL CALCUL DE PAIE */}
       {showPayrollModal && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
-      <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Calculer la Paie</h3>
-        <button onClick={() => setShowPayrollModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-      <div className="p-6 space-y-4">
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <div className="text-sm text-blue-900">
-            <strong>Période sélectionnée :</strong>
-            <div className="mt-1">Du {new Date(payrollPeriod.start_date).toLocaleDateString('fr-FR')} au {new Date(payrollPeriod.end_date).toLocaleDateString('fr-FR')}</div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-lg rounded-xl overflow-hidden">
+            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Calculer la Paie</h3>
+              <button onClick={() => setShowPayrollModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <div className="text-sm text-blue-900">
+                  <strong>Période sélectionnée :</strong>
+                  <div className="mt-1">Du {new Date(payrollPeriod.start_date).toLocaleDateString('fr-FR')} au {new Date(payrollPeriod.end_date).toLocaleDateString('fr-FR')}</div>
+                </div>
+              </div>
+              <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
+                <div className="text-sm app-text-secondary mb-2">Résumé</div>
+                <div className="space-y-1">
+                  <div className="flex justify-between"><span className="app-text-secondary">Employés actifs :</span><span className="font-bold app-text">{stats.activeEmployees}</span></div>
+                  <div className="flex justify-between"><span className="app-text-secondary">Masse salariale :</span><span className="font-bold app-text">{stats.monthlySalary.toLocaleString('fr-FR')} f CFA</span></div>
+                </div>
+              </div>
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowPayrollModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Annuler
+                </button>
+                <button onClick={handleCalculatePayroll} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Calculator className="w-4 h-4" /> Calculer
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-        <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
-          <div className="text-sm app-text-secondary mb-2">Résumé</div>
-          <div className="space-y-1">
-            <div className="flex justify-between"><span className="app-text-secondary">Employés actifs :</span><span className="font-bold app-text">{stats.activeEmployees}</span></div>
-            <div className="flex justify-between"><span className="app-text-secondary">Masse salariale :</span><span className="font-bold app-text">{stats.monthlySalary.toLocaleString('fr-FR')} f CFA</span></div>
-          </div>
-        </div>
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button onClick={() => setShowPayrollModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Annuler
-          </button>
-          <button onClick={handleCalculatePayroll} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Calculator className="w-4 h-4" /> Calculer
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
 
-      {/* MODAL DÉTAILS EMPLOYÉ */}
+      {/* ✅ MODAL DÉTAILS EMPLOYÉ — CORRIGÉ */}
       {showEmployeeDetailModal && selectedEmployee && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
-      <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Détails de l'Employé</h3>
-        <button onClick={() => setShowEmployeeDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-      </div>
-      <div className="p-6 space-y-4">
-        {/* ... contenu inchangé ... */}
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button onClick={() => setShowEmployeeDetailModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Fermer
-          </button>
-          <button onClick={() => { setShowEmployeeDetailModal(false); handleEditEmployee(selectedEmployee); }}
-            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Edit2 className="w-4 h-4" /> Modifier
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-)}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
+            <div className="bg-indigo-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Détails de l'Employé</h3>
+              <button onClick={() => setShowEmployeeDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              {/* En-tête employé */}
+              <div className="flex items-center gap-4 pb-4 border-b border-[var(--app-border)]">
+                <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center">
+                  <span className="text-xl font-bold text-indigo-700">
+                    {selectedEmployee.first_name.charAt(0)}{selectedEmployee.last_name.charAt(0)}
+                  </span>
+                </div>
+                <div>
+                  <h4 className="text-xl font-bold app-text">{selectedEmployee.first_name} {selectedEmployee.last_name}</h4>
+                  <p className="text-sm app-text-secondary">{selectedEmployee.role || 'Poste non défini'}</p>
+                  <div className="mt-1">{getStatusBadge(selectedEmployee.is_active)}</div>
+                </div>
+              </div>
 
-      {/* MODAL DÉTAILS PAIE */}
-      {showPayrollDetailModal && selectedPayroll && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
-      <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Détails de la Paie</h3>
-        <button onClick={() => setShowPayrollDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-      </div>
-      <div className="p-6 space-y-4">
-        {/* ... contenu inchangé ... */}
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button onClick={() => setShowPayrollDetailModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Fermer
-          </button>
-          <button onClick={() => handlePrintPayroll(selectedPayroll)}
-            className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <Printer className="w-4 h-4" /> Imprimer
-          </button>
+              {/* Informations personnelles */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs app-text-muted uppercase font-semibold mb-1">Téléphone</div>
+                  <div className="flex items-center gap-2 app-text">
+                    <Phone className="w-4 h-4 app-text-muted" />
+                    {selectedEmployee.phone || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs app-text-muted uppercase font-semibold mb-1">Email</div>
+                  <div className="flex items-center gap-2 app-text">
+                    <Mail className="w-4 h-4 app-text-muted" />
+                    {selectedEmployee.email || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs app-text-muted uppercase font-semibold mb-1">Date d'embauche</div>
+                  <div className="app-text">
+                    {selectedEmployee.hire_date ? new Date(selectedEmployee.hire_date).toLocaleDateString('fr-FR') : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs app-text-muted uppercase font-semibold mb-1">Salaire de base</div>
+                  <div className="app-text font-bold text-indigo-600">
+                    {(selectedEmployee.salary || 0).toLocaleString('fr-FR')} f CFA
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes */}
+              {selectedEmployee.notes && (
+                <div>
+                  <div className="text-xs app-text-muted uppercase font-semibold mb-1">Notes</div>
+                  <div className="app-text bg-[var(--app-card-hover)] p-3 rounded-lg text-sm">
+                    {selectedEmployee.notes}
+                  </div>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowEmployeeDetailModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Fermer
+                </button>
+                <button onClick={() => { setShowEmployeeDetailModal(false); handleEditEmployee(selectedEmployee); }}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Edit2 className="w-4 h-4" /> Modifier
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
+
+      {/* ✅ MODAL DÉTAILS PAIE — CORRIGÉ */}
+      {showPayrollDetailModal && selectedPayroll && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-2xl rounded-xl overflow-hidden">
+            <div className="bg-purple-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Détails de la Paie</h3>
+              <button onClick={() => setShowPayrollDetailModal(false)} className="hover:bg-white/20 p-2 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
+                <div className="text-sm text-purple-900">
+                  <strong>Période :</strong> {new Date(selectedPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(selectedPayroll.period_end).toLocaleDateString('fr-FR')}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                  <div className="text-xs text-blue-700">Montant total</div>
+                  <div className="text-lg font-bold text-blue-900">{selectedPayroll.total_amount.toLocaleString('fr-FR')} f CFA</div>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                  <div className="text-xs text-emerald-700">Employés</div>
+                  <div className="text-lg font-bold text-emerald-900">{selectedPayroll.employee_count}</div>
+                </div>
+                <div className={`rounded-lg p-3 border ${selectedPayroll.status === 'PAID' ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+                  <div className="text-xs app-text-muted">Statut</div>
+                  <div className="text-lg font-bold app-text">{selectedPayroll.status === 'PAID' ? '✅ Payé' : '⏳ En attente'}</div>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowPayrollDetailModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Fermer
+                </button>
+                <button onClick={() => handlePrintPayroll(selectedPayroll)}
+                  className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <Printer className="w-4 h-4" /> Imprimer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <PayrollDetailModal
         isOpen={showPayrollDetail}
@@ -1981,103 +2120,99 @@ const handlePrintPayrollReport = async (payroll: Payroll) => {
         onSuccess={() => { loadEmployees(); setShowPayslipModal(false); }}
       />
 
-      {/* MODAL PAIEMENT DE LA PÉRIODE */}
-{showPayPeriodModal && payingPayroll && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
-    <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
-      <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
-        <h3 className="text-lg font-bold">Valider le paiement</h3>
-        <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
-      </div>
-      <div className="p-6 space-y-4">
-        <p className="text-sm app-text-secondary">
-          Vous êtes sur le point de marquer la paie de la période comme <strong>PAYÉE</strong> :<br/>
-          <span className="font-medium app-text">{new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}</span>
-        </p>
-        <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
-          <div className="flex justify-between mb-2">
-            <span className="app-text-secondary">Montant total :</span>
-            <span className="font-bold app-text">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="app-text-secondary">Employés concernés :</span>
-            <span className="font-bold app-text">{payingPayroll.employee_count}</span>
+      {showPayPeriodModal && payingPayroll && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay">
+          <div className="app-card-solid w-full max-w-md rounded-xl overflow-hidden">
+            <div className="bg-emerald-600 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Valider le paiement</h3>
+              <button onClick={() => setShowPayPeriodModal(false)} className="hover:bg-white/20 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-sm app-text-secondary">
+                Vous êtes sur le point de marquer la paie de la période comme <strong>PAYÉE</strong> :<br/>
+                <span className="font-medium app-text">{new Date(payingPayroll.period_start).toLocaleDateString('fr-FR')} au {new Date(payingPayroll.period_end).toLocaleDateString('fr-FR')}</span>
+              </p>
+              <div className="bg-[var(--app-card-hover)] p-4 rounded-lg border border-[var(--app-border)]">
+                <div className="flex justify-between mb-2">
+                  <span className="app-text-secondary">Montant total :</span>
+                  <span className="font-bold app-text">{payingPayroll.total_amount.toLocaleString('fr-FR')} f CFA</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="app-text-secondary">Employés concernés :</span>
+                  <span className="font-bold app-text">{payingPayroll.employee_count}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium app-text-secondary mb-2">Mode de règlement global *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { value: 'BANK_TRANSFER', label: '🏦 Virement', color: 'blue' },
+                    { value: 'CASH', label: '💶 Espèces', color: 'emerald' },
+                    { value: 'CHECK', label: '📝 Chèque', color: 'amber' },
+                    { value: 'MOBILE_MONEY', label: '📱 Mobile Money', color: 'purple' },
+                    { value: 'INDIVIDUAL', label: '🔄 Paiements individuels', color: 'slate' },
+                  ].map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPayMethod(opt.value)}
+                      className={`px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition-all ${
+                        payMethod === opt.value
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-[var(--app-card-hover)] app-text-secondary border-[var(--app-border)] hover:border-emerald-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs app-text-muted mt-2">
+                  {payMethod === 'BANK_TRANSFER' && '💡 Un seul virement bancaire global pour tous les salaires.'}
+                  {payMethod === 'CASH' && '💡 Paiement en espèces remis individuellement aux employés.'}
+                  {payMethod === 'CHECK' && '📝 Un ou plusieurs chèques émis pour régler les salaires.'}
+                  {payMethod === 'MOBILE_MONEY' && '📱 Paiement via Orange Money, MTN MoMo, etc.'}
+                  {payMethod === 'INDIVIDUAL' && '🔄 Chaque employé a déjà été payé selon son propre mode.'}
+                </p>
+              </div>
+
+              {(payMethod === 'CHECK' || payMethod === 'MOBILE_MONEY' || payMethod === 'BANK_TRANSFER') && (
+                <div>
+                  <label className="block text-sm font-medium app-text-secondary mb-2">
+                    {payMethod === 'CHECK' ? 'N° du chèque' :
+                     payMethod === 'MOBILE_MONEY' ? 'Référence transaction mobile' :
+                     'Référence du virement'}
+                  </label>
+                  <input
+                    type="text"
+                    value={payReference}
+                    onChange={(e) => setPayReference(e.target.value)}
+                    placeholder={
+                      payMethod === 'CHECK' ? 'Ex: CHQ-2026-001234' :
+                      payMethod === 'MOBILE_MONEY' ? 'Ex: OM-2026-12-001' :
+                      'Ex: VIR-2026-12-001'
+                    }
+                    className="w-full app-input px-3 py-2 text-sm"
+                  />
+                  <p className="text-[10px] app-text-muted mt-1">
+                    💡 Cette référence sera enregistrée dans l'historique de paie.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
+                <button onClick={() => setShowPayPeriodModal(false)}
+                  className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
+                  Annuler
+                </button>
+                <button onClick={handleConfirmPayPeriod} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
+                  <CheckCircle className="w-5 h-5" /> Confirmer le paiement
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-
-        {/* ✅ NOUVEAU : Sélecteur mode de paiement avec 5 options */}
-        <div>
-          <label className="block text-sm font-medium app-text-secondary mb-2">Mode de règlement global *</label>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { value: 'BANK_TRANSFER', label: '🏦 Virement', color: 'blue' },
-              { value: 'CASH', label: '💶 Espèces', color: 'emerald' },
-              { value: 'CHECK', label: '📝 Chèque', color: 'amber' },
-              { value: 'MOBILE_MONEY', label: '📱 Mobile Money', color: 'purple' },
-              { value: 'INDIVIDUAL', label: '🔄 Paiements individuels', color: 'slate' },
-            ].map(opt => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setPayMethod(opt.value)}
-                className={`px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition-all ${
-                  payMethod === opt.value
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                    : 'bg-[var(--app-card-hover)] app-text-secondary border-[var(--app-border)] hover:border-emerald-400'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          {/* Description contextuelle */}
-          <p className="text-xs app-text-muted mt-2">
-            {payMethod === 'BANK_TRANSFER' && '💡 Un seul virement bancaire global pour tous les salaires.'}
-            {payMethod === 'CASH' && '💡 Paiement en espèces remis individuellement aux employés.'}
-            {payMethod === 'CHECK' && '📝 Un ou plusieurs chèques émis pour régler les salaires.'}
-            {payMethod === 'MOBILE_MONEY' && '📱 Paiement via Orange Money, MTN MoMo, etc.'}
-            {payMethod === 'INDIVIDUAL' && '🔄 Chaque employé a déjà été payé selon son propre mode.'}
-          </p>
-        </div>
-
-        {/* ✅ NOUVEAU : Référence / détails du paiement (pour Chèque et Mobile Money) */}
-        {(payMethod === 'CHECK' || payMethod === 'MOBILE_MONEY' || payMethod === 'BANK_TRANSFER') && (
-          <div>
-            <label className="block text-sm font-medium app-text-secondary mb-2">
-              {payMethod === 'CHECK' ? 'N° du chèque' :
-               payMethod === 'MOBILE_MONEY' ? 'Référence transaction mobile' :
-               'Référence du virement'}
-            </label>
-            <input
-              type="text"
-              value={payReference}
-              onChange={(e) => setPayReference(e.target.value)}
-              placeholder={
-                payMethod === 'CHECK' ? 'Ex: CHQ-2026-001234' :
-                payMethod === 'MOBILE_MONEY' ? 'Ex: OM-2026-12-001' :
-                'Ex: VIR-2026-12-001'
-              }
-              className="w-full app-input px-3 py-2 text-sm"
-            />
-            <p className="text-[10px] app-text-muted mt-1">
-              💡 Cette référence sera enregistrée dans l'historique de paie.
-            </p>
-          </div>
-        )}
-
-        <div className="flex gap-3 pt-4 border-t border-[var(--app-border)]">
-          <button onClick={() => setShowPayPeriodModal(false)}
-            className="flex-1 bg-[var(--app-card-hover)] hover:bg-[var(--app-border)] app-text border border-[var(--app-border)] font-semibold py-3 rounded-lg">
-            Annuler
-          </button>
-          <button onClick={handleConfirmPayPeriod} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2">
-            <CheckCircle className="w-5 h-5" /> Confirmer le paiement
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
     </div>
   );
 }
